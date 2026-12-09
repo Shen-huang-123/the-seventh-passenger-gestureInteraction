@@ -3,11 +3,11 @@
 ## AI 协作
 
 <!-- project-stats:start -->
-**AI 协作累计用量（本机可核对）** · **2,266,633 Token**
+**AI 协作累计用量（本机可核对）** · **3,009,438 Token**
 
 **实际操作天数** · **1 天**（2026-12-09）
 
-用量记录更新至 2026-12-09 14:25:15（北京时间）
+用量记录更新至 2026-12-09 14:27:19（北京时间）
 <!-- project-stats:end -->
 
 用量来自本机 Codex 在本项目目录下的会话记录，包含缓存输入。实际操作天数按北京时间对项目会话轮次与 Git 提交日期去重。
@@ -28,7 +28,7 @@ pwsh -NoProfile -File .githooks/update-readme-stats.ps1
 
 **当前进度 · 地铁站台开发版**
 
-在仓库根目录运行 `node server.cjs`，用电脑浏览器打开 [本机试玩](http://localhost:7177/)。选择「开启摄像头」，在浏览器中允许访问摄像头。加载手势模型时需要联网。
+Windows 安装 Node.js 后，双击根目录的 [一键启动.bat](一键启动.bat)，就会启动服务并打开试玩页面。也可以运行 `node server.cjs`，再打开 [本机试玩](http://localhost:7177/)。选择「开启摄像头」，在浏览器中允许访问摄像头。加载手势模型时需要联网。
 
 公网试玩地址待部署。服务器需通过 HTTPS 提供页面，详见[部署说明](docs/deployment.md)。
 
@@ -63,4 +63,5 @@ pwsh -NoProfile -File .githooks/update-readme-stats.ps1
 | --- | --- |
 | [public/](public/) | 页面、样式、游戏逻辑和摄像头手势识别 |
 | [server.cjs](server.cjs) | Node.js 服务入口 |
+| [一键启动.bat](一键启动.bat) | Windows 本机试玩启动器 |
 | [docs/](docs/) | 部署说明、版本记录和项目交接 |
