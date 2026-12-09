@@ -33,6 +33,18 @@
       <p class="chapter">手势练习</p>
       <h2 id="practice-title">先对准摄像头</h2>
       <p id="practice-note"></p>
+      <div class="practice-progress">
+        <span>手势识别</span>
+        <output id="practice-count">0 / 6</output>
+      </div>
+      <ul class="gesture-list" aria-label="练习动作">
+        <li data-gesture="straight"><b aria-hidden="true">↗</b>直拳<span class="gesture-state">待识别</span></li>
+        <li data-gesture="uppercut"><b aria-hidden="true">↑</b>上勾拳<span class="gesture-state">待识别</span></li>
+        <li data-gesture="downcut"><b aria-hidden="true">↓</b>下勾拳<span class="gesture-state">待识别</span></li>
+        <li data-gesture="leftHook"><b aria-hidden="true">←</b>左摆拳<span class="gesture-state">待识别</span></li>
+        <li data-gesture="rightHook"><b aria-hidden="true">→</b>右摆拳<span class="gesture-state">待识别</span></li>
+        <li data-gesture="blast"><b aria-hidden="true">✦</b>张掌<span class="gesture-state">待识别</span></li>
+      </ul>
       <button id="fight" class="secondary" disabled>进入站台</button>
     </section>
     <footer id="hint"></footer>

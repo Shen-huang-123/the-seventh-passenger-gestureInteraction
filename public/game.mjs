@@ -20,12 +20,13 @@ const impact = new ImpactFeedback(reducedMotion);
 const firstPersonHands = new FirstPersonHands();
 const initialBrief = $("brief").innerHTML;
 const punchNames = { straight: "直拳", uppercut: "上勾拳", downcut: "下勾拳", leftHook: "左摆拳", rightHook: "右摆拳" };
+const practiceCards = new Map([...document.querySelectorAll("[data-gesture]")].map(card => [card.dataset.gesture, card]));
+const practiced = new Set();
 let state = createCombat();
 let mode = null;
 let input = null;
 let gesture = null;
 let lastSample = -Infinity;
-let practiceStep = 0;
 let lastFrame = performance.now();
 let menuSize = "";
 let attackUntil = 0;
@@ -45,6 +46,15 @@ function setText(id, text) {
   if (element.textContent !== text) element.textContent = text;
 }
 
+function markPracticeMove(kind) {
+  if (practiced.has(kind)) return;
+  practiced.add(kind);
+  const card = practiceCards.get(kind);
+  card.dataset.done = "true";
+  card.querySelector(".gesture-state").textContent = "已识别";
+  setText("practice-count", `${practiced.size} / ${practiceCards.size}`);
+}
+
 function strike(lane, kind) {
   const hit = punch(state, lane, kind);
   if (!hit) impact.play(240, 110, .075, .035, "triangle", (lane - 2) * .29);
@@ -62,7 +72,12 @@ function begin(selected) {
     firstPersonHands.reset();
     gesture = null;
     lastSample = -Infinity;
-    practiceStep = 0;
+    practiced.clear();
+    for (const card of practiceCards.values()) {
+      delete card.dataset.done;
+      card.querySelector(".gesture-state").textContent = "待识别";
+    }
+    setText("practice-count", `0 / ${practiceCards.size}`);
     $("fight").disabled = true;
     $("fight").textContent = "跳过练习，开始战斗";
   }
@@ -305,7 +320,7 @@ function draw(now) {
 
   impact.draw(ctx, effects, now, (lane, depth) => [...point(lane, depth), Math.min(h * .32, w * .16) * scale(depth)], w, h);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  if (mode === "camera") firstPersonHands.draw(ctx, w, h, now);
+  if (mode === "camera" || mode === "practice") firstPersonHands.draw(ctx, w, h, now);
   if (state.elapsed - state.hurtAt < .24) {
     ctx.fillStyle = "#b5353844";
     ctx.fillRect(0, 0, w, h);
@@ -318,12 +333,12 @@ function updateCameraHud(tracked) {
   setText("tracking", !tracked ? "未检测到脸" : gesture.handCount ? `已检测 ${gesture.handCount} 只手` : "已检测到脸");
   if (practicing) {
     $("fight").disabled = !tracked;
-    setText("practice-title", !tracked ? "先对准摄像头" : ["试挥一拳", "试放冲击波", "手势就绪"][practiceStep]);
-    setText("practice-note", !tracked ? "让脸进入取景框，头顶留出双手的位置。"
-      : ["握拳向前打出直拳，向上或向下挥出勾拳，向左或向右横扫出摆拳。打一拳后收回。",
-        "在取景框里原地张开一只手，释放冲击波。",
-        "出拳和冲击波都已识别，准备进站。"][practiceStep]);
-    if (practiceStep === 2) setText("fight", "进入站台");
+    const complete = practiced.size === practiceCards.size;
+    setText("practice-title", !tracked ? "先对准摄像头" : complete ? "手势就绪" : "试挥拳和张掌");
+    setText("practice-note", !tracked ? "让脸进入取景框，留出双手挥拳的空间。"
+      : gesture.handCount === 0 ? "把手移进取景框，画面会显示你的手。"
+        : "前挥、上下勾、左右扫都能出拳。原地张开一只手可以试放冲击波。");
+    setText("fight", complete ? "进入站台" : "跳过练习，开始战斗");
   } else {
     setText("hint", !tracked ? "追踪中断 · 战斗暂停，请回到取景框"
       : state.energy === MAX_ENERGY ? "能量已满 · 张开一只手释放冲击波"
@@ -336,7 +351,7 @@ function frame(now) {
   lastFrame = now;
   if (input && !document.hidden) {
     try {
-      const sample = input.sample(now, mode === "practice" ? practiceStep === 1 : state.energy >= MAX_ENERGY, mode === "camera");
+      const sample = input.sample(now, mode === "practice" || state.energy >= MAX_ENERGY, true);
       if (sample) {
         lastSample = now;
         gesture = sample;
@@ -348,11 +363,13 @@ function frame(now) {
         }
         if (mode === "practice") {
           if (sample.punches.length) {
-            if (practiceStep === 0) practiceStep = 1;
+            for (const { kind } of sample.punches) markPracticeMove(kind);
             impact.receive(sample.punches.map(punch => ({ ...punch, source: "punch", depth: .48 })), now);
           }
-          if (practiceStep === 1 && sample.blast) {
-            practiceStep = 2;
+          if (sample.blast) {
+            markPracticeMove("blast");
+            setText("attack-callout", "张掌 · 冲击波");
+            attackUntil = now + 490;
             impact.receive([{ source: "blast" }], now);
           }
         } else {

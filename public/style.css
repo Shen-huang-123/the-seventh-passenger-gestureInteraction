@@ -205,7 +205,7 @@ button:disabled { opacity: .6; cursor: default; }
 #attack-callout:empty { display: none; }
 [data-screen="practice"] #attack-callout {
   top: auto;
-  bottom: 24px;
+  bottom: 68px;
 }
 #hint {
   position: absolute;
@@ -257,7 +257,32 @@ button:disabled { opacity: .6; cursor: default; }
   background: #0e1b1df5;
 }
 .practice h2 { font-size: clamp(24px, 4vw, 49px); letter-spacing: -.055em; }
-#practice-note { min-height: 3em; margin: 16px 0 22px; color: #d1dfd7; line-height: 1.6; }
+#practice-note { margin: 12px 0 18px; color: #d1dfd7; line-height: 1.6; }
+.practice-progress { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: .78rem; }
+.practice-progress output { color: var(--paper); font-variant-numeric: tabular-nums; }
+.gesture-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 7px 0 17px;
+  padding: 0;
+  list-style: none;
+}
+.gesture-list li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 2px 6px;
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  color: var(--paper);
+  font-size: clamp(.68rem, 1.15vw, .81rem);
+  white-space: nowrap;
+}
+.gesture-list b { color: var(--amber); }
+.gesture-state { grid-column: 1 / -1; color: var(--muted); font-size: .68rem; }
+.gesture-list [data-done="true"] { border-color: #6ec5b290; background: #163435; }
+.gesture-list [data-done="true"] b, .gesture-list [data-done="true"] .gesture-state { color: var(--teal); }
 .preview.calibrating { width: min(43vw, 600px, 67vh); top: 20%; bottom: auto; }
 .battle-controls { position: absolute; right: var(--edge); bottom: 18px; display: flex; gap: 8px; }
 .battle-controls button { min-height: 38px; font-size: .78rem; }
@@ -282,9 +307,13 @@ button:disabled { opacity: .6; cursor: default; }
   .preview { width: min(39vw, 176px); }
   #hint { bottom: 65px; right: auto; max-width: calc(100% - 2 * var(--edge)); }
   [data-screen="fight"] .preview { bottom: 122px; }
-  .preview.calibrating { top: 11%; right: 14%; width: min(72vw, 42vh); }
-  .practice { top: auto; right: var(--edge); bottom: 68px; width: auto; }
-  #practice-note { min-height: auto; }
+  .preview.calibrating { top: auto; bottom: 68px; width: min(32vw, 144px); }
+  .practice { top: 16px; right: var(--edge); width: auto; }
+  [data-screen="practice"] #attack-callout { inset-inline-start: var(--edge); inset-inline-end: auto; }
+}
+@media (max-height: 600px) and (min-width: 681px) {
+  .practice, .preview.calibrating { top: 6%; }
+  .practice { max-height: calc(100% - 94px); overflow-y: auto; }
 }
 @media (max-height: 540px) and (min-width: 681px) {
   .menu { padding-bottom: 80px; }

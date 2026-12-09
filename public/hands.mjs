@@ -109,7 +109,7 @@ export class FirstPersonHands {
       let track = this.tracks.get(hand.label);
       if (!track) {
         const canvas = document.createElement("canvas");
-        track = { canvas, context: canvas.getContext("2d"), ...target, rendered: now };
+        track = { canvas, context: canvas.getContext("2d"), ...target, rendered: now, appeared: now };
         this.tracks.set(hand.label, track);
       }
       capture(track, frame, matte, hand.curled);
@@ -133,12 +133,13 @@ export class FirstPersonHands {
       hand.y += (hand.target.y - hand.y) * blend;
 
       const { width, height, left, top, palm } = hand.matte;
-      const scale = Math.min(Math.min(w * .43, h * .28) / hand.faceWidth, w * .45 / width, h * .49 / height);
+      const targetScale = Math.min(Math.min(w * .43, h * .28) / hand.faceWidth, w * .45 / width, h * .49 / height);
+      hand.scale = (hand.scale ?? targetScale) + (targetScale - (hand.scale ?? targetScale)) * blend;
       ctx.save();
-      ctx.globalAlpha = 1 - clamp((age - 90) / 130, 0, 1);
+      ctx.globalAlpha = clamp((now - hand.appeared) / 48, 0, 1) * (1 - clamp((age - 90) / 130, 0, 1));
       ctx.filter = "brightness(.83) saturate(.79)";
       ctx.translate(w * (.09 + hand.x * .82), h * (.39 + hand.y * .63));
-      ctx.scale(-scale, scale);
+      ctx.scale(-hand.scale, hand.scale);
       ctx.drawImage(hand.canvas, left - palm.x, top - palm.y);
       ctx.restore();
     }
