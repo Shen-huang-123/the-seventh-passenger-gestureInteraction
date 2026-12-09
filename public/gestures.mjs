@@ -2,6 +2,81 @@ const cdn = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.202
 const models = "https://storage.googleapis.com/mediapipe-models";
 const distance = (a, b, aspect) => Math.hypot((a.x - b.x) * aspect, a.y - b.y);
 
+function laneAt(x) {
+  return Math.max(0, Math.min(4, 2 + Math.round(x / .58)));
+}
+
+export class PunchTracker {
+  constructor() {
+    this.tracks = new Map();
+  }
+
+  reset() {
+    this.tracks.clear();
+  }
+
+  sample(hands, head, now) {
+    const punches = [];
+    const aims = new Set();
+    for (const [label, track] of this.tracks) {
+      if (now - track.last > 210) this.tracks.delete(label);
+    }
+    for (const hand of hands) {
+      if (hand.y < head.y || hand.size < .025) continue;
+      const point = {
+        x: (hand.x - head.x) / Math.max(.095, head.span),
+        y: hand.y,
+        size: hand.size / head.span,
+        time: now,
+      };
+      let track = this.tracks.get(hand.label);
+      if (!hand.curled) {
+        // A single uncertain landmark frame during a fast punch should not reset its history.
+        if (!track || now - track.lastFist > 85) continue;
+      }
+      if (!track) {
+        track = { history: [], lastFist: now, last: now, strike: null };
+        this.tracks.set(hand.label, track);
+      }
+      if (hand.curled) track.lastFist = now;
+      track.last = now;
+      aims.add(laneAt(point.x));
+
+      if (track.strike) {
+        const { start, end, forward } = track.strike;
+        const retracted = forward
+          ? point.size <= end.size - (end.size - start.size) * .56
+          : Math.abs(point.x - start.x) <= .24;
+        if (now - end.time >= 90 && retracted) {
+          track.strike = null;
+          track.history = [point];
+        }
+        continue;
+      }
+
+      track.history = track.history.filter(previous => now - previous.time <= 190);
+      for (const start of track.history) {
+        const duration = now - start.time;
+        if (duration < 50) continue;
+        const growth = point.size - start.size;
+        const sideways = point.x - start.x;
+        const forward = growth >= Math.max(.055, start.size * .13) && growth / duration >= .00045;
+        const hook = Math.abs(sideways) >= .65 && Math.abs(sideways) / duration >= .0048
+          && Math.abs(sideways) > Math.abs(point.y - start.y) / head.span * 1.7
+          && point.size >= start.size * .93;
+        if (!forward && !hook) continue;
+        const lane = laneAt(point.x);
+        punches.push(lane);
+        track.strike = { start, end: point, forward };
+        track.history = [];
+        break;
+      }
+      if (!track.strike) track.history.push(point);
+    }
+    return { punches, aims: [...aims] };
+  }
+}
+
 export class GestureInput {
   static async open(video, guide, onStatus) {
     if (!navigator.mediaDevices?.getUserMedia) throw Error("请从本机启动地址打开游戏。");
@@ -41,7 +116,8 @@ export class GestureInput {
     this.lastHand = -Infinity;
     this.lastFace = -Infinity;
     this.head = null;
-    this.tracks = new Map();
+    this.punchTracker = new PunchTracker();
+    this.lastHead = -Infinity;
     this.heldAt = null;
     this.fired = false;
     this.guide.width = video.videoWidth;
@@ -60,7 +136,7 @@ export class GestureInput {
     if (this.video.currentTime === this.lastVideo || now - this.lastHand < 32) return null;
     if (now - this.lastHand > 250) {
       this.heldAt = null;
-      this.tracks.clear();
+      this.punchTracker.reset();
     }
     this.lastVideo = this.video.currentTime;
     this.lastHand = now;
@@ -70,21 +146,34 @@ export class GestureInput {
       this.lastFace = now;
       const faces = this.face.detectForVideo(this.video, now).detections;
       const box = faces.sort((a, b) => b.boundingBox.width - a.boundingBox.width)[0]?.boundingBox;
-      this.head = box ? {
-        y: Math.max(0, (box.originY - box.height * 0.12) / height),
-        x: 1 - (box.originX + box.width / 2) / width,
-        span: box.width / width,
-      } : null;
+      if (box?.width > 0) {
+        const x = 1 - (box.originX + box.width / 2) / width;
+        const span = box.width / width;
+        this.head = {
+          y: Math.max(0, (box.originY - box.height * 0.12) / height),
+          x: this.head ? this.head.x * .35 + x * .65 : x,
+          span: this.head ? this.head.span * .65 + span * .35 : span,
+        };
+        this.lastHead = now;
+      }
     }
+    if (now - this.lastHead > 240) this.head = null;
     const result = this.hand.detectForVideo(this.video, now);
     const hands = result.landmarks.map((points, index) => {
       const wrist = points[0];
       const palm = points[9];
-      const size = distance(wrist, palm, aspect);
+      const size = (distance(wrist, palm, aspect) * 2 + distance(points[5], points[17], aspect)) / 3;
       const curled = [8, 12, 16, 20].filter(tip =>
         distance(points[tip], wrist, aspect) < distance(points[tip - 2], wrist, aspect) * 1.04).length >= 3;
-      return { x: 1 - palm.x, y: palm.y, size, curled, label: result.handedness[index]?.[0]?.categoryName ?? String(index) };
+      const label = result.handedness?.[index]?.[0]?.categoryName ?? String(index);
+      return { x: 1 - palm.x, y: palm.y, size, curled, label };
     });
+    if (hands.length === 2 && hands[0].label === hands[1].label) {
+      // Keep the two hands distinct if the model briefly reports the same handedness.
+      hands.sort((a, b) => a.x - b.x);
+      hands[0].label = "Right";
+      hands[1].label = "Left";
+    }
     const raised = Boolean(this.head && hands.length === 2 && hands.every(h => h.y < this.head.y));
     if (!raised || !ready) this.heldAt = null;
     else this.heldAt ??= now;
@@ -93,41 +182,10 @@ export class GestureInput {
     const blast = held === 1 && !this.fired;
     if (blast) this.fired = true;
 
-    let punch = null;
-    let aim = null;
-    const seen = new Set();
-    for (const h of hands) {
-      seen.add(h.label);
-      const previous = this.tracks.get(h.label);
-      if (!h.curled || h.size < 0.025 || !this.head || raised || h.y < this.head.y) {
-        this.tracks.delete(h.label);
-        continue;
-      }
-      const dx = h.x - this.head.x;
-      const lane = Math.max(0, Math.min(4, 2 + Math.round(dx / Math.max(.055, this.head.span * .58))));
-      aim ??= lane;
-      const size = h.size / this.head.span;
-      if (!previous || now - previous.time > 250) {
-        this.tracks.set(h.label, { base: size, peak: size, time: now, armed: true });
-        continue;
-      }
-      if (size < previous.base * 1.04 || size < previous.peak * .78 && !previous.armed) {
-        previous.base = size;
-        previous.peak = size;
-        previous.armed = true;
-      }
-      if (previous.armed && size >= previous.base * 1.23 && size - previous.base >= 0.065) {
-        punch ??= lane;
-        previous.armed = false;
-      }
-      previous.peak = Math.max(previous.peak, size);
-      previous.time = now;
-    }
-    for (const label of this.tracks.keys()) {
-      if (!seen.has(label)) this.tracks.delete(label);
-    }
+    if (!this.head || raised) this.punchTracker.reset();
+    const attack = this.head && !raised ? this.punchTracker.sample(hands, this.head, now) : { punches: [], aims: [] };
     this.draw(hands, held);
-    return { punch, blast, aim, held, raised, handCount: hands.length, hasFace: Boolean(this.head) };
+    return { ...attack, blast, held, raised, handCount: hands.length, hasFace: Boolean(this.head) };
   }
 
   draw(hands, held) {

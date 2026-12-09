@@ -39,8 +39,10 @@ function tone(from, to, length, volume) {
 }
 
 function strike(lane) {
-  if (punch(state, lane)) tone(125, 38, .16, .27);
+  const hit = punch(state, lane);
+  if (hit) tone(125, 38, .16, .27);
   else tone(280, 100, .08, .07);
+  return hit;
 }
 
 function blast() {
@@ -180,10 +182,12 @@ function draw() {
     ctx.fillRect(x, y, w * .036 * s, h * .85 * s);
   }
 
-  if (mode) {
-    const [a,b] = point(state.aim - .46, 0);
-    const aimed = punchTarget(state, state.aim);
-    polygon(aimed ? "#ffce8062" : "#ffce802e", [[a,b], point(state.aim - .46, .79), point(state.aim + .46, .79), point(state.aim + .46, 0)]);
+  const aims = mode === "keyboard" ? [state.aim] : gesture?.aims ?? [];
+  if (mode && (mode === "keyboard" || gesture?.hasFace)) {
+    for (const lane of aims) {
+      const aimed = punchTarget(state, lane);
+      polygon(aimed ? "#ffce8062" : "#ffce802e", [point(lane - .46, 0), point(lane - .46, .79), point(lane + .46, .79), point(lane + .46, 0)]);
+    }
   }
   for (const enemy of [...state.enemies].sort((a, b) => b.depth - a.depth)) {
     const [x,y] = point(enemy.lane, enemy.depth);
@@ -247,14 +251,14 @@ function updateCameraHud(tracked) {
     $("fight").disabled = !tracked;
     setText("practice-title", !tracked ? "先对准摄像头" : ["试挥一拳", "试放冲击波", "手势就绪"][practiceStep]);
     setText("practice-note", !tracked ? "让脸进入取景框，头顶留出双手的位置。"
-      : ["单手握拳向前挥，再把拳收回。地面的亮带会跟随方向。",
+      : ["握拳向前打或横扫，出拳后收回。左右手都能出拳，地面的亮带会跟随方向。",
         "双手举过预览里的头顶线，保持半秒。",
         "出拳和冲击波都已识别，准备进站。"][practiceStep]);
     if (practiceStep === 2) setText("fight", "进入站台");
   } else {
     setText("hint", !tracked ? "追踪中断 · 战斗暂停，请回到取景框"
       : ready ? "能量已满 · 双手举过头顶半秒"
-        : "握拳向前挥，再收回 · 亮带标出瞄准方向");
+        : "左右手可交替或同时出拳 · 每拳打完收回");
   }
 }
 
@@ -267,9 +271,8 @@ function frame(now) {
       if (sample) {
         lastSample = now;
         gesture = sample;
-        if (sample.aim !== null) state.aim = sample.aim;
         if (mode === "practice") {
-          if (practiceStep === 0 && sample.punch !== null) {
+          if (practiceStep === 0 && sample.punches.length) {
             practiceStep = 1;
             tone(125, 38, .16, .27);
           }
@@ -278,7 +281,14 @@ function frame(now) {
             tone(165, 24, .65, .34);
           }
         } else {
-          if (sample.punch !== null) strike(sample.punch);
+          let hitLane = null;
+          for (const lane of sample.punches) {
+            if (strike(lane)) hitLane = lane;
+          }
+          if (hitLane !== null) {
+            state.aim = hitLane;
+            state.feedback = "";
+          }
           if (sample.blast) blast();
         }
       }
