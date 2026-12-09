@@ -12,32 +12,27 @@ export class PalmBlastTracker {
   }
 
   reset() {
-    this.fists = new Map();
     this.candidate = null;
+    this.fired = false;
   }
 
   sample(hands, ready, now) {
-    const labels = new Set(hands.map(hand => hand.label));
-    for (const [label, time] of this.fists) {
-      if (!labels.has(label) || now - time > 750) this.fists.delete(label);
-    }
-    for (const hand of hands) {
-      if (hand.curled && !hand.open) this.fists.set(hand.label, now);
-      if (hand.open && !ready) this.fists.delete(hand.label);
-    }
-    const open = ready && hands.find(hand =>
-      hand.open && (this.candidate?.label === hand.label || this.fists.has(hand.label)));
+    const open = hands.find(hand => hand.open && this.candidate?.label === hand.label)
+      ?? hands.find(hand => hand.open);
     if (!open) {
+      this.reset();
+      return false;
+    }
+    if (!ready || this.fired) {
       this.candidate = null;
       return false;
     }
     if (this.candidate?.label !== open.label) {
       this.candidate = { label: open.label, time: now };
-      this.fists.delete(open.label);
       return false;
     }
     if (now - this.candidate.time < 45) return false;
-    this.reset();
+    this.fired = true;
     return true;
   }
 }
