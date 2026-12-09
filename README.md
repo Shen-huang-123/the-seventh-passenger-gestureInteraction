@@ -3,11 +3,11 @@
 ## AI 协作
 
 <!-- project-stats:start -->
-**AI 协作累计用量（本机可核对）** · **3,475,090 Token**
+**AI 协作累计用量（本机可核对）** · **4,618,388 Token**
 
 **实际操作天数** · **1 天**（2026-12-09）
 
-用量记录更新至 2026-12-09 14:29:33（北京时间）
+用量记录更新至 2026-12-09 14:40:59（北京时间）
 <!-- project-stats:end -->
 
 用量来自本机 Codex 在本项目目录下的会话记录，包含缓存输入。实际操作天数按北京时间对项目会话轮次与 Git 提交日期去重。
@@ -31,6 +31,8 @@ pwsh -NoProfile -File .githooks/update-readme-stats.ps1
 Windows 安装 Node.js 后，双击根目录的 [一键启动.bat](一键启动.bat)，就会启动服务并打开试玩页面。也可以运行 `node server.cjs`，再打开 [本机试玩](http://localhost:7177/)。选择「开启摄像头」，在浏览器中允许访问摄像头。加载手势模型时需要联网。
 
 公网试玩地址待部署。服务器需通过 HTTPS 提供页面，详见[部署说明](docs/deployment.md)。
+
+双击启动器后，终端也会显示各网卡的局域网 IPv4 链接。同学可复制对应校园网网卡的地址试玩键盘模式，前提是设备能互访且 Windows 防火墙允许连接。
 
 [查看版本记录](docs/changelog.md) · [查看 GitHub Releases](https://github.com/Shen-huang-123/the-seventh-passenger-gestureInteraction/releases)
 

@@ -1,11 +1,28 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
+const { networkInterfaces } = require("node:os");
 const { execFile } = require("node:child_process");
 
 const port = Number(process.env.PASSENGER_PORT || 7177);
 const openOnStart = process.argv.includes("--open") && process.platform === "win32";
+const lan = process.argv.includes("--lan");
 const serviceHeader = "X-Passenger-Game";
+const accessHeader = "X-Passenger-Access";
+
+function printLanUrls(port) {
+  if (!lan) return;
+  console.log("同学的试玩地址（选择校园网对应的网卡）：");
+  let printed = false;
+  for (const [name, addresses] of Object.entries(networkInterfaces())) {
+    for (const { family, internal, address } of addresses) {
+      if (family !== "IPv4" || internal || address.startsWith("169.254.")) continue;
+      console.log(`  ${name}  http://${address}:${port}/`);
+      printed = true;
+    }
+  }
+  if (!printed) console.log("  暂未找到 IPv4 地址，请连接校园网后重新启动。");
+}
 
 function openBrowser(url) {
   execFile("cmd.exe", ["/d", "/c", "start", url], (error) => {
@@ -31,12 +48,18 @@ const server = http.createServer((request, response) => {
       response.writeHead(500).end();
       return;
     }
-    response.writeHead(200, { "Content-Type": file[1], [serviceHeader]: "seventh-passenger" }).end(data);
+    response.writeHead(200, {
+      "Content-Type": file[1],
+      [serviceHeader]: "seventh-passenger",
+      [accessHeader]: lan ? "lan" : "local",
+    }).end(data);
   });
 });
-server.listen(port, "127.0.0.1", () => {
-  const url = `http://localhost:${server.address().port}/`;
+server.listen(port, lan ? "0.0.0.0" : "127.0.0.1", () => {
+  const activePort = server.address().port;
+  const url = `http://localhost:${activePort}/`;
   console.log(`第七位乘客  ${url}`);
+  printLanUrls(activePort);
   if (openOnStart) openBrowser(url);
 });
 
@@ -48,8 +71,15 @@ server.on("error", async (error) => {
         redirect: "error",
       });
       const existingGame = response.ok && response.headers.get(serviceHeader) === "seventh-passenger";
+      const existingLan = response.headers.get(accessHeader) === "lan";
       await response.body?.cancel();
       if (existingGame) {
+        if (lan && !existingLan) {
+          console.error("端口上的游戏服务仅限本机。请关掉旧服务，再双击一键启动。");
+          process.exitCode = 1;
+          return;
+        }
+        printLanUrls(port);
         openBrowser(`http://localhost:${port}/`);
         return;
       }
