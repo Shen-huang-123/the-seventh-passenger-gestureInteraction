@@ -1,9 +1,30 @@
 const cdn = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304";
 const models = "https://storage.googleapis.com/mediapipe-models";
 const distance = (a, b, aspect) => Math.hypot((a.x - b.x) * aspect, a.y - b.y);
+const jointDistance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+const fingerTips = [8, 12, 16, 20];
+const laneWidth = .58;
 
-function laneAt(x) {
-  return Math.max(0, Math.min(4, 2 + Math.round(x / .58)));
+function laneAt(x, previous) {
+  if (previous !== undefined && Math.abs(x - (previous - 2) * laneWidth) < laneWidth / 2 + .08) return previous;
+  return Math.max(0, Math.min(4, 2 + Math.round(x / laneWidth)));
+}
+
+export function fingerPose(points, measure) {
+  let curled = 0;
+  let extended = 0;
+  for (const tip of fingerTips) {
+    const base = points[tip - 3];
+    const middle = points[tip - 2];
+    const joint = points[tip - 1];
+    const end = points[tip];
+    const fingerLength = measure(base, middle) + measure(middle, joint) + measure(joint, end);
+    const reach = measure(end, points[0]);
+    const knuckleReach = measure(middle, points[0]);
+    if (reach < knuckleReach * 1.04 || measure(base, end) < fingerLength * .7) curled++;
+    if (reach >= knuckleReach * 1.12 && measure(base, end) >= fingerLength * .82) extended++;
+  }
+  return { curled: curled >= 3, open: extended === fingerTips.length };
 }
 
 export class PalmBlastTracker {
@@ -60,8 +81,8 @@ export class PunchTracker {
       }
       const point = {
         x: (hand.x - head.x) / Math.max(.095, head.span),
-        y: hand.y,
-        size: hand.size / head.span,
+        y: (hand.y - head.y) / head.span,
+        size: hand.size,
         time: now,
       };
       let track = this.tracks.get(hand.label);
@@ -75,7 +96,8 @@ export class PunchTracker {
       }
       if (hand.curled) track.lastFist = now;
       track.last = now;
-      aims.add(laneAt(point.x));
+      track.lane = laneAt(point.x, track.lane);
+      aims.add(track.lane);
 
       if (track.strike) {
         const { start, end, forward } = track.strike;
@@ -90,18 +112,20 @@ export class PunchTracker {
       }
 
       track.history = track.history.filter(previous => now - previous.time <= 190);
+      const recent = track.history.find(previous => now - previous.time <= 90);
       for (const start of track.history) {
         const duration = now - start.time;
-        if (duration < 50) continue;
-        const growth = point.size - start.size;
+        if (duration < 42) continue;
+        const growth = (point.size - start.size) / head.span;
         const sideways = point.x - start.x;
-        const forward = growth >= Math.max(.055, start.size * .13) && growth / duration >= .00045;
+        const forward = growth >= Math.max(.05, start.size / head.span * .13) && growth / duration >= .00045
+          && (!recent || (point.size - recent.size) / head.span >= growth * .25);
         const hook = Math.abs(sideways) >= .65 && Math.abs(sideways) / duration >= .0048
-          && Math.abs(sideways) > Math.abs(point.y - start.y) / head.span * 1.7
-          && point.size >= start.size * .93;
+          && Math.abs(sideways) > Math.abs(point.y - start.y) * 1.7
+          && point.size >= start.size * .93
+          && (!recent || (point.x - recent.x) * Math.sign(sideways) >= Math.abs(sideways) * .32);
         if (!forward && !hook) continue;
-        const lane = laneAt(point.x);
-        punches.push(lane);
+        punches.push(track.lane);
         track.strike = { start, end: point, forward };
         track.history = [];
         break;
@@ -116,7 +140,7 @@ export class GestureInput {
   static async open(video, guide, onStatus) {
     if (!navigator.mediaDevices?.getUserMedia) throw Error("请从本机启动地址打开游戏。");
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
+      video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60 }, facingMode: "user" },
       audio: false,
     });
     let hand;
@@ -167,7 +191,7 @@ export class GestureInput {
   }
 
   sample(now, ready) {
-    if (this.video.currentTime === this.lastVideo || now - this.lastHand < 32) return null;
+    if (this.video.currentTime === this.lastVideo || now - this.lastHand < 24) return null;
     if (now - this.lastHand > 250) {
       this.palmBlast.reset();
       this.punchTracker.reset();
@@ -197,20 +221,12 @@ export class GestureInput {
       const wrist = points[0];
       const palm = points[9];
       const size = (distance(wrist, palm, aspect) * 2 + distance(points[5], points[17], aspect)) / 3;
-      const tips = [8, 12, 16, 20];
-      const curled = tips.filter(tip =>
-        distance(points[tip], wrist, aspect) < distance(points[tip - 2], wrist, aspect) * 1.04).length >= 3;
-      const open = !curled && tips.every(tip => {
-        const base = points[tip - 3];
-        const middle = points[tip - 2];
-        const joint = points[tip - 1];
-        const end = points[tip];
-        const fingerLength = distance(base, middle, aspect) + distance(middle, joint, aspect) + distance(joint, end, aspect);
-        return distance(base, end, aspect) >= fingerLength * .82 &&
-          distance(end, wrist, aspect) >= distance(middle, wrist, aspect) * 1.12;
-      });
+      const world = result.worldLandmarks?.[index];
+      const pose = world?.length === 21
+        ? fingerPose(world, jointDistance)
+        : fingerPose(points, (a, b) => distance(a, b, aspect));
       const label = result.handedness?.[index]?.[0]?.categoryName ?? String(index);
-      return { x: 1 - palm.x, y: palm.y, size, curled, open, label };
+      return { x: 1 - palm.x, y: palm.y, size, ...pose, label };
     });
     if (hands.length === 2 && hands[0].label === hands[1].label) {
       // Keep the two hands distinct if the model briefly reports the same handedness.
