@@ -46,6 +46,7 @@ export class GestureInput {
     this.fired = false;
     this.guide.width = video.videoWidth;
     this.guide.height = video.videoHeight;
+    video.parentElement.style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
   }
 
   stop() {
@@ -57,6 +58,10 @@ export class GestureInput {
 
   sample(now, ready) {
     if (this.video.currentTime === this.lastVideo || now - this.lastHand < 32) return null;
+    if (now - this.lastHand > 250) {
+      this.heldAt = null;
+      this.tracks.clear();
+    }
     this.lastVideo = this.video.currentTime;
     this.lastHand = now;
     const { width, height } = this.guide;
@@ -122,7 +127,7 @@ export class GestureInput {
       if (!seen.has(label)) this.tracks.delete(label);
     }
     this.draw(hands, held);
-    return { punch, blast, aim, held, hasFace: Boolean(this.head) };
+    return { punch, blast, aim, held, raised, handCount: hands.length, hasFace: Boolean(this.head) };
   }
 
   draw(hands, held) {

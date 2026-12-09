@@ -21,8 +21,22 @@ button:focus-visible { outline: 3px solid white; outline-offset: 4px; }
 button:disabled { opacity: .55; cursor: progress; }
 #status { min-height: 2.5em; color: #ffdcab; max-width: 32em; }
 #hint { position: absolute; bottom: 0; padding: 16px; color: #f0e8d7; background: #101718e8; }
-.preview { position: absolute; right: 16px; bottom: 68px; width: min(26vw, 240px); aspect-ratio: 4/3; background: #080b0d; border: 1px solid #729793; border-radius: 8px; overflow: hidden; }
+.preview { position: absolute; right: 16px; bottom: 68px; width: min(29vw, 240px); aspect-ratio: 4/3; background: #080b0d; border: 1px solid #729793; border-radius: 8px; overflow: hidden; }
 .preview video, .preview canvas { position: absolute; width: 100%; height: 100%; }
 .preview video { transform: scaleX(-1); }
+#tracking { position: absolute; left: 8px; top: 8px; padding: 4px 7px; border-radius: 4px; background: #152425ed; font-size: .75rem; }
+.practice { position: absolute; top: 20%; left: 7%; width: min(41vw, 460px); padding: clamp(16px, 3vw, 32px); background: #101b1df2; border: 1px solid #617b77; border-radius: 12px; }
+.practice h2 { margin: 0; font-size: clamp(24px, 4vw, 44px); }
+#practice-note { min-height: 3em; line-height: 1.55; }
+.preview.calibrating { width: min(43vw, 560px); right: 7%; bottom: auto; top: 20%; }
+.charge { position: absolute; bottom: 76px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; width: clamp(130px, 28vw, 330px); padding: 12px; border-radius: 8px; color: #ffe0a0; background: #151b1aef; }
+.charge progress { width: 100%; accent-color: #ffcf83; }
+.gauges[data-ready="true"] label:last-child { color: #ffd28e; font-weight: 700; }
+.gauges[data-ready="true"] #energy { filter: sepia(1) saturate(3); }
+@media (max-width: 600px) {
+  .preview.calibrating { top: 14%; right: 12%; width: min(76vw, 32vh); }
+  .practice { top: auto; bottom: 66px; width: 86%; }
+  #hint { right: 122px; font-size: .78rem; }
+}
 #exit { position: absolute; right: 16px; bottom: 12px; font-size: .8rem; }
 [hidden], #hint:empty { display: none; }

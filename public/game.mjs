@@ -1,4 +1,4 @@
-import { createCombat, punch, shockwave, tick, MAX_ENERGY, WAVE_COUNT, LANE_COUNT } from "./combat.mjs";
+import { createCombat, punch, punchTarget, shockwave, tick, MAX_ENERGY, WAVE_COUNT, LANE_COUNT } from "./combat.mjs";
 import { GestureInput } from "./gestures.mjs";
 
 const $ = id => document.getElementById(id);
@@ -6,13 +6,22 @@ const canvas = $("station");
 const ctx = canvas.getContext("2d");
 const preview = $("camera").parentElement;
 const title = $("menu").querySelector("h1");
+const gauges = document.querySelector(".gauges");
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const initialBrief = $("brief").textContent;
 let state = createCombat();
 let mode = null;
 let input = null;
 let gesture = null;
+let lastSample = -Infinity;
+let practiceStep = 0;
 let lastFrame = performance.now();
 let sound;
+
+function setText(id, text) {
+  const element = $(id);
+  if (element.textContent !== text) element.textContent = text;
+}
 
 function tone(from, to, length, volume) {
   if (sound?.state !== "running") return;
@@ -41,10 +50,19 @@ function blast() {
 function begin(selected) {
   state = createCombat();
   mode = selected;
-  gesture = null;
+  if (selected === "practice") {
+    gesture = null;
+    lastSample = -Infinity;
+    practiceStep = 0;
+    $("fight").disabled = true;
+    $("fight").textContent = "跳过练习，开始战斗";
+  }
   $("menu").hidden = true;
   $("exit").hidden = false;
-  preview.hidden = selected !== "camera";
+  $("practice").hidden = selected !== "practice";
+  preview.hidden = selected === "keyboard";
+  preview.classList.toggle("calibrating", selected === "practice");
+  if (selected !== "practice") $("exit").focus();
 }
 
 function openSound() {
@@ -59,30 +77,42 @@ function finish(message = "") {
   input?.stop();
   input = null;
   preview.hidden = true;
+  $("practice").hidden = $("charge").hidden = true;
   $("exit").hidden = true;
   $("hint").textContent = "";
   $("menu").hidden = false;
   title.textContent = result === "won" ? "站台已清空" : result === "lost" ? "留在站台" : "第七位乘客";
   $("brief").textContent = result ? `击倒 ${state.total} 只 · 最高 ${state.best} 连击` : initialBrief;
   $("status").textContent = message;
+  $("start").focus();
 }
 
 $("start").onclick = async () => {
+  if (!window.isSecureContext) {
+    setText("status", "此访问地址只能用键盘。摄像头请使用本机 localhost 或 HTTPS 试玩地址。");
+    return;
+  }
+  if (!navigator.mediaDevices?.getUserMedia) {
+    setText("status", "这个浏览器无法打开摄像头，可以先用键盘试玩。");
+    return;
+  }
   openSound();
   $("start").disabled = $("keyboard").disabled = true;
   $("status").textContent = "等待摄像头权限…";
   try {
     input = await GestureInput.open($("camera"), $("guide"), message => $("status").textContent = message);
-    begin("camera");
+    begin("practice");
   } catch (error) {
     console.error(error);
     $("status").textContent = error.name === "NotAllowedError"
       ? "摄像头权限未开启。请在浏览器地址栏允许摄像头，或选键盘试玩。"
-      : "摄像头或手势模型加载失败。请检查摄像头和网络后重试，也可以用键盘试玩。";
+      : error.name === "NotFoundError" ? "没有找到摄像头。接上摄像头后可以重试，也可以用键盘试玩。"
+        : "摄像头或手势模型加载失败。请检查摄像头和网络后重试，也可以用键盘试玩。";
   } finally {
     $("start").disabled = $("keyboard").disabled = false;
   }
 };
+$("fight").onclick = () => begin("camera");
 $("keyboard").onclick = () => {
   openSound();
   begin("keyboard");
@@ -152,14 +182,15 @@ function draw() {
 
   if (mode) {
     const [a,b] = point(state.aim - .46, 0);
-    polygon("#ffce8036", [[a,b], point(state.aim - .46, .79), point(state.aim + .46, .79), point(state.aim + .46, 0)]);
+    const aimed = punchTarget(state, state.aim);
+    polygon(aimed ? "#ffce8062" : "#ffce802e", [[a,b], point(state.aim - .46, .79), point(state.aim + .46, .79), point(state.aim + .46, 0)]);
   }
   for (const enemy of [...state.enemies].sort((a, b) => b.depth - a.depth)) {
     const [x,y] = point(enemy.lane, enemy.depth);
     const size = Math.min(h * .32, w * .16) * scale(enemy.depth);
     ctx.save();
     ctx.translate(x, y - (enemy.flying ? Math.sin(Math.min(enemy.flight * 5, Math.PI)) * h * .16 : 0));
-    if (enemy.flying) ctx.rotate(enemy.flight * 8);
+    if (enemy.flying && !reducedMotion.matches) ctx.rotate(enemy.flight * 8);
     ctx.fillStyle = "#090e10a6";
     ctx.beginPath();
     ctx.ellipse(0, 0, size * .44, size * .1, 0, 0, Math.PI * 2);
@@ -178,7 +209,7 @@ function draw() {
   }
 
   const pulse = state.elapsed - state.blastAt;
-  if (pulse < .52) {
+  if (pulse < .52 && !reducedMotion.matches) {
     ctx.strokeStyle = `rgba(255,214,128,${1 - pulse / .52})`;
     ctx.lineWidth = 10 * (1 - pulse / .52) + 1;
     ctx.beginPath();
@@ -186,7 +217,7 @@ function draw() {
     ctx.stroke();
   }
   const hit = state.elapsed - state.impactAt;
-  if (hit < .21) {
+  if (hit < .21 && !reducedMotion.matches) {
     const [x,y] = point(state.aim, .44);
     ctx.strokeStyle = `rgba(255,226,157,${1-hit/.21})`;
     ctx.lineWidth = 3;
@@ -204,24 +235,60 @@ function draw() {
   }
 }
 
+function updateCameraHud(tracked) {
+  if (mode !== "practice" && mode !== "camera") return;
+  const practicing = mode === "practice";
+  const ready = practicing ? practiceStep === 1 : state.energy === MAX_ENERGY;
+  const charging = tracked && gesture.raised && ready;
+  $("charge").hidden = !charging;
+  if (charging) $("charge-fill").value = gesture.held;
+  setText("tracking", !tracked ? "未检测到脸" : gesture.handCount ? `已检测 ${gesture.handCount} 只手` : "已检测到脸");
+  if (practicing) {
+    $("fight").disabled = !tracked;
+    setText("practice-title", !tracked ? "先对准摄像头" : ["试挥一拳", "试放冲击波", "手势就绪"][practiceStep]);
+    setText("practice-note", !tracked ? "让脸进入取景框，头顶留出双手的位置。"
+      : ["单手握拳向前挥，再把拳收回。地面的亮带会跟随方向。",
+        "双手举过预览里的头顶线，保持半秒。",
+        "出拳和冲击波都已识别，准备进站。"][practiceStep]);
+    if (practiceStep === 2) setText("fight", "进入站台");
+  } else {
+    setText("hint", !tracked ? "追踪中断 · 战斗暂停，请回到取景框"
+      : ready ? "能量已满 · 双手举过头顶半秒"
+        : "握拳向前挥，再收回 · 亮带标出瞄准方向");
+  }
+}
+
 function frame(now) {
   const dt = Math.min(.05, (now - lastFrame) / 1000);
   lastFrame = now;
-  if (input && mode === "camera" && !document.hidden) {
+  if (input && !document.hidden) {
     try {
-      const sample = input.sample(now, state.energy >= MAX_ENERGY);
+      const sample = input.sample(now, mode === "practice" ? practiceStep === 1 : state.energy >= MAX_ENERGY);
       if (sample) {
+        lastSample = now;
         gesture = sample;
         if (sample.aim !== null) state.aim = sample.aim;
-        if (sample.punch !== null) strike(sample.punch);
-        if (sample.blast) blast();
+        if (mode === "practice") {
+          if (practiceStep === 0 && sample.punch !== null) {
+            practiceStep = 1;
+            tone(125, 38, .16, .27);
+          }
+          if (practiceStep === 1 && sample.blast) {
+            practiceStep = 2;
+            tone(165, 24, .65, .34);
+          }
+        } else {
+          if (sample.punch !== null) strike(sample.punch);
+          if (sample.blast) blast();
+        }
       }
     } catch (error) {
       console.error(error);
       finish("手势识别中断。请重试摄像头，或使用键盘试玩。");
     }
   }
-  if (mode && !document.hidden && (mode === "keyboard" || gesture?.hasFace)) {
+  const tracked = Boolean(gesture?.hasFace && now - lastSample < 300);
+  if (!document.hidden && (mode === "keyboard" || mode === "camera" && tracked)) {
     const total = state.total;
     const health = state.health;
     tick(state, dt);
@@ -229,16 +296,14 @@ function frame(now) {
     if (state.health < health) tone(88, 35, .24, .21);
     if (state.result) finish();
   }
-  $("wave").textContent = `第 ${state.wave + 1} / ${WAVE_COUNT} 波`;
+  setText("wave", `第 ${state.wave + 1} / ${WAVE_COUNT} 波`);
   $("health").value = state.health;
   $("energy").value = state.energy;
-  $("combo").textContent = state.elapsed - state.feedbackAt < .32 && state.feedback ? state.feedback
-    : state.chain > 1 && state.elapsed - state.chainAt < 1.55 ? `${state.chain} 连击` : "";
-  if (mode === "keyboard") $("hint").textContent = "A S D F G · 从左到右出拳　｜　空格 · 冲击波";
-  if (mode === "camera") $("hint").textContent = !gesture?.hasFace ? "让脸进入取景框，并在头顶预留空间"
-    : gesture.held > 0 ? `冲击波蓄力 ${Math.round(gesture.held * 100)}%`
-    : state.energy === MAX_ENERGY ? "能量已满 · 双手举过头顶 0.5 秒"
-    : "单手握拳向前挥，再收回 · 按出拳方向瞄准";
+  gauges.dataset.ready = String(Boolean(mode === "keyboard" || mode === "camera") && state.energy === MAX_ENERGY);
+  setText("combo", state.elapsed - state.feedbackAt < .32 && state.feedback ? state.feedback
+    : state.chain > 1 && state.elapsed - state.chainAt < 1.55 ? `${state.chain} 连击` : "");
+  if (mode === "keyboard") setText("hint", "A S D F G · 从左到右出拳　｜　空格 · 冲击波");
+  updateCameraHud(tracked);
   draw();
   requestAnimationFrame(frame);
 }

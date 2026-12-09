@@ -27,11 +27,15 @@ function defeat(state, enemy) {
   state.energy = Math.min(MAX_ENERGY, state.energy + 1);
 }
 
+export function punchTarget(state, lane) {
+  return state.enemies.filter(e => !e.flying && e.lane === lane && e.depth <= 0.78)
+    .reduce((nearest, enemy) => !nearest || enemy.depth < nearest.depth ? enemy : nearest, null);
+}
+
 export function punch(state, lane) {
   if (state.result) return;
   state.aim = lane;
-  const target = state.enemies.filter(e => !e.flying && e.lane === lane && e.depth <= 0.78)
-    .reduce((nearest, enemy) => !nearest || enemy.depth < nearest.depth ? enemy : nearest, null);
+  const target = punchTarget(state, lane);
   state.feedbackAt = state.elapsed;
   state.feedback = target ? "" : "挥空";
   if (target) {

@@ -20,6 +20,17 @@
     <div class="preview" hidden>
       <video id="camera" playsinline muted></video>
       <canvas id="guide"></canvas>
+      <span id="tracking"></span>
+    </div>
+    <section id="practice" class="practice" hidden aria-label="手势练习">
+      <p class="chapter">手势练习</p>
+      <h2 id="practice-title">先对准摄像头</h2>
+      <p id="practice-note"></p>
+      <button id="fight" class="secondary" disabled>进入站台</button>
+    </section>
+    <div class="charge" id="charge" hidden>
+      <span id="charge-label">冲击波蓄力</span>
+      <progress id="charge-fill" max="1" value="0" aria-labelledby="charge-label"></progress>
     </div>
     <footer id="hint"></footer>
     <section id="menu" class="menu">
