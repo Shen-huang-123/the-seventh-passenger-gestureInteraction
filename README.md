@@ -3,16 +3,16 @@
 ## AI 协作
 
 <!-- project-stats:start -->
-**AI 协作累计用量（本机可核对）** · **1,569,587 Token**
+**AI 协作累计用量（本机可核对）** · **2,266,633 Token**
 
 **实际操作天数** · **1 天**（2026-12-09）
 
-用量记录更新至 2026-12-09 14:22:21（北京时间）
+用量记录更新至 2026-12-09 14:25:15（北京时间）
 <!-- project-stats:end -->
 
 用量来自本机 Codex 在本项目目录下的会话记录，包含缓存输入。实际操作天数按北京时间对项目会话轮次与 Git 提交日期去重。
 
-[项目交接](项目交接_请新AI先读.md) · [协作约定](AGENTS.md)
+[项目交接](docs/handoff.md) · [协作约定](AGENTS.md)
 
 <details>
 <summary>在新克隆中启用统计刷新</summary>
@@ -28,9 +28,11 @@ pwsh -NoProfile -File .githooks/update-readme-stats.ps1
 
 **当前进度 · 地铁站台开发版**
 
-在仓库根目录运行 `node 源码/server.cjs`，用电脑浏览器打开 [本机试玩](http://localhost:7177)。选择「开启摄像头」，在浏览器中允许访问摄像头。加载手势模型时需要联网。
+在仓库根目录运行 `node server.cjs`，用电脑浏览器打开 [本机试玩](http://localhost:7177/)。选择「开启摄像头」，在浏览器中允许访问摄像头。加载手势模型时需要联网。
 
-[查看版本记录](发布/版本记录.md) · [查看 GitHub Releases](https://github.com/Shen-huang-123/the-seventh-passenger-gestureInteraction/releases)
+公网试玩地址待部署。服务器需通过 HTTPS 提供页面，详见[部署说明](docs/deployment.md)。
+
+[查看版本记录](docs/changelog.md) · [查看 GitHub Releases](https://github.com/Shen-huang-123/the-seventh-passenger-gestureInteraction/releases)
 
 ## 游戏功能
 
@@ -57,8 +59,8 @@ pwsh -NoProfile -File .githooks/update-readme-stats.ps1
 
 ## 项目文件
 
-| 目录 | 内容 |
+| 路径 | 内容 |
 | --- | --- |
-| [源码](源码/) | 地铁站台原型与摄像头手势交互 |
-| [安装包](安装包/) | 最新可分发试玩包 |
-| [发布](发布/) | 版本记录和验证范围 |
+| [public/](public/) | 页面、样式、游戏逻辑和摄像头手势识别 |
+| [server.cjs](server.cjs) | Node.js 服务入口 |
+| [docs/](docs/) | 部署说明、版本记录和项目交接 |

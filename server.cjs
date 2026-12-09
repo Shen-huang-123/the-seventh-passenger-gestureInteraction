@@ -15,7 +15,7 @@ const server = http.createServer((request, response) => {
     response.writeHead(404).end();
     return;
   }
-  fs.readFile(path.join(__dirname, file[0]), (error, data) => {
+  fs.readFile(path.join(__dirname, "public", file[0]), (error, data) => {
     if (error) {
       response.writeHead(500).end();
       return;
