@@ -33,6 +33,7 @@ const files = new Map([
   ["/monsters.mjs", ["monsters.mjs", "text/javascript; charset=utf-8"]],
   ["/assets/embarcadero-platform.jpg", ["assets/embarcadero-platform.jpg", "image/jpeg"]],
   ["/assets/concrete-floor.jpg", ["assets/concrete-floor.jpg", "image/jpeg"]],
+  ["/assets/rusted-metal.jpg", ["assets/rusted-metal.jpg", "image/jpeg"]],
   ["/assets/walker-sheet.png", ["assets/walker-sheet.png", "image/png"]],
   ["/assets/crawler.png", ["assets/crawler.png", "image/png"]],
   ["/assets/brute.png", ["assets/brute.png", "image/png"]],
