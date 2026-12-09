@@ -29,7 +29,9 @@ const files = new Map([
   ["/combat.mjs", ["combat.mjs", "text/javascript; charset=utf-8"]],
   ["/gestures.mjs", ["gestures.mjs", "text/javascript; charset=utf-8"]],
   ["/impact.mjs", ["impact.mjs", "text/javascript; charset=utf-8"]],
+  ["/station.mjs", ["station.mjs", "text/javascript; charset=utf-8"]],
   ["/assets/embarcadero-platform.jpg", ["assets/embarcadero-platform.jpg", "image/jpeg"]],
+  ["/assets/concrete-floor.jpg", ["assets/concrete-floor.jpg", "image/jpeg"]],
 ]);
 const server = http.createServer((request, response) => {
   const file = files.get(request.url.split("?")[0]);

@@ -1,6 +1,7 @@
 import { createCombat, punch, punchTarget, shockwave, tick, MAX_ENERGY, WAVE_COUNT, LANE_COUNT } from "./combat.mjs";
 import { GestureInput } from "./gestures.mjs";
 import { ImpactFeedback } from "./impact.mjs";
+import { stationBackdrop } from "./station.mjs";
 
 const $ = id => document.getElementById(id);
 const canvas = $("station");
@@ -210,35 +211,17 @@ function draw(now) {
   const horizon = h * .39;
   const scale = depth => 1 / (1 + Math.max(0, depth) * 5);
   const point = (lane, d) => [center + (lane - 2) * w * .17 * scale(d), horizon + h * .55 * scale(d)];
-  const light = ctx.createLinearGradient(0, 0, 0, h);
-  light.addColorStop(0, "#111f23");
-  light.addColorStop(.40, "#3a5050");
-  light.addColorStop(1, "#0e191b");
-  ctx.fillStyle = light;
-  ctx.fillRect(0, 0, w, h);
   const effects = impact.active(now);
   const [shakeX, shakeY] = impact.offset(effects, now);
   ctx.translate(shakeX, shakeY);
-  polygon("#303d3e", [[0,h], [center,horizon], [w,h]]);
-  polygon("#27393b", [[0,0],[center,horizon],[0,h]]);
-  polygon("#1c2b30", [[w,0],[center,horizon],[w,h]]);
-  polygon("#a88b56", [point(-.85, 0), point(-.85, 2.4), point(-.65, 2.4), point(-.65, 0)]);
+  ctx.drawImage(stationBackdrop(w, h, ratio), -12, -8, w + 24, h + 16);
   for (let lane = -.5; lane < LANE_COUNT; lane++) {
     const [x,y] = point(lane, 0);
-    ctx.strokeStyle = "#8294914d";
+    ctx.strokeStyle = "#a0b3a735";
     ctx.beginPath();
     ctx.moveTo(x, y);
     ctx.lineTo(center, horizon);
     ctx.stroke();
-  }
-  for (let i = 11; i >= 1; i--) {
-    const s = scale(i * .08);
-    const x = center + w * .47 * s;
-    const y = horizon - h * .33 * s;
-    ctx.fillStyle = i % 2 ? "#b5ddd5" : "#7d9d9b";
-    ctx.fillRect(center - w * .27 * s, y, w * .54 * s, Math.max(1, 6 * s));
-    ctx.fillStyle = "#111c1e";
-    ctx.fillRect(x, y, w * .036 * s, h * .85 * s);
   }
 
   const aims = mode === "keyboard" ? [state.aim] : gesture?.aims ?? [];
