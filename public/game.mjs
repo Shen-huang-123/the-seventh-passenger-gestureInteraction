@@ -2,12 +2,14 @@ import { createCombat, crawlerSurging, punch, punchTarget, shockwave, tick, MAX_
 import { GestureInput } from "./gestures.mjs";
 import { ImpactFeedback } from "./impact.mjs";
 import { drawStationMist, stationBackdrop } from "./station.mjs";
+import { drawMonsterSprite } from "./monsters.mjs";
 
 const $ = id => document.getElementById(id);
 const canvas = $("station");
 const game = $("game");
 const hud = document.querySelector(".hud");
 const battleControls = document.querySelector(".battle-controls");
+const score = $("score");
 const ctx = canvas.getContext("2d");
 const preview = $("camera").parentElement;
 const title = $("menu").querySelector("h1");
@@ -26,6 +28,15 @@ let lastFrame = performance.now();
 let menuSize = "";
 let attackUntil = 0;
 let musicEnabled = true;
+
+function syncMusic() {
+  if (musicEnabled && !document.hidden && (mode === "keyboard" || mode === "camera")) {
+    score.volume = .52;
+    score.play().catch(() => {});
+  } else {
+    score.pause();
+  }
+}
 
 function setText(id, text) {
   const element = $(id);
@@ -58,6 +69,7 @@ function begin(selected) {
   preview.hidden = selected === "keyboard";
   preview.classList.toggle("calibrating", selected === "practice");
   if (selected !== "practice") $("exit").focus();
+  syncMusic();
 }
 
 function finish(message = "") {
@@ -67,7 +79,8 @@ function finish(message = "") {
   game.dataset.screen = result ? "result" : "menu";
   hud.hidden = true;
   impact.clear();
-  impact.setAmbience(false);
+  syncMusic();
+  score.currentTime = 0;
   input?.stop();
   input = null;
   preview.hidden = true;
@@ -117,9 +130,9 @@ $("music").onclick = () => {
   musicEnabled = !musicEnabled;
   $("music").setAttribute("aria-pressed", String(musicEnabled));
   setText("music", musicEnabled ? "音乐开" : "音乐关");
-  if (musicEnabled) impact.unlock();
-  else impact.setAmbience(false);
+  syncMusic();
 };
+document.addEventListener("visibilitychange", syncMusic);
 window.addEventListener("pagehide", () => { input?.stop(); input = null; });
 window.addEventListener("keydown", event => {
   if (!mode || event.repeat) return;
@@ -154,6 +167,10 @@ function drawEnemy(enemy, x, y, size, height) {
   ctx.ellipse(0, 0, size * (crawler || brute ? .65 : .38), size * .10, 0, 0, Math.PI * 2);
   ctx.fill();
   if (enemy.flying && !reducedMotion.matches) ctx.rotate(enemy.flight * 8);
+  if (drawMonsterSprite(ctx, enemy, size, state.elapsed, rushing, reducedMotion.matches)) {
+    ctx.restore();
+    return;
+  }
   const shape = crawler
     ? [[-.71,0],[-.59,-.44],[-.44,-.54],[-.34,-.37],[-.15,-.58],[-.11,-.72],[.1,-.73],[.18,-.55],[.42,-.54],[.56,-.39],[.72+sway,0],[.5,0],[.35,-.29],[.16,-.22],[.03,-.46],[-.21,-.25],[-.42,-.31],[-.53,0]]
     : brute
@@ -359,8 +376,6 @@ function frame(now) {
     if (state.health < health) impact.play(88, 35, .24, .21);
     if (state.result) finish();
   }
-  impact.setAmbience(musicEnabled && !document.hidden && (mode === "keyboard" || mode === "camera"),
-    state.wave * .3 + (state.enemies.some(enemy => !enemy.flying && enemy.depth < .35) ? .4 : 0));
   setText("wave", `第 ${state.wave + 1} / ${WAVE_COUNT} 波`);
   $("health").value = state.health;
   $("energy").value = state.energy;

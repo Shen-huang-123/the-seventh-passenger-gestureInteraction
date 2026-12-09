@@ -30,16 +30,63 @@ const files = new Map([
   ["/gestures.mjs", ["gestures.mjs", "text/javascript; charset=utf-8"]],
   ["/impact.mjs", ["impact.mjs", "text/javascript; charset=utf-8"]],
   ["/station.mjs", ["station.mjs", "text/javascript; charset=utf-8"]],
+  ["/monsters.mjs", ["monsters.mjs", "text/javascript; charset=utf-8"]],
   ["/assets/embarcadero-platform.jpg", ["assets/embarcadero-platform.jpg", "image/jpeg"]],
   ["/assets/concrete-floor.jpg", ["assets/concrete-floor.jpg", "image/jpeg"]],
+  ["/assets/walker-sheet.png", ["assets/walker-sheet.png", "image/png"]],
+  ["/assets/crawler.png", ["assets/crawler.png", "image/png"]],
+  ["/assets/brute.png", ["assets/brute.png", "image/png"]],
+  ["/assets/horror-suspense.ogg", ["assets/horror-suspense.ogg", "audio/ogg"]],
 ]);
+
+function streamAudio(request, response, filename) {
+  fs.stat(filename, (error, stat) => {
+    if (error) {
+      response.writeHead(404).end();
+      return;
+    }
+    const headers = { "Content-Type": "audio/ogg", "Accept-Ranges": "bytes" };
+    const range = request.headers.range;
+    let start = 0;
+    let end = stat.size - 1;
+    if (range) {
+      const spans = /^bytes=(\d*)-(\d*)$/.exec(range);
+      if (spans?.[1]) {
+        start = Number(spans[1]);
+        if (spans[2]) end = Math.min(end, Number(spans[2]));
+      } else if (spans?.[2]) {
+        start = Math.max(0, stat.size - Number(spans[2]));
+      } else {
+        start = stat.size;
+      }
+      if (start > end) {
+        response.writeHead(416, { ...headers, "Content-Range": `bytes */${stat.size}` }).end();
+        return;
+      }
+      headers["Content-Range"] = `bytes ${start}-${end}/${stat.size}`;
+    }
+    headers["Content-Length"] = end - start + 1;
+    response.writeHead(range ? 206 : 200, headers);
+    if (request.method === "HEAD") return response.end();
+    const stream = fs.createReadStream(filename, { start, end });
+    stream.on("error", () => response.destroy());
+    response.on("close", () => stream.destroy());
+    stream.pipe(response);
+  });
+}
+
 const server = http.createServer((request, response) => {
   const file = files.get(request.url.split("?")[0]);
   if (!file) {
     response.writeHead(404).end();
     return;
   }
-  fs.readFile(path.join(__dirname, "public", file[0]), (error, data) => {
+  const filename = path.join(__dirname, "public", file[0]);
+  if (file[1] === "audio/ogg") {
+    streamAudio(request, response, filename);
+    return;
+  }
+  fs.readFile(filename, (error, data) => {
     if (error) {
       response.writeHead(500).end();
       return;

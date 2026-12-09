@@ -51,14 +51,24 @@
         <div><b>握拳出击</b><span>前挥直拳 · 上下勾拳 · 左右摆拳</span></div>
         <div><b>单手张掌</b><span>能量满后释放冲击波</span></div>
       </div>
-      <a class="photo-credit" href="https://commons.wikimedia.org/wiki/File:BART_platform_at_Embarcadero_station,_April_2016.jpg"
-        target="_blank" rel="noopener noreferrer">站台摄影 · Kace Rodriguez</a>
+      <details class="photo-credit">
+        <summary>素材与配乐</summary>
+        <ul>
+          <li>《Horror Suspense》· Rafael Krux · <a href="https://commons.wikimedia.org/wiki/File:Rafael_Krux_-_Horror_Suspense.ogg">CC0</a></li>
+          <li>《Shadow》· vwolfdog · <a href="https://opengameart.org/content/shadow">CC BY 3.0</a>（裁选与调色）</li>
+          <li>《Monochromatic Retro Creature》· dicocco · <a href="https://opengameart.org/content/200x200-monochromatic-retro-creature">CC BY 4.0</a>（去底与描光）</li>
+          <li>《Horror Monster》· moo · <a href="https://opengameart.org/content/horror-monster">CC BY 3.0</a>（裁切、镜像与调色）</li>
+          <li>站台摄影 · Kace Rodriguez · <a href="https://commons.wikimedia.org/wiki/File:BART_platform_at_Embarcadero_station,_April_2016.jpg">CC0</a></li>
+          <li>地面纹理 · Rob Tuytel · <a href="https://polyhaven.com/a/concrete_floor_02">CC0</a></li>
+        </ul>
+      </details>
     </section>
     <nav class="battle-controls" aria-label="战斗控制" hidden>
       <button id="music" class="secondary" aria-pressed="true" title="切换背景音乐">音乐开</button>
       <button id="exit" class="secondary">退出本局</button>
     </nav>
   </main>
+  <audio id="score" src="./assets/horror-suspense.ogg" preload="metadata" loop></audio>
   <script type="module" src="./game.mjs"></script>
 </body>
 </html>

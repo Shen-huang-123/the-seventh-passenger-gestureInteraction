@@ -21,66 +21,6 @@ export class ImpactFeedback {
     this.freezeUntil = 0;
   }
 
-  setAmbience(active, tension = 0) {
-    if (this.sound?.state !== "running") return;
-    const level = active ? .13 + tension * .05 : 0;
-    if (level === this.ambienceLevel || !active && !this.ambience) return;
-    if (!this.ambience) this.createAmbience();
-    this.ambienceLevel = level;
-    const now = this.sound.currentTime;
-    this.ambience.gain.setTargetAtTime(level, now, active ? .45 : .17);
-  }
-
-  createAmbience() {
-    const audio = this.sound;
-    const bus = audio.createGain();
-    bus.gain.value = 0;
-    bus.connect(this.mix);
-    const voices = [
-      [49, "sine", .30],
-      [73.42, "triangle", .09],
-      [103.83, "sine", .11],
-      [146.01, "sine", .046],
-    ];
-    for (const [frequency, type, volume] of voices) {
-      const voice = audio.createOscillator();
-      const gain = audio.createGain();
-      const drift = audio.createOscillator();
-      const vibrato = audio.createGain();
-      voice.type = type;
-      voice.frequency.value = frequency;
-      gain.gain.value = volume;
-      drift.frequency.value = .11 + frequency / 1260;
-      vibrato.gain.value = frequency > 90 ? 2.2 : .65;
-      drift.connect(vibrato).connect(voice.frequency);
-      voice.connect(gain).connect(bus);
-      drift.start();
-      voice.start();
-    }
-
-    const air = audio.createBufferSource();
-    const buffer = audio.createBuffer(1, audio.sampleRate * 3, audio.sampleRate);
-    const samples = buffer.getChannelData(0);
-    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-    air.buffer = buffer;
-    air.loop = true;
-    const filter = audio.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.frequency.value = 310;
-    filter.Q.value = 1.7;
-    const airGain = audio.createGain();
-    airGain.gain.value = .32;
-    const swell = audio.createOscillator();
-    const swing = audio.createGain();
-    swell.frequency.value = .28;
-    swing.gain.value = .18;
-    swell.connect(swing).connect(airGain.gain);
-    air.connect(filter).connect(airGain).connect(bus);
-    air.start();
-    swell.start();
-    this.ambience = bus;
-  }
-
   unlock() {
     if (!window.AudioContext) return;
     if (!this.sound) {

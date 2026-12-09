@@ -4,3 +4,7 @@
 | --- | --- | --- | --- |
 | [BART platform at Embarcadero station, April 2016](https://commons.wikimedia.org/wiki/File:BART_platform_at_Embarcadero_station,_April_2016.jpg) | Kace Rodriguez | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 开场及结算背景，[项目内 JPEG](../public/assets/embarcadero-platform.jpg) 采用 Wikimedia Commons 提供的 1920 像素版本，页面通过 CSS 裁切和叠加遮罩。 |
 | [Concrete Floor 02](https://polyhaven.com/a/concrete_floor_02) | Rob Tuytel | [CC0 1.0](https://polyhaven.com/license) | [项目内 1K 漫反射纹理](../public/assets/concrete-floor.jpg) 用于战斗站台的透视地面，游戏内叠加阴影和灯光。 |
+| [Horror Suspense](https://commons.wikimedia.org/wiki/File:Rafael_Krux_-_Horror_Suspense.ogg) | Rafael Krux | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [战斗配乐](../public/assets/horror-suspense.ogg)，游戏内循环播放。 |
+| [Shadow](https://opengameart.org/content/shadow) | vwolfdog | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | [游荡者行走帧](../public/assets/walker-sheet.png)，游戏内裁选正向帧并调整亮度。 |
+| [200x200 monochromatic retro creature](https://opengameart.org/content/200x200-monochromatic-retro-creature) | dicocco | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [爬行者](../public/assets/crawler.png)，游戏内隐藏原图紫色底板并加冲刺描光。 |
+| [Horror Monster](https://opengameart.org/content/horror-monster) | moo | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | [重影](../public/assets/brute.png)，游戏内裁切透明边缘、镜像并降低饱和度。 |
