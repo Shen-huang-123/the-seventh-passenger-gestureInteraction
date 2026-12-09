@@ -34,7 +34,7 @@
 | [public/gestures.mjs](../public/gestures.mjs) | MediaPipe 手与脸检测、方向判定、挥拳和蓄力；加载模型时需要联网 |
 | [public/game.mjs](../public/game.mjs) | 游戏循环、站台渲染、HUD、音效和输入接入 |
 | [public/index.html](../public/index.html) 与 [public/style.css](../public/style.css) | 开局、结算和战斗界面 |
-| [server.cjs](../server.cjs) | 本机静态服务；`--open` 供 Windows 启动器使用 |
+| [server.cjs](../server.cjs) | 静态服务；Windows 启动器用 `--lan` 开启局域网监听并打印地址 |
 
 地铁开发版当前用五条攻击路线、三波怪、五点血量、八点大招能量。这些是原型参数，可按实测调整。完整剧情、后续地图和最终伸手动作仍在待开发范围。
 
