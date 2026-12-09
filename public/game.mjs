@@ -1,12 +1,13 @@
-import { createCombat, punch, punchTarget, shockwave, tick, MAX_ENERGY, WAVE_COUNT, LANE_COUNT } from "./combat.mjs";
+import { createCombat, crawlerSurging, punch, punchTarget, shockwave, tick, MAX_ENERGY, WAVE_COUNT, LANE_COUNT } from "./combat.mjs";
 import { GestureInput } from "./gestures.mjs";
 import { ImpactFeedback } from "./impact.mjs";
-import { stationBackdrop } from "./station.mjs";
+import { drawStationMist, stationBackdrop } from "./station.mjs";
 
 const $ = id => document.getElementById(id);
 const canvas = $("station");
 const game = $("game");
 const hud = document.querySelector(".hud");
+const battleControls = document.querySelector(".battle-controls");
 const ctx = canvas.getContext("2d");
 const preview = $("camera").parentElement;
 const title = $("menu").querySelector("h1");
@@ -24,6 +25,7 @@ let practiceStep = 0;
 let lastFrame = performance.now();
 let menuSize = "";
 let attackUntil = 0;
+let musicEnabled = true;
 
 function setText(id, text) {
   const element = $(id);
@@ -51,7 +53,7 @@ function begin(selected) {
     $("fight").textContent = "跳过练习，开始战斗";
   }
   $("menu").hidden = true;
-  $("exit").hidden = false;
+  battleControls.hidden = false;
   $("practice").hidden = selected !== "practice";
   preview.hidden = selected === "keyboard";
   preview.classList.toggle("calibrating", selected === "practice");
@@ -65,11 +67,12 @@ function finish(message = "") {
   game.dataset.screen = result ? "result" : "menu";
   hud.hidden = true;
   impact.clear();
+  impact.setAmbience(false);
   input?.stop();
   input = null;
   preview.hidden = true;
   $("practice").hidden = true;
-  $("exit").hidden = true;
+  battleControls.hidden = true;
   $("hint").textContent = "";
   $("menu").hidden = false;
   title.textContent = result === "won" ? "站台已清空" : result === "lost" ? "留在站台" : "第七位乘客";
@@ -110,6 +113,13 @@ $("keyboard").onclick = () => {
   begin("keyboard");
 };
 $("exit").onclick = () => finish();
+$("music").onclick = () => {
+  musicEnabled = !musicEnabled;
+  $("music").setAttribute("aria-pressed", String(musicEnabled));
+  setText("music", musicEnabled ? "音乐开" : "音乐关");
+  if (musicEnabled) impact.unlock();
+  else impact.setAmbience(false);
+};
 window.addEventListener("pagehide", () => { input?.stop(); input = null; });
 window.addEventListener("keydown", event => {
   if (!mode || event.repeat) return;
@@ -117,7 +127,7 @@ window.addEventListener("keydown", event => {
   if (mode !== "keyboard") return;
   const lane = ["KeyA", "KeyS", "KeyD", "KeyF", "KeyG"].indexOf(event.code);
   if (lane !== -1) strike(lane);
-  if (event.code === "Space") {
+  if (event.code === "Space" && event.target !== $("music")) {
     event.preventDefault();
     shockwave(state);
   }
@@ -129,6 +139,40 @@ function polygon(fill, points) {
   points.forEach(([x, y], index) => index ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
   ctx.closePath();
   ctx.fill();
+}
+
+function drawEnemy(enemy, x, y, size, height) {
+  const crawler = enemy.type === "crawler";
+  const brute = enemy.type === "brute";
+  const rushing = crawlerSurging(enemy, state.elapsed);
+  const sway = reducedMotion.matches ? 0 : Math.sin(state.elapsed * (rushing ? 28 : 15) + enemy.born * 6) * .09;
+  const body = !enemy.flying ? brute ? "#282522" : "#132021" : enemy.flight < .065 ? "#fff1bc" : "#d48053";
+  ctx.save();
+  ctx.translate(x, y - (enemy.flying ? Math.sin(Math.min(enemy.flight * 6, Math.PI)) * height * .16 : 0));
+  ctx.fillStyle = "#050a0bc0";
+  ctx.beginPath();
+  ctx.ellipse(0, 0, size * (crawler || brute ? .65 : .38), size * .10, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (enemy.flying && !reducedMotion.matches) ctx.rotate(enemy.flight * 8);
+  const shape = crawler
+    ? [[-.71,0],[-.59,-.44],[-.44,-.54],[-.34,-.37],[-.15,-.58],[-.11,-.72],[.1,-.73],[.18,-.55],[.42,-.54],[.56,-.39],[.72+sway,0],[.5,0],[.35,-.29],[.16,-.22],[.03,-.46],[-.21,-.25],[-.42,-.31],[-.53,0]]
+    : brute
+      ? [[-.45,0],[-.37,-.56],[-.71,-.37],[-.70,-.82],[-.57,-1.00],[-.24,-1.11],[-.19,-1.29],[.18,-1.31],[.26,-1.12],[.60,-1.06],[.70,-.86],[.65,-.42],[.39,-.61],[.43+sway,0],[.12,0],[0,-.51],[-.11,0]]
+      : [[-.24,0],[-.17,-.48],[-.36,-.37],[-.34,-.75],[-.19,-.91],[-.15,-1.13],[.10,-1.2],[.19,-1.12],[.18,-.86],[.36,-.68],[.39,-.32],[.17,-.53],[.27+sway,0],[.05,0],[0,-.32],[-.07,0]];
+  const outline = shape.map(([px, py]) => [px * size, py * size]);
+  polygon(body, outline);
+  ctx.lineWidth = Math.max(.7, size * .016);
+  ctx.strokeStyle = brute ? "#b4876b98" : "#86a29e82";
+  ctx.stroke();
+
+  const eyeY = size * (crawler ? -.61 : brute ? -1.2 : -1.07);
+  const eyeSize = Math.max(1.25, size * (rushing ? .075 : .045));
+  ctx.fillStyle = enemy.flying ? "#ffe5a8" : crawler ? rushing ? "#ffbb78" : "#ff9861" : brute ? "#ff5d4b" : "#e5d0a5";
+  ctx.shadowColor = ctx.fillStyle;
+  ctx.shadowBlur = rushing ? 9 : 4;
+  ctx.fillRect(-size * .12, eyeY, eyeSize, Math.max(1, size * .021));
+  ctx.fillRect(size * .055, eyeY, eyeSize, Math.max(1, size * .021));
+  ctx.restore();
 }
 
 function drawMenuStation(w, h) {
@@ -215,6 +259,7 @@ function draw(now) {
   const [shakeX, shakeY] = impact.offset(effects, now);
   ctx.translate(shakeX, shakeY);
   ctx.drawImage(stationBackdrop(w, h, ratio), -12, -8, w + 24, h + 16);
+  drawStationMist(ctx, w, h, state.elapsed, reducedMotion.matches);
   for (let lane = -.5; lane < LANE_COUNT; lane++) {
     const [x,y] = point(lane, 0);
     ctx.strokeStyle = "#a0b3a735";
@@ -234,25 +279,7 @@ function draw(now) {
   for (const enemy of [...state.enemies].sort((a, b) => b.depth - a.depth)) {
     const [x,y] = point(enemy.lane, enemy.depth);
     const size = Math.min(h * .32, w * .16) * scale(enemy.depth);
-    ctx.save();
-    ctx.translate(x, y - (enemy.flying ? Math.sin(Math.min(enemy.flight * 6, Math.PI)) * h * .16 : 0));
-    if (enemy.flying && !reducedMotion.matches) ctx.rotate(enemy.flight * 8);
-    ctx.fillStyle = "#090e10a6";
-    ctx.beginPath();
-    ctx.ellipse(0, 0, size * .44, size * .1, 0, 0, Math.PI * 2);
-    ctx.fill();
-    const sway = Math.sin(state.elapsed * 18 + enemy.depth * 12) * size * .1;
-    const body = !enemy.flying ? "#192126" : enemy.flight < .065 ? "#fff1bc" : "#d48053";
-    polygon(body, [
-      [-size*.29,0], [-size*.18,-size*.48], [-size*.39,-size*.57], [-size*.34,-size*.81],
-      [-size*.15,-size*.87], [-size*.14,-size*1.14], [size*.14,-size*1.17],
-      [size*.19,-size*.86], [size*.35,-size*.78], [size*.37,-size*.52],
-      [size*.18,-size*.51], [size*.28+sway,0], [size*.05,0], [0,-size*.32], [-size*.08,0],
-    ]);
-    ctx.fillStyle = enemy.flying ? "#fff0b3" : "#ff9160";
-    ctx.fillRect(-size*.1,-size*1.03,size*.07,size*.025);
-    ctx.fillRect(size*.035,-size*1.03,size*.07,size*.025);
-    ctx.restore();
+    drawEnemy(enemy, x, y, size, h);
   }
 
   impact.draw(ctx, effects, now, (lane, depth) => [...point(lane, depth), Math.min(h * .32, w * .16) * scale(depth)], w, h);
@@ -332,6 +359,8 @@ function frame(now) {
     if (state.health < health) impact.play(88, 35, .24, .21);
     if (state.result) finish();
   }
+  impact.setAmbience(musicEnabled && !document.hidden && (mode === "keyboard" || mode === "camera"),
+    state.wave * .3 + (state.enemies.some(enemy => !enemy.flying && enemy.depth < .35) ? .4 : 0));
   setText("wave", `第 ${state.wave + 1} / ${WAVE_COUNT} 波`);
   $("health").value = state.health;
   $("energy").value = state.energy;

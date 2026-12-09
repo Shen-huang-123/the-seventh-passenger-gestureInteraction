@@ -7,6 +7,15 @@ const patterns = [
   [0, 0, 4, 4, 2, 2, 2, 1, 3, 1, 3],
   [1, 3, 1, 3, 2, 2, 0, 4, 2, 0, 4, 1, 3, 2],
 ];
+const variants = [
+  { 6: "crawler", 8: "crawler" },
+  { 1: "crawler", 3: "crawler", 6: "brute", 8: "crawler", 10: "brute" },
+  { 0: "crawler", 2: "crawler", 3: "crawler", 5: "brute", 6: "brute", 9: "crawler", 10: "crawler", 13: "brute" },
+];
+
+export function crawlerSurging(enemy, elapsed) {
+  return enemy.type === "crawler" && (elapsed - enemy.born) % 1.36 >= .52;
+}
 
 export function createCombat() {
   return {
@@ -62,7 +71,11 @@ export function tick(state, dt) {
   state.elapsed += dt;
   const schedule = patterns[state.wave];
   if (state.spawned < schedule.length && state.elapsed >= state.spawnAt) {
-    state.enemies.push({ lane: schedule[state.spawned++], depth: 1.15, flying: false });
+    const index = state.spawned++;
+    state.enemies.push({
+      lane: schedule[index], depth: 1.15, flying: false,
+      type: variants[state.wave][index] ?? "walker", born: state.elapsed,
+    });
     state.spawnAt = state.elapsed + [0.37, 0.43, 0.33][state.wave];
   }
   const attackers = state.enemies.filter(enemy => !enemy.flying);
@@ -78,9 +91,12 @@ export function tick(state, dt) {
   }
   for (const enemy of attackers) {
     if (enemy.flying) continue;
-    enemy.depth -= dt * (0.135 + state.wave * 0.018);
+    const pace = enemy.type === "brute" ? .68 : enemy.type === "crawler"
+      ? crawlerSurging(enemy, state.elapsed) ? 1.88 : .34
+      : 1;
+    enemy.depth -= dt * (0.135 + state.wave * 0.018) * pace;
     if (enemy.depth <= 0) {
-      state.health = Math.max(0, state.health - 1);
+      state.health = Math.max(0, state.health - (enemy.type === "brute" ? 2 : 1));
       state.hurtAt = state.elapsed;
     }
   }

@@ -117,6 +117,30 @@ function render(ctx, w, h, horizon) {
   }
   wash(ctx, w, h, w * .5, horizon, h * .27, "#91bb9b5c", "#7ea39c00");
   wash(ctx, w, h, w * .58, h * .6, h * .23, "#be9c6028", "#be9c6000");
+  wash(ctx, w, h, w * .515, horizon - h * .028, h * .17, "#b84a333d", "#b84a3300");
+  ctx.fillStyle = "#d97054";
+  ctx.fillRect(w * .514, horizon - h * .029, Math.max(2, w * .003), Math.max(2, h * .003));
+  const vignette = ctx.createRadialGradient(w * .5, h * .48, h * .20, w * .5, h * .48, Math.hypot(w, h) * .55);
+  vignette.addColorStop(0, "#03080a00");
+  vignette.addColorStop(1, "#03080ae8");
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, w, h);
+}
+
+export function drawStationMist(ctx, w, h, elapsed, reducedMotion) {
+  const drift = reducedMotion ? 0 : Math.sin(elapsed * .66) * .038;
+  ctx.save();
+  ctx.translate(w * (.5 + drift), h * .491);
+  ctx.scale(1, .21);
+  const radius = w * .35;
+  const mist = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
+  mist.addColorStop(0, "rgba(164,185,165,.19)");
+  mist.addColorStop(1, "#a4b9a500");
+  ctx.fillStyle = mist;
+  ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
+  ctx.restore();
+  const dim = reducedMotion ? .09 : .09 + (1 - Math.cos(elapsed * 1.77)) * .05;
+  wash(ctx, w, h, w * .46, h * .26, h * .47, `rgba(1,9,11,${dim})`, "#01090b00");
 }
 
 export function stationBackdrop(w, h, ratio) {
