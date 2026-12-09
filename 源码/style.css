@@ -1,0 +1,28 @@
+:root { color-scheme: dark; font-family: "Microsoft YaHei", sans-serif; color: #f1f2e8; background: #0b1314; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { position: relative; height: 100dvh; overflow: hidden; }
+#station { width: 100%; height: 100%; display: block; }
+.hud { position: absolute; inset: 0 0 auto; display: flex; justify-content: space-between; gap: 12px; padding: clamp(14px, 3vw, 38px); background: linear-gradient(#060b0df5, transparent); }
+.hud b { display: block; font-size: 1.15rem; }
+#wave { display: block; margin-top: 6px; color: #bbceca; }
+.gauges { display: grid; gap: 6px; }
+label { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-size: .86rem; }
+meter { width: clamp(62px, 16vw, 180px); accent-color: #e4a76a; }
+#combo { position: absolute; top: 22%; width: 100%; text-align: center; font-weight: 900; color: #ffe09d; font-size: clamp(22px, 5vw, 54px); text-shadow: 0 3px 12px #000; pointer-events: none; }
+.menu { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 7vw; background: linear-gradient(90deg, #0a1416 5%, #101b1de8 37%, #11191a22 100%); }
+.chapter { color: #ffd28e; letter-spacing: .25em; }
+h1 { margin: 0; font-size: clamp(44px, 9vw, 128px); line-height: 1.1; letter-spacing: -.05em; }
+#brief { max-width: 28rem; line-height: 1.7; }
+.controls { display: flex; gap: 10px; flex-wrap: wrap; }
+button { font: inherit; font-weight: 700; border: 1px solid transparent; border-radius: 8px; padding: .75em 1em; color: #191a15; background: #ffcf83; cursor: pointer; }
+button.secondary { color: #f1f2e8; border-color: #809592; background: #132123; }
+button:focus-visible { outline: 3px solid white; outline-offset: 4px; }
+button:disabled { opacity: .55; cursor: progress; }
+#status { min-height: 2.5em; color: #ffdcab; max-width: 32em; }
+#hint { position: absolute; bottom: 0; padding: 16px; color: #f0e8d7; background: #101718e8; }
+.preview { position: absolute; right: 16px; bottom: 68px; width: min(26vw, 240px); aspect-ratio: 4/3; background: #080b0d; border: 1px solid #729793; border-radius: 8px; overflow: hidden; }
+.preview video, .preview canvas { position: absolute; width: 100%; height: 100%; }
+.preview video { transform: scaleX(-1); }
+#exit { position: absolute; right: 16px; bottom: 12px; font-size: .8rem; }
+[hidden], #hint:empty { display: none; }

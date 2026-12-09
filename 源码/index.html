@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>第七位乘客 · 末班地铁</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main>
+    <canvas id="station" aria-label="第一人称地铁站台"></canvas>
+    <header class="hud">
+      <div><b>末班地铁</b><span id="wave"></span></div>
+      <div class="gauges">
+        <label>生命 <meter id="health" min="0" max="5" value="5"></meter></label>
+        <label>冲击波 <meter id="energy" min="0" max="8" value="0"></meter></label>
+      </div>
+    </header>
+    <div id="combo"></div>
+    <div class="preview" hidden>
+      <video id="camera" playsinline muted></video>
+      <canvas id="guide"></canvas>
+    </div>
+    <footer id="hint"></footer>
+    <section id="menu" class="menu">
+      <p class="chapter">地铁站台试玩</p>
+      <h1>第七位乘客</h1>
+      <p id="brief">列车停在了线路图上没有的一站。广播叫出了你的名字。</p>
+      <div class="controls">
+        <button id="start">开启摄像头</button>
+        <button id="keyboard" class="secondary">键盘试玩</button>
+      </div>
+      <p id="status" role="status"></p>
+    </section>
+    <button id="exit" class="secondary" hidden>退出本局</button>
+  </main>
+  <script type="module" src="./game.mjs"></script>
+</body>
+</html>

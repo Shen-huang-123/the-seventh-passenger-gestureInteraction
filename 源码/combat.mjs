@@ -1,0 +1,98 @@
+export const MAX_HEALTH = 5;
+export const MAX_ENERGY = 8;
+export const WAVE_COUNT = 3;
+export const LANE_COUNT = 5;
+const patterns = [
+  [2, 2, 2, 2, 2, 1, 1, 3, 3],
+  [0, 0, 4, 4, 2, 2, 2, 1, 3, 1, 3],
+  [1, 3, 1, 3, 2, 2, 0, 4, 2, 0, 4, 1, 3, 2],
+];
+
+export function createCombat() {
+  return {
+    health: MAX_HEALTH, energy: 0, wave: 0, enemies: [], elapsed: 0,
+    spawnAt: 0.55, spawned: 0, nextWave: null, result: null, total: 0,
+    chain: 0, best: 0, chainAt: -10, feedback: "", feedbackAt: -10,
+    impactAt: -10, hurtAt: -10, blastAt: -10, aim: 2,
+  };
+}
+
+function defeat(state, enemy) {
+  enemy.flying = true;
+  enemy.flight = 0;
+  state.total++;
+  state.chain = state.elapsed - state.chainAt < 1.55 ? state.chain + 1 : 1;
+  state.chainAt = state.elapsed;
+  state.best = Math.max(state.chain, state.best);
+  state.energy = Math.min(MAX_ENERGY, state.energy + 1);
+}
+
+export function punch(state, lane) {
+  if (state.result) return;
+  state.aim = lane;
+  const target = state.enemies.filter(e => !e.flying && e.lane === lane && e.depth <= 0.78)
+    .reduce((nearest, enemy) => !nearest || enemy.depth < nearest.depth ? enemy : nearest, null);
+  state.feedbackAt = state.elapsed;
+  state.feedback = target ? "" : "挥空";
+  if (target) {
+    defeat(state, target);
+    state.impactAt = state.elapsed;
+  }
+  return Boolean(target);
+}
+
+export function shockwave(state) {
+  if (state.result || state.energy < MAX_ENERGY) return false;
+  for (const enemy of state.enemies) {
+    if (!enemy.flying) defeat(state, enemy);
+  }
+  state.energy = 0;
+  state.blastAt = state.elapsed;
+  state.feedbackAt = state.elapsed;
+  state.feedback = "冲击波";
+  return true;
+}
+
+export function tick(state, dt) {
+  if (state.result) return;
+  state.elapsed += dt;
+  const schedule = patterns[state.wave];
+  if (state.spawned < schedule.length && state.elapsed >= state.spawnAt) {
+    state.enemies.push({ lane: schedule[state.spawned++], depth: 1.15, flying: false });
+    state.spawnAt = state.elapsed + [0.37, 0.43, 0.33][state.wave];
+  }
+  const attackers = state.enemies.filter(enemy => !enemy.flying);
+  for (const enemy of state.enemies.filter(enemy => enemy.flying)) {
+    const previous = enemy.depth;
+    enemy.depth += dt * 1.8;
+    enemy.flight += dt;
+    for (const other of attackers) {
+      if (!other.flying && other.lane === enemy.lane && other.depth >= previous - 0.01 && other.depth <= enemy.depth + 0.03) {
+        defeat(state, other);
+      }
+    }
+  }
+  for (const enemy of attackers) {
+    if (enemy.flying) continue;
+    enemy.depth -= dt * (0.135 + state.wave * 0.018);
+    if (enemy.depth <= 0) {
+      state.health = Math.max(0, state.health - 1);
+      state.hurtAt = state.elapsed;
+    }
+  }
+  state.enemies = state.enemies.filter(e => e.flying ? e.flight < 0.72 && e.depth < 1.55 : e.depth > 0);
+  if (!state.health) {
+    state.result = "lost";
+  } else if (state.spawned === schedule.length && state.enemies.length === 0) {
+    state.nextWave ??= state.elapsed + 1.25;
+    if (state.elapsed < state.nextWave) return;
+    if (state.wave === WAVE_COUNT - 1) {
+      state.result = "won";
+    } else {
+      state.wave++;
+      state.spawned = 0;
+      state.spawnAt = state.elapsed + 0.15;
+      state.nextWave = null;
+    }
+  }
+}
