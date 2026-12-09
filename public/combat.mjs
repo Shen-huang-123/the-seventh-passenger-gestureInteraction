@@ -13,11 +13,11 @@ export function createCombat() {
     health: MAX_HEALTH, energy: 0, wave: 0, enemies: [], elapsed: 0,
     spawnAt: 0.55, spawned: 0, nextWave: null, result: null, total: 0,
     chain: 0, best: 0, chainAt: -10, feedback: "", feedbackAt: -10,
-    impactAt: -10, hurtAt: -10, blastAt: -10, aim: 2,
+    hurtAt: -10, aim: 2, impacts: [],
   };
 }
 
-function defeat(state, enemy) {
+function defeat(state, enemy, source) {
   enemy.flying = true;
   enemy.flight = 0;
   state.total++;
@@ -25,6 +25,7 @@ function defeat(state, enemy) {
   state.chainAt = state.elapsed;
   state.best = Math.max(state.chain, state.best);
   state.energy = Math.min(MAX_ENERGY, state.energy + 1);
+  if (source !== "blast") state.impacts.push({ source, lane: enemy.lane, depth: enemy.depth, chain: state.chain });
 }
 
 export function punchTarget(state, lane) {
@@ -39,8 +40,7 @@ export function punch(state, lane) {
   state.feedbackAt = state.elapsed;
   state.feedback = target ? "" : "挥空";
   if (target) {
-    defeat(state, target);
-    state.impactAt = state.elapsed;
+    defeat(state, target, "punch");
   }
   return Boolean(target);
 }
@@ -48,10 +48,10 @@ export function punch(state, lane) {
 export function shockwave(state) {
   if (state.result || state.energy < MAX_ENERGY) return false;
   for (const enemy of state.enemies) {
-    if (!enemy.flying) defeat(state, enemy);
+    if (!enemy.flying) defeat(state, enemy, "blast");
   }
   state.energy = 0;
-  state.blastAt = state.elapsed;
+  state.impacts.push({ source: "blast" });
   state.feedbackAt = state.elapsed;
   state.feedback = "冲击波";
   return true;
@@ -72,7 +72,7 @@ export function tick(state, dt) {
     enemy.flight += dt;
     for (const other of attackers) {
       if (!other.flying && other.lane === enemy.lane && other.depth >= previous - 0.01 && other.depth <= enemy.depth + 0.03) {
-        defeat(state, other);
+        defeat(state, other, "collision");
       }
     }
   }

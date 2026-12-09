@@ -1,5 +1,6 @@
 import { createCombat, punch, punchTarget, shockwave, tick, MAX_ENERGY, WAVE_COUNT, LANE_COUNT } from "./combat.mjs";
 import { GestureInput } from "./gestures.mjs";
+import { ImpactFeedback } from "./impact.mjs";
 
 const $ = id => document.getElementById(id);
 const canvas = $("station");
@@ -8,6 +9,7 @@ const preview = $("camera").parentElement;
 const title = $("menu").querySelector("h1");
 const gauges = document.querySelector(".gauges");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const impact = new ImpactFeedback(reducedMotion);
 const initialBrief = $("brief").textContent;
 let state = createCombat();
 let mode = null;
@@ -16,41 +18,21 @@ let gesture = null;
 let lastSample = -Infinity;
 let practiceStep = 0;
 let lastFrame = performance.now();
-let sound;
 
 function setText(id, text) {
   const element = $(id);
   if (element.textContent !== text) element.textContent = text;
 }
 
-function tone(from, to, length, volume) {
-  if (sound?.state !== "running") return;
-  const osc = sound.createOscillator();
-  const gain = sound.createGain();
-  const now = sound.currentTime;
-  osc.type = "triangle";
-  osc.frequency.setValueAtTime(from, now);
-  osc.frequency.exponentialRampToValueAtTime(to, now + length);
-  gain.gain.setValueAtTime(volume, now);
-  gain.gain.exponentialRampToValueAtTime(.001, now + length);
-  osc.connect(gain).connect(sound.destination);
-  osc.start(now);
-  osc.stop(now + length);
-}
-
 function strike(lane) {
   const hit = punch(state, lane);
-  if (hit) tone(125, 38, .16, .27);
-  else tone(280, 100, .08, .07);
+  if (!hit) impact.play(240, 110, .075, .035, "triangle", (lane - 2) * .29);
   return hit;
-}
-
-function blast() {
-  if (shockwave(state)) tone(165, 24, .65, .34);
 }
 
 function begin(selected) {
   state = createCombat();
+  impact.clear();
   mode = selected;
   if (selected === "practice") {
     gesture = null;
@@ -67,15 +49,10 @@ function begin(selected) {
   if (selected !== "practice") $("exit").focus();
 }
 
-function openSound() {
-  if (!window.AudioContext) return;
-  sound ??= new AudioContext();
-  sound.resume().catch(() => {});
-}
-
 function finish(message = "") {
   const result = state.result;
   mode = null;
+  impact.clear();
   input?.stop();
   input = null;
   preview.hidden = true;
@@ -98,7 +75,7 @@ $("start").onclick = async () => {
     setText("status", "这个浏览器无法打开摄像头，可以先用键盘试玩。");
     return;
   }
-  openSound();
+  impact.unlock();
   $("start").disabled = $("keyboard").disabled = true;
   $("status").textContent = "等待摄像头权限…";
   try {
@@ -116,7 +93,7 @@ $("start").onclick = async () => {
 };
 $("fight").onclick = () => begin("camera");
 $("keyboard").onclick = () => {
-  openSound();
+  impact.unlock();
   begin("keyboard");
 };
 $("exit").onclick = () => finish();
@@ -129,7 +106,7 @@ window.addEventListener("keydown", event => {
   if (lane !== -1) strike(lane);
   if (event.code === "Space") {
     event.preventDefault();
-    blast();
+    shockwave(state);
   }
 });
 
@@ -141,7 +118,7 @@ function polygon(fill, points) {
   ctx.fill();
 }
 
-function draw() {
+function draw(now) {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
   const ratio = Math.min(devicePixelRatio, 2);
@@ -160,6 +137,9 @@ function draw() {
   light.addColorStop(1, "#0e191b");
   ctx.fillStyle = light;
   ctx.fillRect(0, 0, w, h);
+  const effects = impact.active(now);
+  const [shakeX, shakeY] = impact.offset(effects, now);
+  ctx.translate(shakeX, shakeY);
   polygon("#303d3e", [[0,h], [center,horizon], [w,h]]);
   polygon("#27393b", [[0,0],[center,horizon],[0,h]]);
   polygon("#1c2b30", [[w,0],[center,horizon],[w,h]]);
@@ -193,14 +173,15 @@ function draw() {
     const [x,y] = point(enemy.lane, enemy.depth);
     const size = Math.min(h * .32, w * .16) * scale(enemy.depth);
     ctx.save();
-    ctx.translate(x, y - (enemy.flying ? Math.sin(Math.min(enemy.flight * 5, Math.PI)) * h * .16 : 0));
+    ctx.translate(x, y - (enemy.flying ? Math.sin(Math.min(enemy.flight * 6, Math.PI)) * h * .16 : 0));
     if (enemy.flying && !reducedMotion.matches) ctx.rotate(enemy.flight * 8);
     ctx.fillStyle = "#090e10a6";
     ctx.beginPath();
     ctx.ellipse(0, 0, size * .44, size * .1, 0, 0, Math.PI * 2);
     ctx.fill();
     const sway = Math.sin(state.elapsed * 18 + enemy.depth * 12) * size * .1;
-    polygon(enemy.flying ? "#d48053" : "#192126", [
+    const body = !enemy.flying ? "#192126" : enemy.flight < .065 ? "#fff1bc" : "#d48053";
+    polygon(body, [
       [-size*.29,0], [-size*.18,-size*.48], [-size*.39,-size*.57], [-size*.34,-size*.81],
       [-size*.15,-size*.87], [-size*.14,-size*1.14], [size*.14,-size*1.17],
       [size*.19,-size*.86], [size*.35,-size*.78], [size*.37,-size*.52],
@@ -212,27 +193,8 @@ function draw() {
     ctx.restore();
   }
 
-  const pulse = state.elapsed - state.blastAt;
-  if (pulse < .52 && !reducedMotion.matches) {
-    ctx.strokeStyle = `rgba(255,214,128,${1 - pulse / .52})`;
-    ctx.lineWidth = 10 * (1 - pulse / .52) + 1;
-    ctx.beginPath();
-    ctx.ellipse(center, h*.83 - pulse*h*.44, 20 + pulse*w*1.5, 10 + pulse*h*.24, 0, 0, Math.PI*2);
-    ctx.stroke();
-  }
-  const hit = state.elapsed - state.impactAt;
-  if (hit < .21 && !reducedMotion.matches) {
-    const [x,y] = point(state.aim, .44);
-    ctx.strokeStyle = `rgba(255,226,157,${1-hit/.21})`;
-    ctx.lineWidth = 3;
-    for (let i = 0; i < 10; i++) {
-      const a = i * Math.PI / 5;
-      ctx.beginPath();
-      ctx.moveTo(x + Math.cos(a)*hit*150, y - h*.08 + Math.sin(a)*hit*150);
-      ctx.lineTo(x + Math.cos(a)*(22+hit*230), y - h*.08 + Math.sin(a)*(22+hit*230));
-      ctx.stroke();
-    }
-  }
+  impact.draw(ctx, effects, now, (lane, depth) => [...point(lane, depth), Math.min(h * .32, w * .16) * scale(depth)], w, h);
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   if (state.elapsed - state.hurtAt < .24) {
     ctx.fillStyle = "#b5353844";
     ctx.fillRect(0, 0, w, h);
@@ -274,11 +236,11 @@ function frame(now) {
         if (mode === "practice") {
           if (practiceStep === 0 && sample.punches.length) {
             practiceStep = 1;
-            tone(125, 38, .16, .27);
+            impact.receive(sample.punches.map(lane => ({ source: "punch", lane, depth: .48 })), now);
           }
           if (practiceStep === 1 && sample.blast) {
             practiceStep = 2;
-            tone(165, 24, .65, .34);
+            impact.receive([{ source: "blast" }], now);
           }
         } else {
           let hitLane = null;
@@ -289,7 +251,7 @@ function frame(now) {
             state.aim = hitLane;
             state.feedback = "";
           }
-          if (sample.blast) blast();
+          if (sample.blast) shockwave(state);
         }
       }
     } catch (error) {
@@ -299,11 +261,12 @@ function frame(now) {
   }
   const tracked = Boolean(gesture?.hasFace && now - lastSample < 300);
   if (!document.hidden && (mode === "keyboard" || mode === "camera" && tracked)) {
-    const total = state.total;
+    impact.receive(state.impacts.splice(0), now);
     const health = state.health;
-    tick(state, dt);
-    if (state.total > total) tone(165, 62, .11, .18);
-    if (state.health < health) tone(88, 35, .24, .21);
+    const runningTime = Math.min(dt, Math.max(0, (now - impact.freezeUntil) / 1000));
+    if (runningTime > 0) tick(state, runningTime);
+    impact.receive(state.impacts.splice(0), now);
+    if (state.health < health) impact.play(88, 35, .24, .21);
     if (state.result) finish();
   }
   setText("wave", `第 ${state.wave + 1} / ${WAVE_COUNT} 波`);
@@ -314,7 +277,7 @@ function frame(now) {
     : state.chain > 1 && state.elapsed - state.chainAt < 1.55 ? `${state.chain} 连击` : "");
   if (mode === "keyboard") setText("hint", "A S D F G · 从左到右出拳　｜　空格 · 冲击波");
   updateCameraHud(tracked);
-  draw();
+  draw(now);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

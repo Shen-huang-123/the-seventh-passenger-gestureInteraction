@@ -28,6 +28,7 @@ const files = new Map([
   ["/game.mjs", ["game.mjs", "text/javascript; charset=utf-8"]],
   ["/combat.mjs", ["combat.mjs", "text/javascript; charset=utf-8"]],
   ["/gestures.mjs", ["gestures.mjs", "text/javascript; charset=utf-8"]],
+  ["/impact.mjs", ["impact.mjs", "text/javascript; charset=utf-8"]],
 ]);
 const server = http.createServer((request, response) => {
   const file = files.get(request.url.split("?")[0]);

@@ -32,7 +32,8 @@
 | --- | --- |
 | [public/combat.mjs](../public/combat.mjs) | 战斗状态、出怪、命中、碰撞连锁、充能、胜负 |
 | [public/gestures.mjs](../public/gestures.mjs) | MediaPipe 手与脸检测、方向判定、挥拳和蓄力；加载模型时需要联网 |
-| [public/game.mjs](../public/game.mjs) | 游戏循环、站台渲染、HUD、音效和输入接入 |
+| [public/game.mjs](../public/game.mjs) | 游戏循环、站台渲染、HUD 和输入接入 |
+| [public/impact.mjs](../public/impact.mjs) | 消费战斗命中事件，播放停顿、震动、火花和音效 |
 | [public/index.html](../public/index.html) 与 [public/style.css](../public/style.css) | 开局、结算和战斗界面 |
 | [server.cjs](../server.cjs) | 静态服务；Windows 启动器用 `--lan` 开启局域网监听并打印地址 |
 
