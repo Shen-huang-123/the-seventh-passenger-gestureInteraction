@@ -242,7 +242,15 @@ export class GestureInput {
         ? fingerPose(world, jointDistance)
         : fingerPose(points, (a, b) => distance(a, b, aspect));
       const label = result.handedness?.[index]?.[0]?.categoryName ?? String(index);
-      return { x: 1 - palm.x, y: palm.y, size, ...pose, label };
+      const dx = (wrist.x - palm.x) * aspect;
+      const dy = palm.y - wrist.y;
+      const thumbX = (palm.x - points[4].x) * aspect;
+      const thumbY = points[4].y - palm.y;
+      return {
+        x: 1 - palm.x, y: palm.y, size, ...pose, label,
+        angle: Math.atan2(dx, -dy),
+        thumbSide: Math.sign(thumbY * dx - thumbX * dy),
+      };
     });
     if (hands.length === 2 && hands[0].label === hands[1].label) {
       // Keep the two hands distinct if the model briefly reports the same handedness.
@@ -257,7 +265,7 @@ export class GestureInput {
     const attack = this.head ? this.punchTracker.sample(hands, this.head, now) : { punches: [], aims: [] };
     const blast = Boolean(this.head && this.palmBlast.sample(hands, ready, now));
     this.draw(hands, ready);
-    return { ...attack, blast, handCount: hands.length, hasFace: Boolean(this.head) };
+    return { ...attack, blast, hands, faceSpan: this.head?.span, handCount: hands.length, hasFace: Boolean(this.head) };
   }
 
   draw(hands, ready) {

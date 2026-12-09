@@ -31,6 +31,7 @@ const files = new Map([
   ["/impact.mjs", ["impact.mjs", "text/javascript; charset=utf-8"]],
   ["/station.mjs", ["station.mjs", "text/javascript; charset=utf-8"]],
   ["/monsters.mjs", ["monsters.mjs", "text/javascript; charset=utf-8"]],
+  ["/hands.mjs", ["hands.mjs", "text/javascript; charset=utf-8"]],
   ["/assets/embarcadero-platform.jpg", ["assets/embarcadero-platform.jpg", "image/jpeg"]],
   ["/assets/concrete-floor.jpg", ["assets/concrete-floor.jpg", "image/jpeg"]],
   ["/assets/rusted-metal.jpg", ["assets/rusted-metal.jpg", "image/jpeg"]],

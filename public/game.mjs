@@ -3,6 +3,7 @@ import { GestureInput } from "./gestures.mjs";
 import { ImpactFeedback } from "./impact.mjs";
 import { drawStationMist, stationBackdrop } from "./station.mjs";
 import { drawMonsterSprite } from "./monsters.mjs";
+import { FirstPersonHands } from "./hands.mjs";
 
 const $ = id => document.getElementById(id);
 const canvas = $("station");
@@ -16,6 +17,7 @@ const title = $("menu").querySelector("h1");
 const gauges = document.querySelector(".gauges");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const impact = new ImpactFeedback(reducedMotion);
+const firstPersonHands = new FirstPersonHands();
 const initialBrief = $("brief").innerHTML;
 const punchNames = { straight: "直拳", uppercut: "上勾拳", downcut: "下勾拳", leftHook: "左摆拳", rightHook: "右摆拳" };
 let state = createCombat();
@@ -57,6 +59,7 @@ function begin(selected) {
   game.dataset.screen = selected === "practice" ? "practice" : "fight";
   hud.hidden = selected === "practice";
   if (selected === "practice") {
+    firstPersonHands.reset();
     gesture = null;
     lastSample = -Infinity;
     practiceStep = 0;
@@ -79,6 +82,7 @@ function finish(message = "") {
   game.dataset.screen = result ? "result" : "menu";
   hud.hidden = true;
   impact.clear();
+  firstPersonHands.reset();
   syncMusic();
   score.currentTime = 0;
   input?.stop();
@@ -301,6 +305,7 @@ function draw(now) {
 
   impact.draw(ctx, effects, now, (lane, depth) => [...point(lane, depth), Math.min(h * .32, w * .16) * scale(depth)], w, h);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  if (mode === "camera") firstPersonHands.draw(ctx, w, h, now);
   if (state.elapsed - state.hurtAt < .24) {
     ctx.fillStyle = "#b5353844";
     ctx.fillRect(0, 0, w, h);
@@ -335,6 +340,7 @@ function frame(now) {
       if (sample) {
         lastSample = now;
         gesture = sample;
+        firstPersonHands.update(sample.hands, sample.faceSpan, now);
         if (sample.punches.length) {
           const names = [...new Set(sample.punches.map(({ kind }) => punchNames[kind]))];
           setText("attack-callout", names.join(" + "));
