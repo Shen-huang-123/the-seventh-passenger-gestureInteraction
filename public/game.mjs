@@ -56,7 +56,7 @@ function finish(message = "") {
   input?.stop();
   input = null;
   preview.hidden = true;
-  $("practice").hidden = $("charge").hidden = true;
+  $("practice").hidden = true;
   $("exit").hidden = true;
   $("hint").textContent = "";
   $("menu").hidden = false;
@@ -204,22 +204,18 @@ function draw(now) {
 function updateCameraHud(tracked) {
   if (mode !== "practice" && mode !== "camera") return;
   const practicing = mode === "practice";
-  const ready = practicing ? practiceStep === 1 : state.energy === MAX_ENERGY;
-  const charging = tracked && gesture.raised && ready;
-  $("charge").hidden = !charging;
-  if (charging) $("charge-fill").value = gesture.held;
   setText("tracking", !tracked ? "未检测到脸" : gesture.handCount ? `已检测 ${gesture.handCount} 只手` : "已检测到脸");
   if (practicing) {
     $("fight").disabled = !tracked;
     setText("practice-title", !tracked ? "先对准摄像头" : ["试挥一拳", "试放冲击波", "手势就绪"][practiceStep]);
     setText("practice-note", !tracked ? "让脸进入取景框，头顶留出双手的位置。"
       : ["握拳向前打或横扫，出拳后收回。左右手都能出拳，地面的亮带会跟随方向。",
-        "双手举过预览里的头顶线，保持半秒。",
+        "将一只拳头对着镜头张开，四指伸直，释放冲击波。",
         "出拳和冲击波都已识别，准备进站。"][practiceStep]);
     if (practiceStep === 2) setText("fight", "进入站台");
   } else {
     setText("hint", !tracked ? "追踪中断 · 战斗暂停，请回到取景框"
-      : ready ? "能量已满 · 双手举过头顶半秒"
+      : state.energy === MAX_ENERGY ? "能量已满 · 握拳后朝镜头张掌释放冲击波"
         : "左右手可交替或同时出拳 · 每拳打完收回");
   }
 }

@@ -29,8 +29,6 @@ button:disabled { opacity: .55; cursor: progress; }
 .practice h2 { margin: 0; font-size: clamp(24px, 4vw, 44px); }
 #practice-note { min-height: 3em; line-height: 1.55; }
 .preview.calibrating { width: min(43vw, 560px); right: 7%; bottom: auto; top: 20%; }
-.charge { position: absolute; bottom: 76px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; width: clamp(130px, 28vw, 330px); padding: 12px; border-radius: 8px; color: #ffe0a0; background: #151b1aef; }
-.charge progress { width: 100%; accent-color: #ffcf83; }
 .gauges[data-ready="true"] label:last-child { color: #ffd28e; font-weight: 700; }
 .gauges[data-ready="true"] #energy { filter: sepia(1) saturate(3); }
 @media (max-width: 600px) {

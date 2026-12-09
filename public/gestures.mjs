@@ -6,6 +6,42 @@ function laneAt(x) {
   return Math.max(0, Math.min(4, 2 + Math.round(x / .58)));
 }
 
+export class PalmBlastTracker {
+  constructor() {
+    this.reset();
+  }
+
+  reset() {
+    this.fists = new Map();
+    this.candidate = null;
+  }
+
+  sample(hands, ready, now) {
+    const labels = new Set(hands.map(hand => hand.label));
+    for (const [label, time] of this.fists) {
+      if (!labels.has(label) || now - time > 750) this.fists.delete(label);
+    }
+    for (const hand of hands) {
+      if (hand.curled && !hand.open) this.fists.set(hand.label, now);
+      if (hand.open && !ready) this.fists.delete(hand.label);
+    }
+    const open = ready && hands.find(hand =>
+      hand.open && (this.candidate?.label === hand.label || this.fists.has(hand.label)));
+    if (!open) {
+      this.candidate = null;
+      return false;
+    }
+    if (this.candidate?.label !== open.label) {
+      this.candidate = { label: open.label, time: now };
+      this.fists.delete(open.label);
+      return false;
+    }
+    if (now - this.candidate.time < 45) return false;
+    this.reset();
+    return true;
+  }
+}
+
 export class PunchTracker {
   constructor() {
     this.tracks = new Map();
@@ -23,6 +59,10 @@ export class PunchTracker {
     }
     for (const hand of hands) {
       if (hand.y < head.y || hand.size < .025) continue;
+      if (hand.open) {
+        this.tracks.delete(hand.label);
+        continue;
+      }
       const point = {
         x: (hand.x - head.x) / Math.max(.095, head.span),
         y: hand.y,
@@ -118,8 +158,7 @@ export class GestureInput {
     this.head = null;
     this.punchTracker = new PunchTracker();
     this.lastHead = -Infinity;
-    this.heldAt = null;
-    this.fired = false;
+    this.palmBlast = new PalmBlastTracker();
     this.guide.width = video.videoWidth;
     this.guide.height = video.videoHeight;
     video.parentElement.style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
@@ -135,7 +174,7 @@ export class GestureInput {
   sample(now, ready) {
     if (this.video.currentTime === this.lastVideo || now - this.lastHand < 32) return null;
     if (now - this.lastHand > 250) {
-      this.heldAt = null;
+      this.palmBlast.reset();
       this.punchTracker.reset();
     }
     this.lastVideo = this.video.currentTime;
@@ -163,10 +202,20 @@ export class GestureInput {
       const wrist = points[0];
       const palm = points[9];
       const size = (distance(wrist, palm, aspect) * 2 + distance(points[5], points[17], aspect)) / 3;
-      const curled = [8, 12, 16, 20].filter(tip =>
+      const tips = [8, 12, 16, 20];
+      const curled = tips.filter(tip =>
         distance(points[tip], wrist, aspect) < distance(points[tip - 2], wrist, aspect) * 1.04).length >= 3;
+      const open = !curled && tips.every(tip => {
+        const base = points[tip - 3];
+        const middle = points[tip - 2];
+        const joint = points[tip - 1];
+        const end = points[tip];
+        const fingerLength = distance(base, middle, aspect) + distance(middle, joint, aspect) + distance(joint, end, aspect);
+        return distance(base, end, aspect) >= fingerLength * .82 &&
+          distance(end, wrist, aspect) >= distance(middle, wrist, aspect) * 1.12;
+      });
       const label = result.handedness?.[index]?.[0]?.categoryName ?? String(index);
-      return { x: 1 - palm.x, y: palm.y, size, curled, label };
+      return { x: 1 - palm.x, y: palm.y, size, curled, open, label };
     });
     if (hands.length === 2 && hands[0].label === hands[1].label) {
       // Keep the two hands distinct if the model briefly reports the same handedness.
@@ -174,37 +223,32 @@ export class GestureInput {
       hands[0].label = "Right";
       hands[1].label = "Left";
     }
-    const raised = Boolean(this.head && hands.length === 2 && hands.every(h => h.y < this.head.y));
-    if (!raised || !ready) this.heldAt = null;
-    else this.heldAt ??= now;
-    if (!raised && hands.length === 2) this.fired = false;
-    const held = this.heldAt === null ? 0 : Math.min(1, (now - this.heldAt) / 500);
-    const blast = held === 1 && !this.fired;
-    if (blast) this.fired = true;
-
-    if (!this.head || raised) this.punchTracker.reset();
-    const attack = this.head && !raised ? this.punchTracker.sample(hands, this.head, now) : { punches: [], aims: [] };
-    this.draw(hands, held);
-    return { ...attack, blast, held, raised, handCount: hands.length, hasFace: Boolean(this.head) };
+    if (!this.head) {
+      this.punchTracker.reset();
+      this.palmBlast.reset();
+    }
+    const attack = this.head ? this.punchTracker.sample(hands, this.head, now) : { punches: [], aims: [] };
+    const blast = Boolean(this.head && this.palmBlast.sample(hands, ready, now));
+    this.draw(hands, ready);
+    return { ...attack, blast, handCount: hands.length, hasFace: Boolean(this.head) };
   }
 
-  draw(hands, held) {
+  draw(hands, ready) {
     const ctx = this.guide.getContext("2d");
     const { width, height } = this.guide;
     ctx.clearRect(0, 0, width, height);
-    if (this.head) {
-      ctx.strokeStyle = held > 0 ? "#ffcc83" : "#87e7d5";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(0, this.head.y * height);
-      ctx.lineTo(width, this.head.y * height);
-      ctx.stroke();
-    }
     for (const h of hands) {
       ctx.fillStyle = h.curled ? "#ffcc83" : "#87e7d5";
       ctx.beginPath();
       ctx.arc(h.x * width, h.y * height, 7, 0, Math.PI * 2);
       ctx.fill();
+      if (ready && h.open) {
+        ctx.strokeStyle = "#87e7d5";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(h.x * width, h.y * height, 18, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     }
   }
 }
