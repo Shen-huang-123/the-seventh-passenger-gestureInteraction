@@ -2,7 +2,27 @@
 
 ## AI 协作
 
+<!-- project-stats:start -->
+**AI 协作累计用量（本机可核对）** · **1,569,587 Token**
+
+**实际操作天数** · **1 天**（2026-12-09）
+
+用量记录更新至 2026-12-09 14:22:21（北京时间）
+<!-- project-stats:end -->
+
+用量来自本机 Codex 在本项目目录下的会话记录，包含缓存输入。实际操作天数按北京时间对项目会话轮次与 Git 提交日期去重。
+
 [项目交接](项目交接_请新AI先读.md) · [协作约定](AGENTS.md)
+
+<details>
+<summary>在新克隆中启用统计刷新</summary>
+
+```powershell
+git config --local core.hooksPath .githooks
+pwsh -NoProfile -File .githooks/update-readme-stats.ps1
+```
+
+</details>
 
 《第七位乘客》是一款使用**电脑摄像头**进行手势操作的第一人称刷怪游戏。你记得末班车上只有六个人，广播却念出了「第七位乘客」。线索会随着战斗和场景推进逐步揭开。
 
