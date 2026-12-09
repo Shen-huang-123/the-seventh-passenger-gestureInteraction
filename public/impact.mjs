@@ -3,6 +3,12 @@ const profiles = {
   collision: { freeze: 0, shake: 2.8, duration: 190, color: "255,143,67", rays: 8 },
   blast: { freeze: 65, shake: 11, duration: 630, color: "162,242,225", rays: 0 },
 };
+const sweepTrails = {
+  uppercut: [-.55, 1.65, -.72, .62],
+  downcut: [-.45, -1.65, -.65, -.58],
+  leftHook: [1.9, .42, .74, -.42],
+  rightHook: [-1.9, .42, -.74, -.42],
+};
 
 export class ImpactFeedback {
   constructor(reducedMotion) {
@@ -122,11 +128,12 @@ export class ImpactFeedback {
       if (this.reducedMotion.matches) continue;
       if (effect.source === "punch" && progress < .38) {
         const side = effect.lane < 2 ? -1 : 1;
+        const [startX, startY, bendX, bendY] = sweepTrails[effect.kind] ?? [side * 1.8, 1.65, side * .72, .46];
         ctx.lineWidth = Math.max(2, radius * .11);
         ctx.lineCap = "round";
         ctx.beginPath();
-        ctx.moveTo(x + side * radius * 1.8, y + radius * 1.65);
-        ctx.quadraticCurveTo(x + side * radius * .72, y + radius * .46, x, y);
+        ctx.moveTo(x + startX * radius, y + startY * radius);
+        ctx.quadraticCurveTo(x + bendX * radius, y + bendY * radius, x, y);
         ctx.stroke();
       }
       const travel = 1 - (1 - progress) ** 3;

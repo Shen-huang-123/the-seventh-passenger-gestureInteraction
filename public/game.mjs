@@ -13,6 +13,7 @@ const gauges = document.querySelector(".gauges");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const impact = new ImpactFeedback(reducedMotion);
 const initialBrief = $("brief").innerHTML;
+const punchNames = { straight: "直拳", uppercut: "上勾拳", downcut: "下勾拳", leftHook: "左摆拳", rightHook: "右摆拳" };
 let state = createCombat();
 let mode = null;
 let input = null;
@@ -21,14 +22,15 @@ let lastSample = -Infinity;
 let practiceStep = 0;
 let lastFrame = performance.now();
 let menuSize = "";
+let attackUntil = 0;
 
 function setText(id, text) {
   const element = $(id);
   if (element.textContent !== text) element.textContent = text;
 }
 
-function strike(lane) {
-  const hit = punch(state, lane);
+function strike(lane, kind) {
+  const hit = punch(state, lane, kind);
   if (!hit) impact.play(240, 110, .075, .035, "triangle", (lane - 2) * .29);
   return hit;
 }
@@ -37,6 +39,7 @@ function begin(selected) {
   state = createCombat();
   impact.clear();
   mode = selected;
+  attackUntil = 0;
   game.dataset.screen = selected === "practice" ? "practice" : "fight";
   hud.hidden = selected === "practice";
   if (selected === "practice") {
@@ -57,6 +60,7 @@ function begin(selected) {
 function finish(message = "") {
   const result = state.result;
   mode = null;
+  attackUntil = 0;
   game.dataset.screen = result ? "result" : "menu";
   hud.hidden = true;
   impact.clear();
@@ -284,7 +288,7 @@ function updateCameraHud(tracked) {
     $("fight").disabled = !tracked;
     setText("practice-title", !tracked ? "先对准摄像头" : ["试挥一拳", "试放冲击波", "手势就绪"][practiceStep]);
     setText("practice-note", !tracked ? "让脸进入取景框，头顶留出双手的位置。"
-      : ["握拳向前打或横扫，出拳后收回。左右手都能出拳，地面的亮带会跟随方向。",
+      : ["握拳向前打出直拳，向上或向下挥出勾拳，向左或向右横扫出摆拳。打一拳后收回。",
         "在取景框里原地张开一只手，释放冲击波。",
         "出拳和冲击波都已识别，准备进站。"][practiceStep]);
     if (practiceStep === 2) setText("fight", "进入站台");
@@ -304,10 +308,15 @@ function frame(now) {
       if (sample) {
         lastSample = now;
         gesture = sample;
+        if (sample.punches.length) {
+          const names = [...new Set(sample.punches.map(({ kind }) => punchNames[kind]))];
+          setText("attack-callout", names.join(" + "));
+          attackUntil = now + 490;
+        }
         if (mode === "practice") {
-          if (practiceStep === 0 && sample.punches.length) {
-            practiceStep = 1;
-            impact.receive(sample.punches.map(lane => ({ source: "punch", lane, depth: .48 })), now);
+          if (sample.punches.length) {
+            if (practiceStep === 0) practiceStep = 1;
+            impact.receive(sample.punches.map(punch => ({ ...punch, source: "punch", depth: .48 })), now);
           }
           if (practiceStep === 1 && sample.blast) {
             practiceStep = 2;
@@ -315,8 +324,8 @@ function frame(now) {
           }
         } else {
           let hitLane = null;
-          for (const lane of sample.punches) {
-            if (strike(lane)) hitLane = lane;
+          for (const { lane, kind } of sample.punches) {
+            if (strike(lane, kind)) hitLane = lane;
           }
           if (hitLane !== null) {
             state.aim = hitLane;
@@ -348,6 +357,7 @@ function frame(now) {
   gauges.dataset.ready = String(Boolean(mode === "keyboard" || mode === "camera") && state.energy === MAX_ENERGY);
   setText("combo", state.elapsed - state.feedbackAt < .32 && state.feedback ? state.feedback
     : state.chain > 1 && state.elapsed - state.chainAt < 1.55 ? `${state.chain} 连击` : "");
+  if (now >= attackUntil) setText("attack-callout", "");
   if (mode === "keyboard") setText("hint", "A S D F G · 从左到右出拳　｜　空格 · 冲击波");
   updateCameraHud(tracked);
   draw(now);

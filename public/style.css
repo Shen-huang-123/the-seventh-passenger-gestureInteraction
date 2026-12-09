@@ -147,6 +147,25 @@ button:disabled { opacity: .6; cursor: default; }
   text-shadow: 0 3px 12px #000;
   pointer-events: none;
 }
+#attack-callout {
+  position: absolute;
+  top: clamp(72px, 13vh, 132px);
+  inset-inline: 0;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 5px 10px;
+  background: #0d191be8;
+  border-bottom: 2px solid var(--amber);
+  color: var(--paper);
+  font-size: .84rem;
+  font-weight: 750;
+  pointer-events: none;
+}
+#attack-callout:empty { display: none; }
+[data-screen="practice"] #attack-callout {
+  top: auto;
+  bottom: 24px;
+}
 #hint {
   position: absolute;
   bottom: 18px;

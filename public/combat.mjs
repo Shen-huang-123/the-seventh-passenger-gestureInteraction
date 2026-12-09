@@ -17,7 +17,7 @@ export function createCombat() {
   };
 }
 
-function defeat(state, enemy, source) {
+function defeat(state, enemy, source, kind) {
   enemy.flying = true;
   enemy.flight = 0;
   state.total++;
@@ -25,7 +25,7 @@ function defeat(state, enemy, source) {
   state.chainAt = state.elapsed;
   state.best = Math.max(state.chain, state.best);
   state.energy = Math.min(MAX_ENERGY, state.energy + 1);
-  if (source !== "blast") state.impacts.push({ source, lane: enemy.lane, depth: enemy.depth, chain: state.chain });
+  if (source !== "blast") state.impacts.push({ source, kind, lane: enemy.lane, depth: enemy.depth, chain: state.chain });
 }
 
 export function punchTarget(state, lane) {
@@ -33,14 +33,14 @@ export function punchTarget(state, lane) {
     .reduce((nearest, enemy) => !nearest || enemy.depth < nearest.depth ? enemy : nearest, null);
 }
 
-export function punch(state, lane) {
+export function punch(state, lane, kind = "straight") {
   if (state.result) return;
   state.aim = lane;
   const target = punchTarget(state, lane);
   state.feedbackAt = state.elapsed;
   state.feedback = target ? "" : "挥空";
   if (target) {
-    defeat(state, target, "punch");
+    defeat(state, target, "punch", kind);
   }
   return Boolean(target);
 }

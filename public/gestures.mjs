@@ -74,7 +74,7 @@ export class PunchTracker {
       if (now - track.last > 210) this.tracks.delete(label);
     }
     for (const hand of hands) {
-      if (hand.y < head.y || hand.size < .025) continue;
+      if (hand.size < .025) continue;
       if (hand.open) {
         this.tracks.delete(hand.label);
         continue;
@@ -100,10 +100,10 @@ export class PunchTracker {
       aims.add(track.lane);
 
       if (track.strike) {
-        const { start, end, forward } = track.strike;
-        const retracted = forward
+        const { start, end, axis } = track.strike;
+        const retracted = axis === "size"
           ? point.size <= end.size - (end.size - start.size) * .56
-          : Math.abs(point.x - start.x) <= .24;
+          : Math.abs(point[axis] - start[axis]) <= .24;
         if (now - end.time >= 90 && retracted) {
           track.strike = null;
           track.history = [point];
@@ -117,16 +117,32 @@ export class PunchTracker {
         const duration = now - start.time;
         if (duration < 42) continue;
         const growth = (point.size - start.size) / head.span;
-        const sideways = point.x - start.x;
+        const dx = point.x - start.x;
+        const dy = point.y - start.y;
+        const sweep = axis => {
+          const delta = point[axis] - start[axis];
+          return Math.abs(delta) >= .65 && Math.abs(delta) / duration >= .0048
+            && point.size >= start.size * .93
+            && (!recent || (point[axis] - recent[axis]) * Math.sign(delta) >= Math.abs(delta) * .32);
+        };
         const forward = growth >= Math.max(.05, start.size / head.span * .13) && growth / duration >= .00045
           && (!recent || (point.size - recent.size) / head.span >= growth * .25);
-        const hook = Math.abs(sideways) >= .65 && Math.abs(sideways) / duration >= .0048
-          && Math.abs(sideways) > Math.abs(point.y - start.y) * 1.7
-          && point.size >= start.size * .93
-          && (!recent || (point.x - recent.x) * Math.sign(sideways) >= Math.abs(sideways) * .32);
-        if (!forward && !hook) continue;
-        punches.push(track.lane);
-        track.strike = { start, end: point, forward };
+        let axis;
+        let kind;
+        if (Math.abs(dx) > Math.abs(dy) * 1.35 && sweep("x")) {
+          axis = "x";
+          kind = dx < 0 ? "leftHook" : "rightHook";
+        } else if (Math.abs(dy) > Math.abs(dx) * 1.35 && sweep("y")) {
+          axis = "y";
+          kind = dy < 0 ? "uppercut" : "downcut";
+        } else if (forward) {
+          axis = "size";
+          kind = "straight";
+        } else {
+          continue;
+        }
+        punches.push({ lane: track.lane, kind });
+        track.strike = { start, end: point, axis };
         track.history = [];
         break;
       }
