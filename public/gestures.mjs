@@ -196,6 +196,10 @@ export class GestureInput {
     this.palmBlast = new PalmBlastTracker();
     this.guide.width = video.videoWidth;
     this.guide.height = video.videoHeight;
+    this.frame = document.createElement("canvas");
+    this.frame.width = video.videoWidth;
+    this.frame.height = video.videoHeight;
+    this.frameContext = this.frame.getContext("2d", { alpha: false });
     video.parentElement.style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
   }
 
@@ -206,7 +210,7 @@ export class GestureInput {
     this.face.close();
   }
 
-  sample(now, ready) {
+  sample(now, ready, compositeHands = false) {
     if (this.video.currentTime === this.lastVideo || now - this.lastHand < 24) return null;
     if (now - this.lastHand > 250) {
       this.palmBlast.reset();
@@ -216,9 +220,11 @@ export class GestureInput {
     this.lastHand = now;
     const { width, height } = this.guide;
     const aspect = width / height;
+    if (compositeHands) this.frameContext.drawImage(this.video, 0, 0, width, height);
+    const source = compositeHands ? this.frame : this.video;
     if (now - this.lastFace >= 115) {
       this.lastFace = now;
-      const faces = this.face.detectForVideo(this.video, now).detections;
+      const faces = this.face.detectForVideo(source, now).detections;
       const box = faces.sort((a, b) => b.boundingBox.width - a.boundingBox.width)[0]?.boundingBox;
       if (box?.width > 0) {
         const x = 1 - (box.originX + box.width / 2) / width;
@@ -232,7 +238,7 @@ export class GestureInput {
       }
     }
     if (now - this.lastHead > 240) this.head = null;
-    const result = this.hand.detectForVideo(this.video, now);
+    const result = this.hand.detectForVideo(source, now);
     const hands = result.landmarks.map((points, index) => {
       const wrist = points[0];
       const palm = points[9];
@@ -242,15 +248,7 @@ export class GestureInput {
         ? fingerPose(world, jointDistance)
         : fingerPose(points, (a, b) => distance(a, b, aspect));
       const label = result.handedness?.[index]?.[0]?.categoryName ?? String(index);
-      const dx = (wrist.x - palm.x) * aspect;
-      const dy = palm.y - wrist.y;
-      const thumbX = (palm.x - points[4].x) * aspect;
-      const thumbY = points[4].y - palm.y;
-      return {
-        x: 1 - palm.x, y: palm.y, size, ...pose, label,
-        angle: Math.atan2(dx, -dy),
-        thumbSide: Math.sign(thumbY * dx - thumbX * dy),
-      };
+      return { x: 1 - palm.x, y: palm.y, size, ...pose, label, landmarks: points };
     });
     if (hands.length === 2 && hands[0].label === hands[1].label) {
       // Keep the two hands distinct if the model briefly reports the same handedness.
@@ -265,7 +263,8 @@ export class GestureInput {
     const attack = this.head ? this.punchTracker.sample(hands, this.head, now) : { punches: [], aims: [] };
     const blast = Boolean(this.head && this.palmBlast.sample(hands, ready, now));
     this.draw(hands, ready);
-    return { ...attack, blast, hands, faceSpan: this.head?.span, handCount: hands.length, hasFace: Boolean(this.head) };
+    return { ...attack, blast, hands, frame: compositeHands ? this.frame : null, faceSpan: this.head?.span,
+      handCount: hands.length, hasFace: Boolean(this.head) };
   }
 
   draw(hands, ready) {

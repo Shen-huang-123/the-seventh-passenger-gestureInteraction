@@ -35,7 +35,7 @@
 | [public/game.mjs](../public/game.mjs) | 游戏循环、站台渲染、HUD 和输入接入 |
 | [public/station.mjs](../public/station.mjs) | 战斗站台背景、列车、透视纹理与照明 |
 | [public/monsters.mjs](../public/monsters.mjs) | 战斗怪物贴图、行走帧和贴图着色，素材来源见[素材清单](assets.md) |
-| [public/hands.mjs](../public/hands.mjs) | 第一人称手套绘制、逐手平滑与离开取景框时的淡出 |
+| [public/hands.mjs](../public/hands.mjs) | 按关键点裁出摄像头实拍手部，做边缘柔化、镜像叠加与追踪淡出 |
 | [public/impact.mjs](../public/impact.mjs) | 消费战斗命中事件，播放停顿、震动、火花和音效 |
 | [public/index.html](../public/index.html) 与 [public/style.css](../public/style.css) | 开局、结算和战斗界面 |
 | [server.cjs](../server.cjs) | 静态服务；Windows 启动器用 `--lan` 开启局域网监听并打印地址 |

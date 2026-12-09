@@ -1,72 +1,95 @@
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
-const fadeAfter = 115;
-const forgetAfter = 240;
+const fingers = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]];
+const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-function rounded(ctx, x, y, w, h, radius, fill) {
-  ctx.fillStyle = fill;
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, radius);
-  ctx.fill();
+function hull(points) {
+  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
+  const turn = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  function edge(sequence) {
+    const result = [];
+    for (const point of sequence) {
+      while (result.length >= 2 && turn(result.at(-2), result.at(-1), point) <= 0) result.pop();
+      result.push(point);
+    }
+    return result.slice(0, -1);
+  }
+  return [...edge(sorted), ...edge(sorted.reverse())];
 }
 
-function drawGlove(ctx, hand) {
-  const glove = ctx.createLinearGradient(-.78, -.8, .41, .91);
-  glove.addColorStop(0, "#84928a");
-  glove.addColorStop(.33, "#526864");
-  glove.addColorStop(.77, "#222f34");
-  glove.addColorStop(1, "#172326");
+export function handMatte(points, width, height, curled) {
+  if (points?.length !== 21 || !width || !height) return null;
+  const pixels = points.map(({ x, y }) => ({ x: x * width, y: y * height }));
+  if (pixels.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y))) return null;
+  const wrist = pixels[0];
+  const palm = pixels[9];
+  const breadth = Math.max(gap(pixels[5], pixels[17]), gap(wrist, palm) * .58);
+  if (breadth < 10) return null;
+  const extension = {
+    x: wrist.x + (wrist.x - palm.x) * .36,
+    y: wrist.y + (wrist.y - palm.y) * .36,
+  };
+  const outline = [...pixels, extension];
+  const margin = breadth * .29 + 5;
+  const left = clamp(Math.floor(Math.min(...outline.map(p => p.x)) - margin), 0, width);
+  const top = clamp(Math.floor(Math.min(...outline.map(p => p.y)) - margin), 0, height);
+  const right = clamp(Math.ceil(Math.max(...outline.map(p => p.x)) + margin), 0, width);
+  const bottom = clamp(Math.ceil(Math.max(...outline.map(p => p.y)) + margin), 0, height);
+  if (right <= left || bottom <= top) return null;
+  const bases = [0, 1, 2, 5, 9, 13, 17];
+  return {
+    left, top, width: right - left, height: bottom - top, right,
+    pixels, palm, wrist, extension, breadth,
+    outline: hull(curled ? outline : [...bases.map(index => pixels[index]), extension]),
+  };
+}
 
-  ctx.fillStyle = "#202e32";
-  ctx.beginPath();
-  ctx.moveTo(-.43, .31);
-  ctx.lineTo(.34, .33);
-  ctx.lineTo(.63, 2.75);
-  ctx.lineTo(-.63, 2.75);
-  ctx.closePath();
-  ctx.fill();
-  for (let band = 0; band < 3; band++) {
-    rounded(ctx, -.40, .48 + band * .105, .79, .08, .025, band === 1 ? "#8b734e" : "#465052");
+function capture(track, frame, matte, curled) {
+  const { left, top, width, height, pixels, outline, breadth, wrist, extension } = matte;
+  if (track.canvas.width !== width || track.canvas.height !== height) {
+    track.canvas.width = width;
+    track.canvas.height = height;
   }
+  const ctx = track.context;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  ctx.translate(-left, -top);
+  ctx.globalCompositeOperation = "source-over";
+  ctx.fillStyle = ctx.strokeStyle = "white";
+  ctx.lineJoin = ctx.lineCap = "round";
+  ctx.filter = `blur(${clamp(breadth * .041, 1.4, 3.4)}px)`;
 
-  if (hand.open > .06) {
-    const fingertips = [[-.39, -.88], [-.12, -1.15], [.16, -1.09], [.41, -.83]];
-    ctx.strokeStyle = "#819189";
-    ctx.lineWidth = .20;
-    ctx.lineCap = "round";
-    fingertips.forEach(([x, y], index) => {
-      const spread = hand.open * (index - 1.4) * .07;
-      ctx.beginPath();
-      ctx.moveTo(x, -.28);
-      ctx.quadraticCurveTo(x + spread * .5, -.5, x + spread, -.47 + hand.open * (y + .47));
-      ctx.stroke();
+  ctx.beginPath();
+  outline.forEach(({ x, y }, index) => index ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+  ctx.closePath();
+  ctx.lineWidth = breadth * (curled ? .31 : .37);
+  ctx.fill();
+  ctx.stroke();
+  if (!curled) {
+    const fingerWidths = [.27, .24, .24, .22, .19];
+    fingers.forEach((finger, index) => {
+      for (let section = 0; section < finger.length - 1; section++) {
+        const from = pixels[finger[section]];
+        const to = pixels[finger[section + 1]];
+        ctx.lineWidth = breadth * fingerWidths[index] * (1 - section * .15);
+        ctx.beginPath();
+        ctx.moveTo(from.x, from.y);
+        ctx.lineTo(to.x, to.y);
+        ctx.stroke();
+      }
     });
   }
 
-  ctx.beginPath();
-  ctx.moveTo(-.51, .27);
-  ctx.bezierCurveTo(-.78, .11, -.78, -.29, -.50, -.43);
-  ctx.bezierCurveTo(-.44, -.71, .12, -.73, .43, -.57);
-  ctx.bezierCurveTo(.63, -.46, .60, -.10, .49, .22);
-  ctx.lineTo(.35, .47);
-  ctx.lineTo(-.38, .45);
-  ctx.closePath();
-  ctx.fillStyle = glove;
-  ctx.fill();
-  ctx.strokeStyle = "#b8c3ab86";
-  ctx.lineWidth = .024;
-  ctx.stroke();
-
-  ctx.strokeStyle = hand.open > .5 ? "#2f4644" : "#a9b1a08f";
-  ctx.lineWidth = .028;
-  ctx.beginPath();
-  ctx.moveTo(-.42, hand.open > .5 ? -.19 : -.36);
-  ctx.quadraticCurveTo(-.01, -.57 + hand.open * .73, .40, -.30 + hand.open * .26);
-  ctx.stroke();
-
-  ctx.fillStyle = "#536761";
-  ctx.beginPath();
-  ctx.ellipse(-.50 - hand.open * .13, -.03 - hand.open * .19, .19, .32, -.47 - hand.open * .44, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.filter = "none";
+  if (gap(wrist, extension) >= 2) {
+    ctx.globalCompositeOperation = "destination-out";
+    const end = ctx.createLinearGradient(wrist.x, wrist.y, extension.x, extension.y);
+    end.addColorStop(0, "#0000");
+    end.addColorStop(1, "#000");
+    ctx.fillStyle = end;
+    ctx.fillRect(left, top, width, height);
+  }
+  ctx.globalCompositeOperation = "source-in";
+  ctx.drawImage(frame, left, top, width, height, left, top, width, height);
 }
 
 export class FirstPersonHands {
@@ -78,45 +101,45 @@ export class FirstPersonHands {
     this.tracks.clear();
   }
 
-  update(hands, faceSpan, time) {
+  update(frame, hands, faceSpan, now) {
     for (const hand of hands) {
-      const next = {
-        x: clamp(hand.x, 0, 1),
-        y: clamp(hand.y, 0, 1),
-        size: clamp(hand.size / Math.max(.1, faceSpan ?? .18), .23, .70),
-        angle: clamp(hand.angle, -1.4, 1.4),
-        open: hand.open ? 1 : 0,
-        flip: hand.thumbSide > 0 ? -1 : 1,
-      };
-      const previous = this.tracks.get(hand.label);
-      if (previous) {
-        previous.target = next;
-        previous.seen = time;
-      } else {
-        this.tracks.set(hand.label, { ...next, target: next, seen: time, rendered: time });
+      const matte = handMatte(hand.landmarks, frame.width, frame.height, hand.curled);
+      if (!matte) continue;
+      const target = { x: clamp(hand.x, 0, 1), y: clamp(hand.y, 0, 1) };
+      let track = this.tracks.get(hand.label);
+      if (!track) {
+        const canvas = document.createElement("canvas");
+        track = { canvas, context: canvas.getContext("2d"), ...target, rendered: now };
+        this.tracks.set(hand.label, track);
       }
+      capture(track, frame, matte, hand.curled);
+      Object.assign(track, {
+        target, seen: now, matte,
+        faceWidth: frame.width * Math.max(.1, faceSpan ?? .18),
+      });
     }
   }
 
   draw(ctx, w, h, now) {
     for (const [label, hand] of this.tracks) {
       const age = now - hand.seen;
-      if (age >= forgetAfter) {
+      if (age >= 220) {
         this.tracks.delete(label);
         continue;
       }
-      const blend = 1 - Math.exp(-Math.max(1, now - hand.rendered) / 25);
+      const blend = 1 - Math.exp(-Math.max(1, now - hand.rendered) / 16);
       hand.rendered = now;
-      for (const key of ["x", "y", "size", "angle", "open"]) {
-        hand[key] += (hand.target[key] - hand[key]) * blend;
-      }
-      const scale = Math.min(w * .19, h * .125) * hand.size / .41;
+      hand.x += (hand.target.x - hand.x) * blend;
+      hand.y += (hand.target.y - hand.y) * blend;
+
+      const { width, height, left, top, palm } = hand.matte;
+      const scale = Math.min(Math.min(w * .43, h * .28) / hand.faceWidth, w * .45 / width, h * .49 / height);
       ctx.save();
-      ctx.globalAlpha = 1 - clamp((age - fadeAfter) / (forgetAfter - fadeAfter), 0, 1);
+      ctx.globalAlpha = 1 - clamp((age - 90) / 130, 0, 1);
+      ctx.filter = "brightness(.83) saturate(.79)";
       ctx.translate(w * (.09 + hand.x * .82), h * (.39 + hand.y * .63));
-      ctx.rotate(hand.angle);
-      ctx.scale(scale * hand.target.flip, scale);
-      drawGlove(ctx, hand);
+      ctx.scale(-scale, scale);
+      ctx.drawImage(hand.canvas, left - palm.x, top - palm.y);
       ctx.restore();
     }
   }

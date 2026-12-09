@@ -336,11 +336,11 @@ function frame(now) {
   lastFrame = now;
   if (input && !document.hidden) {
     try {
-      const sample = input.sample(now, mode === "practice" ? practiceStep === 1 : state.energy >= MAX_ENERGY);
+      const sample = input.sample(now, mode === "practice" ? practiceStep === 1 : state.energy >= MAX_ENERGY, mode === "camera");
       if (sample) {
         lastSample = now;
         gesture = sample;
-        firstPersonHands.update(sample.hands, sample.faceSpan, now);
+        if (sample.frame) firstPersonHands.update(sample.frame, sample.hands, sample.faceSpan, now);
         if (sample.punches.length) {
           const names = [...new Set(sample.punches.map(({ kind }) => punchNames[kind]))];
           setText("attack-callout", names.join(" + "));
