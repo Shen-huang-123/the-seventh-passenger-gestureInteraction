@@ -4,13 +4,15 @@ import { ImpactFeedback } from "./impact.mjs";
 
 const $ = id => document.getElementById(id);
 const canvas = $("station");
+const game = $("game");
+const hud = document.querySelector(".hud");
 const ctx = canvas.getContext("2d");
 const preview = $("camera").parentElement;
 const title = $("menu").querySelector("h1");
 const gauges = document.querySelector(".gauges");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const impact = new ImpactFeedback(reducedMotion);
-const initialBrief = $("brief").textContent;
+const initialBrief = $("brief").innerHTML;
 let state = createCombat();
 let mode = null;
 let input = null;
@@ -18,6 +20,7 @@ let gesture = null;
 let lastSample = -Infinity;
 let practiceStep = 0;
 let lastFrame = performance.now();
+let menuSize = "";
 
 function setText(id, text) {
   const element = $(id);
@@ -34,6 +37,8 @@ function begin(selected) {
   state = createCombat();
   impact.clear();
   mode = selected;
+  game.dataset.screen = selected === "practice" ? "practice" : "fight";
+  hud.hidden = selected === "practice";
   if (selected === "practice") {
     gesture = null;
     lastSample = -Infinity;
@@ -52,6 +57,8 @@ function begin(selected) {
 function finish(message = "") {
   const result = state.result;
   mode = null;
+  game.dataset.screen = result ? "result" : "menu";
+  hud.hidden = true;
   impact.clear();
   input?.stop();
   input = null;
@@ -61,7 +68,8 @@ function finish(message = "") {
   $("hint").textContent = "";
   $("menu").hidden = false;
   title.textContent = result === "won" ? "站台已清空" : result === "lost" ? "留在站台" : "第七位乘客";
-  $("brief").textContent = result ? `击倒 ${state.total} 只 · 最高 ${state.best} 连击` : initialBrief;
+  if (result) $("brief").textContent = `击倒 ${state.total} 只 · 最高 ${state.best} 连击`;
+  else $("brief").innerHTML = initialBrief;
   $("status").textContent = message;
   $("start").focus();
 }
@@ -118,6 +126,66 @@ function polygon(fill, points) {
   ctx.fill();
 }
 
+function drawMenuStation(w, h) {
+  const vanishing = [w * .69, h * .46];
+  const recede = ([x, y], t) => [vanishing[0] + (x - vanishing[0]) * t, vanishing[1] + (y - vanishing[1]) * t];
+  const floor = ctx.createLinearGradient(0, h * .42, 0, h);
+  floor.addColorStop(0, "#607e74");
+  floor.addColorStop(.42, "#304b49");
+  floor.addColorStop(1, "#131e21");
+  ctx.fillStyle = floor;
+  ctx.fillRect(0, 0, w, h);
+  polygon("#1a2b2f", [[0, 0], [w, 0], vanishing]);
+  polygon("#263d3c", [[0, 0], vanishing, [0, h]]);
+  polygon("#1d2729", [[w * .93, h], vanishing, [w, h * .58], [w, h]]);
+  polygon("#bd9361", [[w * .82, h], vanishing, [w * .86, h]]);
+
+  for (let i = 14; i >= 1; i--) {
+    const t = (i / 14) ** 2;
+    const seam = recede([0, h], t)[1];
+    ctx.fillStyle = "#0d171999";
+    ctx.fillRect(recede([0, h], t)[0], seam, w * t, Math.max(1, 3 * t));
+
+    const beam = recede([w * .36, -h * .08], t);
+    const beamEnd = recede([w, h * .08], t);
+    polygon("#0c1b1f", [beam, beamEnd, [beamEnd[0], beamEnd[1] + 17 * t], [beam[0], beam[1] + 17 * t]]);
+    if (i % 2 === 0) {
+      const [x, y] = recede([w * .55, h * .035], t);
+      const [endX, endY] = recede([w * .95, h * .13], t);
+      ctx.save();
+      ctx.shadowColor = "#8ed9cd";
+      ctx.shadowBlur = 24 * t;
+      polygon("#c3e8d8", [[x, y], [endX, endY], [endX, endY + 5 * t], [x, y + 5 * t]]);
+      ctx.restore();
+    }
+  }
+  const train = ctx.createLinearGradient(w * .68, 0, w, h);
+  train.addColorStop(0, "#7b9a8c");
+  train.addColorStop(.62, "#3a5b59");
+  train.addColorStop(1, "#182b30");
+  const trainEdge = y => [w * 1.11, h * y];
+  const strip = (top, bottom, far, near) =>
+    [recede(trainEdge(top), far), recede(trainEdge(top), near), recede(trainEdge(bottom), near), recede(trainEdge(bottom), far)];
+  polygon(train, strip(.09, .91, .05, 1));
+  polygon("#b0c3ab99", strip(.13, .16, .07, 1));
+  polygon("#c58e5799", strip(.62, .66, .06, 1));
+  polygon("#192a2d", strip(.87, .91, .06, 1));
+  const panels = [.07, .12, .19, .27, .40, .59, .83, 1];
+  for (let i = 0; i < panels.length - 1; i++) {
+    const far = panels[i];
+    const near = panels[i + 1];
+    polygon("#13282b", strip(.28, .50, far + .009, near - .009));
+    polygon(i % 3 === 0 ? "#91baac45" : "#4e777038", strip(.30, .44, far + .015, near - .014));
+    polygon("#14232499", strip(.16, .87, near - .004, near));
+  }
+  const [x, y] = vanishing;
+  const glow = ctx.createRadialGradient(x, y, 0, x, y, h * .4);
+  glow.addColorStop(0, "#b8e2cb55");
+  glow.addColorStop(1, "#98e4d300");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, w, h);
+}
+
 function draw(now) {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
@@ -127,6 +195,13 @@ function draw(now) {
     canvas.height = Math.round(h * ratio);
   }
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  if (game.dataset.screen === "menu" || game.dataset.screen === "result") {
+    const size = `${canvas.width} x ${canvas.height}`;
+    if (menuSize !== size) drawMenuStation(w, h);
+    menuSize = size;
+    return;
+  }
+  menuSize = "";
   const center = w * .5;
   const horizon = h * .39;
   const scale = depth => 1 / (1 + Math.max(0, depth) * 5);
@@ -268,6 +343,8 @@ function frame(now) {
   setText("wave", `第 ${state.wave + 1} / ${WAVE_COUNT} 波`);
   $("health").value = state.health;
   $("energy").value = state.energy;
+  setText("health-value", `${state.health} / ${$("health").max}`);
+  setText("energy-value", `${state.energy} / ${MAX_ENERGY}`);
   gauges.dataset.ready = String(Boolean(mode === "keyboard" || mode === "camera") && state.energy === MAX_ENERGY);
   setText("combo", state.elapsed - state.feedbackAt < .32 && state.feedback ? state.feedback
     : state.chain > 1 && state.elapsed - state.chainAt < 1.55 ? `${state.chain} 连击` : "");

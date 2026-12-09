@@ -7,13 +7,19 @@
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <main>
+  <main id="game" data-screen="menu">
     <canvas id="station" aria-label="第一人称地铁站台"></canvas>
-    <header class="hud">
-      <div><b>末班地铁</b><span id="wave"></span></div>
+    <header class="hud" hidden>
+      <div class="station-label"><b>末班地铁</b><span id="wave"></span></div>
       <div class="gauges">
-        <label>生命 <meter id="health" min="0" max="5" value="5"></meter></label>
-        <label>冲击波 <meter id="energy" min="0" max="8" value="0"></meter></label>
+        <label class="gauge health">
+          <span>生命</span><output id="health-value" aria-hidden="true">5 / 5</output>
+          <meter id="health" min="0" max="5" value="5" optimum="5" low="2"></meter>
+        </label>
+        <label class="gauge energy">
+          <span>冲击波</span><output id="energy-value" aria-hidden="true">0 / 8</output>
+          <meter id="energy" min="0" max="8" value="0"></meter>
+        </label>
       </div>
     </header>
     <div id="combo"></div>
@@ -30,14 +36,20 @@
     </section>
     <footer id="hint"></footer>
     <section id="menu" class="menu">
-      <p class="chapter">地铁站台试玩</p>
-      <h1>第七位乘客</h1>
-      <p id="brief">列车停在了线路图上没有的一站。广播叫出了你的名字。</p>
-      <div class="controls">
-        <button id="start">开启摄像头</button>
-        <button id="keyboard" class="secondary">键盘试玩</button>
+      <div class="menu-board">
+        <p class="chapter">末班地铁 <span>站台试玩</span></p>
+        <h1>第七位乘客</h1>
+        <p id="brief">列车停在了线路图上没有的一站。<br>广播叫出了你的名字。</p>
+        <div class="controls">
+          <button id="start">开启摄像头<span aria-hidden="true">→</span></button>
+          <button id="keyboard" class="secondary">键盘试玩</button>
+        </div>
+        <p id="status" role="status"></p>
       </div>
-      <p id="status" role="status"></p>
+      <div class="input-guide" aria-label="手势操作">
+        <div><b>握拳前挥</b><span>按出拳方向击飞怪物</span></div>
+        <div><b>单手张掌</b><span>能量满后释放冲击波</span></div>
+      </div>
     </section>
     <button id="exit" class="secondary" hidden>退出本局</button>
   </main>
