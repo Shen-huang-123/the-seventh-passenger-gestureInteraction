@@ -101,7 +101,7 @@ function markPracticeMove(kind) {
 
 function strike(lane, kind) {
   const hit = punch(state, lane, kind);
-  if (!hit) impact.play(240, 110, .075, .035, "triangle", (lane - 2) * .29);
+  if (!hit) impact.play(240, 110, .075, .035, "triangle", ((lane ?? 2) - 2) * .29);
   return hit;
 }
 
@@ -391,12 +391,11 @@ function draw(now) {
     ctx.stroke();
   }
 
-  const aims = mode === "keyboard" ? [state.aim] : gesture?.aims ?? [];
-  if (mode && (mode === "keyboard" || gesture?.hasFace)) {
-    for (const lane of aims) {
-      const aimed = punchTarget(state, lane);
-      polygon(aimed ? "#ffce8062" : "#ffce802e", [point(lane - .46, 0), point(lane - .46, .79), point(lane + .46, .79), point(lane + .46, 0)]);
-    }
+  const nearest = mode === "camera" && gesture?.hasFace ? punchTarget(state, null) : null;
+  const lane = mode === "keyboard" ? state.aim : nearest?.lane;
+  if (lane !== undefined) {
+    const aimed = nearest ?? punchTarget(state, lane);
+    polygon(aimed ? "#ffce8062" : "#ffce802e", [point(lane - .46, 0), point(lane - .46, .79), point(lane + .46, .79), point(lane + .46, 0)]);
   }
   for (const enemy of [...state.enemies].sort((a, b) => b.depth - a.depth)) {
     const [x,y] = point(enemy.lane, enemy.depth);
@@ -428,7 +427,7 @@ function updateCameraHud(tracked) {
   } else {
     setText("hint", !tracked ? "追踪中断 · 战斗暂停，请回到取景框"
       : state.energy === MAX_ENERGY ? "能量已满 · 张开一只手释放冲击波"
-        : "左右手可交替或同时出拳 · 每拳打完收回");
+        : "直拳打最近 · 左右摆拳打对应一侧");
   }
 }
 
@@ -459,14 +458,14 @@ function frame(now) {
             impact.receive([{ source: "blast" }], now);
           }
         } else {
-          let hitLane = null;
-          for (const { lane, kind } of sample.punches) {
-            if (strike(lane, kind)) hitLane = lane;
+          let hit = false;
+          // Resolve side punches first so a simultaneous straight can pick a different enemy.
+          const isWide = ({ kind }) => kind !== "leftHook" && kind !== "rightHook";
+          const ordered = [...sample.punches].sort((a, b) => Number(isWide(a)) - Number(isWide(b)));
+          for (const { kind } of ordered) {
+            if (strike(null, kind)) hit = true;
           }
-          if (hitLane !== null) {
-            state.aim = hitLane;
-            state.feedback = "";
-          }
+          if (hit) state.feedback = "";
           if (sample.blast) shockwave(state);
         }
       }

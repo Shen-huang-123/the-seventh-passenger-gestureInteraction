@@ -37,15 +37,20 @@ function defeat(state, enemy, source, kind) {
   if (source !== "blast") state.impacts.push({ source, kind, lane: enemy.lane, depth: enemy.depth, chain: state.chain });
 }
 
-export function punchTarget(state, lane) {
-  return state.enemies.filter(e => !e.flying && e.lane === lane && e.depth <= 0.78)
+export function punchTarget(state, lane, kind = "straight") {
+  const center = (LANE_COUNT - 1) / 2;
+  const matches = lane !== null ? enemy => enemy.lane === lane
+    : kind === "leftHook" ? enemy => enemy.lane < center
+      : kind === "rightHook" ? enemy => enemy.lane > center
+        : () => true;
+  return state.enemies.filter(e => !e.flying && e.depth <= 0.78 && matches(e))
     .reduce((nearest, enemy) => !nearest || enemy.depth < nearest.depth ? enemy : nearest, null);
 }
 
 export function punch(state, lane, kind = "straight") {
   if (state.result) return;
-  state.aim = lane;
-  const target = punchTarget(state, lane);
+  const target = punchTarget(state, lane, kind);
+  state.aim = target?.lane ?? lane ?? state.aim;
   state.feedbackAt = state.elapsed;
   state.feedback = target ? "" : "挥空";
   if (target) {
