@@ -40,14 +40,18 @@ let palmShot = null;
 const PALM_FLIGHT = 360;
 
 function launchPalmShot(hand, now) {
-  if (palmShot?.state === state) return;
-  const palm = firstPersonHands.palmPosition(hand.label) ?? hand;
+  if (state.energy < MAX_ENERGY || palmShot?.state === state) return;
+  if (reducedMotion.matches) {
+    shockwave(state, true);
+    return;
+  }
+  const palm = hand ? firstPersonHands.palmPosition(hand.label) ?? hand : { x: .5, y: .72 };
   palmShot = { state, start: now, x: .09 + palm.x * .82, y: .39 + palm.y * .63 };
   impact.play(190, 510, .23, .11, "sine", (palm.x - .5) * 1.2);
 }
 
 function drawPalmShot(w, h, horizon, now) {
-  if (palmShot?.state !== state || mode !== "camera") return;
+  if (palmShot?.state !== state) return;
   const time = Math.max(0, Math.min(1, (now - palmShot.start) / PALM_FLIGHT));
   const flight = Math.min(1, time / .83);
   const travel = 1 - (1 - flight) ** 1.55;
@@ -371,7 +375,7 @@ touchControls.onclick = event => {
   const button = event.target.closest("button");
   if (!button) return;
   if (button === touchBlast) {
-    if (state.energy === MAX_ENERGY) shockwave(state);
+    launchPalmShot(null, performance.now());
   }
   else strike(Number(button.dataset.lane));
 };
@@ -404,7 +408,7 @@ window.addEventListener("keydown", event => {
   if (lane !== -1) strike(lane);
   if (event.code === "Space" && event.target !== $("music") && !touchControls.contains(event.target)) {
     event.preventDefault();
-    shockwave(state);
+    launchPalmShot(null, performance.now());
   }
 });
 
@@ -738,8 +742,7 @@ function frame(now) {
           }
           if (hit) state.feedback = "";
           if (sample.blast) {
-            if (sample.blastHand && !reducedMotion.matches) launchPalmShot(sample.blastHand, now);
-            else shockwave(state);
+            launchPalmShot(sample.blastHand, now);
           }
         }
       }
@@ -749,7 +752,7 @@ function frame(now) {
     }
   }
   const tracked = Boolean(gesture?.hasFace && now - lastSample < 300);
-  if (palmShot && (palmShot.state !== state || mode !== "camera")) palmShot = null;
+  if (palmShot && (palmShot.state !== state || !mode)) palmShot = null;
   if (palmShot && !document.hidden && now - palmShot.start >= PALM_FLIGHT) {
     palmShot = null;
     shockwave(state, true);
@@ -779,7 +782,7 @@ function frame(now) {
   setText("energy-value", `${state.energy} / ${MAX_ENERGY}`);
   gauges.dataset.ready = String(Boolean(mode === "keyboard" || mode === "camera") && state.energy === MAX_ENERGY);
   if (mode === "keyboard") {
-    const disabled = String(state.energy < MAX_ENERGY);
+    const disabled = String(state.energy < MAX_ENERGY || palmShot?.state === state);
     if (touchBlast.getAttribute("aria-disabled") !== disabled) touchBlast.setAttribute("aria-disabled", disabled);
   }
   setText("combo", !mode ? "" : state.elapsed - state.feedbackAt < .32 && state.feedback ? state.feedback
