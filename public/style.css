@@ -37,14 +37,6 @@ main { position: relative; height: 100dvh; min-height: 320px; overflow: hidden; 
 .menu::before {
   z-index: -3;
   background: url("./assets/last-train-cover.png") 86% center / cover no-repeat;
-  transform-origin: 73% 48%;
-}
-[data-screen="menu"] .menu::before {
-  animation: cover-push 7s cubic-bezier(.28, .72, .37, 1) both;
-}
-@keyframes cover-push {
-  from { transform: scale(1); }
-  to { transform: scale(1.09); }
 }
 .cover-atmosphere {
   position: absolute;
@@ -72,9 +64,10 @@ main { position: relative; height: 100dvh; min-height: 320px; overflow: hidden; 
   animation: cover-mist 9s ease-in-out infinite alternate;
 }
 @keyframes cover-emergency-light {
-  0%, 100% { opacity: .40; }
-  32%, 76% { opacity: .96; }
-  53% { opacity: .22; }
+  0%, 100% { opacity: .38; }
+  26%, 40% { opacity: .95; }
+  59%, 68% { opacity: .27; }
+  83% { opacity: .63; }
 }
 @keyframes cover-mist {
   from { transform: translateX(-12%); opacity: .60; }
@@ -467,6 +460,5 @@ button:disabled { opacity: .6; cursor: default; }
 }
 @media (prefers-reduced-motion: reduce) {
   button { transition: none; }
-  [data-screen="menu"] .menu::before { animation: none; }
   .cover-atmosphere::before, .cover-atmosphere::after { animation: none; opacity: .5; }
 }
