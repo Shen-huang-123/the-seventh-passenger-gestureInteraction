@@ -289,6 +289,30 @@ button:disabled { opacity: .6; cursor: default; }
 #music[aria-pressed="false"] { color: var(--muted); }
 [hidden], #hint:empty { display: none; }
 
+.story {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-items: end;
+  overflow: auto;
+  padding: 20px var(--edge) clamp(18px, 6vh, 64px);
+  background: linear-gradient(0deg, #061011e8, #06101100 67%);
+}
+.story-panel {
+  width: min(100%, 840px);
+  margin-inline: auto;
+  padding: clamp(16px, 3vw, 30px);
+  border: 1px solid #74949080;
+  border-top: 3px solid var(--amber);
+  background: #0a1518f0;
+}
+.story-heading, .story-actions { display: flex; justify-content: space-between; gap: 12px; }
+.story-heading { margin-bottom: 14px; color: var(--muted); font-size: .84rem; }
+#story-count { white-space: nowrap; }
+#story-speaker { color: var(--amber); font-size: 1rem; }
+#story-line { min-height: 3.4em; margin: 8px 0 16px; font-size: clamp(1rem, 2.2vw, 1.25rem); line-height: 1.65; }
+.story-actions { justify-content: flex-end; flex-wrap: wrap; }
+
 @media (max-width: 680px) {
   main[data-screen="menu"], main[data-screen="result"] { min-height: 440px; }
   .menu {

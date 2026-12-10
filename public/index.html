@@ -76,6 +76,19 @@
         </ul>
       </details>
     </section>
+    <section id="story" class="story" aria-label="剧情对话" hidden>
+      <div class="story-panel">
+        <div class="story-heading"><span id="story-scene"></span><span id="story-count"></span></div>
+        <div role="status" aria-atomic="true">
+          <h2 id="story-speaker"></h2>
+          <p id="story-line"></p>
+        </div>
+        <div class="story-actions">
+          <button id="story-skip" class="secondary">跳过</button>
+          <button id="story-next">继续</button>
+        </div>
+      </div>
+    </section>
     <nav class="battle-controls" aria-label="战斗控制" hidden>
       <button id="music" class="secondary" aria-pressed="true" title="切换背景音乐">音乐开</button>
       <button id="exit" class="secondary">退出本局</button>

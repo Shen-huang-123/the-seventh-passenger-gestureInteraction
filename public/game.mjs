@@ -31,6 +31,50 @@ let lastFrame = performance.now();
 let menuSize = "";
 let attackUntil = 0;
 let musicEnabled = true;
+let dialogue = null;
+const reflection = new Image();
+reflection.src = "./assets/window-reflection.png";
+
+const arrival = [
+  ["场景", "车门缓缓分开。冷风从站台灌进来，湿漉漉的地面映着车厢里最后一盏红灯。"],
+  ["我", "路线图上没有这一站。刚才车里……算上我，明明只有六个人。"],
+  ["站台广播", "第七位乘客，请留在车内。"],
+  ["我", "广播又喊了一遍。这一次，它念的是我的名字。"],
+  ["场景", "你跨下车门。站台深处传来脚步声，一开始只有一双，随后越来越多。"],
+];
+const departure = [
+  ["场景", "脚步声停了。站台上只剩滴水声。你转身看向列车，车门还开着。"],
+  ["我", "车窗里那个人……穿的是我的衣服。"],
+  ["场景", "你往后退了一步。玻璃里的人却贴得更近，抬手敲了三下。"],
+  ["车内的声音", "这次别替我下车。"],
+  ["场景", "车门合上，红灯灭了。你追到站台尽头，只看到一截通往地面的楼梯。"],
+];
+
+function showStory(scene, lines, exitLabel, onDone) {
+  dialogue = { scene, lines, exitLabel, onDone, index: 0 };
+  game.dataset.screen = "story";
+  $("menu").hidden = true;
+  $("story").hidden = false;
+  updateStory();
+  $("story-next").focus();
+}
+
+function updateStory() {
+  const { scene, lines, exitLabel, index } = dialogue;
+  const [speaker, line] = lines[index];
+  setText("story-scene", scene);
+  setText("story-count", `${index + 1} / ${lines.length}`);
+  setText("story-speaker", speaker);
+  setText("story-line", line);
+  setText("story-next", index === lines.length - 1 ? exitLabel : "继续");
+}
+
+function closeStory() {
+  const { onDone } = dialogue;
+  dialogue = null;
+  $("story").hidden = true;
+  onDone();
+}
 
 function syncMusic() {
   if (musicEnabled && !document.hidden && (mode === "keyboard" || mode === "camera")) {
@@ -114,7 +158,7 @@ function finish(message = "") {
   $("start").focus();
 }
 
-$("start").onclick = async () => {
+async function openCamera() {
   if (!window.isSecureContext) {
     setText("status", "此访问地址只能用键盘。摄像头请使用本机 localhost 或 HTTPS 试玩地址。");
     return;
@@ -138,12 +182,31 @@ $("start").onclick = async () => {
   } finally {
     $("start").disabled = $("keyboard").disabled = false;
   }
+}
+
+$("start").onclick = () => {
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    openCamera();
+    return;
+  }
+  showStory("序章 · 末班车停站", arrival, "开启摄像头", () => {
+    game.dataset.screen = "menu";
+    $("menu").hidden = false;
+    openCamera();
+  });
 };
 $("fight").onclick = () => begin("camera");
 $("keyboard").onclick = () => {
-  impact.unlock();
-  begin("keyboard");
+  showStory("序章 · 末班车停站", arrival, "进入站台", () => {
+    impact.unlock();
+    begin("keyboard");
+  });
 };
+$("story-next").onclick = () => {
+  if (++dialogue.index === dialogue.lines.length) closeStory();
+  else updateStory();
+};
+$("story-skip").onclick = closeStory;
 $("exit").onclick = () => finish();
 $("music").onclick = () => {
   musicEnabled = !musicEnabled;
@@ -154,6 +217,13 @@ $("music").onclick = () => {
 document.addEventListener("visibilitychange", syncMusic);
 window.addEventListener("pagehide", () => { input?.stop(); input = null; });
 window.addEventListener("keydown", event => {
+  if (dialogue && !event.repeat && event.code === "Escape") {
+    event.preventDefault();
+    dialogue = null;
+    $("story").hidden = true;
+    finish();
+    return;
+  }
   if (!mode || event.repeat) return;
   if (event.code === "Escape") finish();
   if (mode !== "keyboard") return;
@@ -280,6 +350,22 @@ function draw(now) {
     canvas.height = Math.round(h * ratio);
   }
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  if (game.dataset.screen === "story") {
+    menuSize = "";
+    if (dialogue.lines === departure && dialogue.index > 0 && reflection.naturalWidth) {
+      // The lower portion of the source has a baked-in empty dialogue frame.
+      const imageWidth = reflection.naturalWidth;
+      const imageHeight = Math.floor(reflection.naturalHeight * .775);
+      const scale = Math.max(w / imageWidth, h / imageHeight);
+      const cropWidth = w / scale;
+      const cropHeight = h / scale;
+      ctx.drawImage(reflection, (imageWidth - cropWidth) * .78, (imageHeight - cropHeight) * .45,
+        cropWidth, cropHeight, 0, 0, w, h);
+    } else {
+      ctx.drawImage(stationBackdrop(w, h, ratio), 0, 0, w, h);
+    }
+    return;
+  }
   if (game.dataset.screen === "menu" || game.dataset.screen === "result") {
     const size = `${canvas.width} x ${canvas.height}`;
     if (menuSize !== size) drawMenuStation(w, h);
@@ -397,7 +483,10 @@ function frame(now) {
     if (runningTime > 0) tick(state, runningTime);
     impact.receive(state.impacts.splice(0), now);
     if (state.health < health) impact.play(88, 35, .24, .21);
-    if (state.result) finish();
+    if (state.result) {
+      finish();
+      if (state.result === "won") showStory("第一章 · 车窗倒影", departure, "查看结算", finish);
+    }
   }
   setText("wave", `第 ${state.wave + 1} / ${WAVE_COUNT} 波`);
   $("health").value = state.health;
