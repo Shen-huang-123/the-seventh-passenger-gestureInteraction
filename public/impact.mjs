@@ -114,7 +114,7 @@ export class ImpactFeedback {
       const fade = (1 - progress) ** 2;
       ctx.strokeStyle = `rgba(${effect.color},${fade})`;
       if (effect.source === "blast") {
-        this.drawBlast(ctx, project, level, progress);
+        if (!effect.airborne || this.reducedMotion.matches) this.drawBlast(ctx, project, level, progress);
         continue;
       }
       const [x, ground, size] = project(effect.lane, effect.depth);

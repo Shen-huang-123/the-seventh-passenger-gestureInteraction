@@ -49,7 +49,8 @@ function launchPalmShot(hand, now) {
 function drawPalmShot(w, h, horizon, now) {
   if (palmShot?.state !== state || mode !== "camera") return;
   const time = Math.max(0, Math.min(1, (now - palmShot.start) / PALM_FLIGHT));
-  const travel = 1 - (1 - time) ** 1.55;
+  const flight = Math.min(1, time / .83);
+  const travel = 1 - (1 - flight) ** 1.55;
   const originX = w * palmShot.x;
   const originY = h * palmShot.y;
   const targetY = horizon + h * .045;
@@ -58,7 +59,7 @@ function drawPalmShot(w, h, horizon, now) {
     originY + (targetY - originY) * distance - Math.sin(distance * Math.PI) * h * .09,
   ];
   const [x, y] = point(travel);
-  const radius = Math.max(5, Math.min(w, h) * (.045 - travel * .025));
+  const radius = Math.max(2, Math.min(w, h) * (.045 - travel * .025) * (1 - Math.max(0, time - .83) * 4));
   ctx.save();
   const launchGlow = Math.max(0, 1 - time * 4);
   if (launchGlow > 0) {
@@ -593,15 +594,43 @@ function draw(now) {
     const phase = Math.min(1, (now - blast.time) / 420);
     const x = w * .5;
     const y = horizon + h * .045;
+    const color = ["235,183,119", "181,215,230", "168,205,209"][state.level];
+    const illumination = Math.max(0, 1 - (now - blast.time) / 270) ** 2;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(w * .46, h * .36);
+    const spill = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    spill.addColorStop(0, `rgba(${color},${illumination * .56})`);
+    spill.addColorStop(1, "transparent");
+    ctx.globalCompositeOperation = "soft-light";
+    ctx.fillStyle = spill;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
     const radius = Math.min(w, h) * (.04 + .19 * phase);
     const burst = ctx.createRadialGradient(x, y, 0, x, y, radius);
     burst.addColorStop(0, `rgba(255,244,209,${(1 - phase) ** 2})`);
-    burst.addColorStop(.35, `rgba(255,169,89,${(1 - phase) * .6})`);
+    burst.addColorStop(.35, `rgba(${color},${(1 - phase) * .48})`);
     burst.addColorStop(1, "transparent");
     ctx.fillStyle = burst;
     ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+
+    const aftermath = (now - blast.time) / blast.duration;
+    ctx.save();
+    for (let ring = 0; ring < 3; ring++) {
+      const t = aftermath * 1.25 - ring * .13;
+      if (t <= 0 || t >= 1) continue;
+      const spread = t ** .8;
+      const opacity = Math.sin(t * Math.PI) * (state.level === 0 ? .13 : .48);
+      ctx.beginPath();
+      ctx.ellipse(x, y + spread ** 2 * (near - y) * .65,
+        w * (.02 + spread * .62), h * (.006 + spread ** 2 * .21), 0, 0, Math.PI * 2);
+      ctx.lineWidth = state.level === 0 ? 3 + spread * 12 : 1 + spread * 2;
+      ctx.strokeStyle = `rgba(${color},${opacity})`;
+      ctx.stroke();
+    }
+    ctx.restore();
   }
-  if (blast && !reducedMotion.matches) {
+  if (blast && !blast.airborne && !reducedMotion.matches) {
     const age = now - blast.time;
     const intensity = Math.max(0, 1 - age / 340);
     const light = ctx.createLinearGradient(0, horizon * .55, 0, near);
