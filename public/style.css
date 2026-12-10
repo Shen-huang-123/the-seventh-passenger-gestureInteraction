@@ -443,6 +443,11 @@ button:disabled { opacity: .6; cursor: default; }
   font: .73rem var(--mono);
 }
 #story-skip:hover, #story-next:hover { color: #fff; }
+.story-actions button:focus-visible {
+  outline: none;
+  text-decoration: underline #eac68e;
+  text-underline-offset: 4px;
+}
 @media (max-width: 560px) {
   .story { background: linear-gradient(to top, #060b0cf5, #060b0cde 21%, #060b0c88 38%, transparent 59%); }
   .story-heading { margin-bottom: 12px; }
