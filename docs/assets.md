@@ -1,6 +1,6 @@
 # 素材来源
 
-战斗与手势练习背景 `public/assets/abandoned-platform.png` 由用户提供。
+主菜单、战斗与手势练习使用的站台背景 `public/assets/abandoned-platform.png` 由用户提供。
 
 「车窗倒影」剧情插图 `public/assets/window-reflection.png` 由用户提供。游戏显示时裁掉原图底部的空对话框。
 

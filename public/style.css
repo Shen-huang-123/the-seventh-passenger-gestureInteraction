@@ -23,7 +23,7 @@ main { position: relative; height: 100dvh; min-height: 320px; overflow: hidden; 
   inset: 0;
   display: grid;
   align-items: center;
-  padding: 28px var(--edge) 110px;
+  padding: 24px var(--edge) 96px;
   isolation: isolate;
 }
 .menu::before,
@@ -34,18 +34,18 @@ main { position: relative; height: 100dvh; min-height: 320px; overflow: hidden; 
   pointer-events: none;
 }
 .menu::before {
-  inset-inline-start: 24%;
   z-index: -2;
-  background: url("./assets/embarcadero-platform.jpg") center / cover no-repeat;
-  filter: saturate(.77) sepia(.14);
+  background: url("./assets/abandoned-platform.png") 64% center / cover no-repeat;
 }
 .menu::after {
   z-index: -1;
   background:
-    linear-gradient(90deg, #091416 0%, #091416 24%, #091416e5 35%, #0914164f 58%, #09141608 82%),
-    linear-gradient(0deg, #071113 0%, #071113e0 7%, #08131500 33%);
+    linear-gradient(90deg, #080d0ff2 0%, #080d0fdb 18%, #080d0fa6 35%, #080d0f26 62%, transparent 85%),
+    linear-gradient(0deg, #080d0f 0%, #080d0fb8 9%, transparent 33%);
 }
-.menu-board { width: min(100%, 690px); }
+.menu-board { width: min(100%, 680px); }
+.menu .chapter { color: #e0bd83; margin-bottom: clamp(16px, 3vh, 31px); }
+.menu .chapter::before { width: 22px; height: 1px; }
 .chapter {
   display: flex;
   align-items: center;
@@ -62,14 +62,16 @@ h1, h2 { margin: 0; text-wrap: balance; }
 h1 {
   width: max-content;
   max-width: 100%;
-  font-size: clamp(47px, 7.2vw, 122px);
-  font-weight: 900;
-  line-height: 1.1;
-  letter-spacing: -.085em;
+  font: 700 clamp(38px, 6.2vw, 104px) / 1.12 "Songti SC", SimSun, "Noto Serif CJK SC", serif;
+  letter-spacing: .045em;
   text-shadow: 0 8px 34px #050c0d99;
 }
-#brief { margin: 24px 0 30px; color: #dae3da; font-size: clamp(15px, 1.45vw, 20px); line-height: 1.8; }
+#brief { margin: 18px 0 26px; color: #c6d0cc; font-size: clamp(15px, 1.25vw, 18px); line-height: 1.8; }
 .controls { display: flex; gap: 12px; flex-wrap: wrap; }
+.menu .controls button { min-height: 44px; padding: 9px 17px; border-radius: 2px; font-weight: 650; }
+.menu #start { background: #d9bb87; color: #1d1913; }
+.menu #start:hover { background: #f0d3a6; }
+.menu #keyboard { background: #0c1516a8; }
 button {
   display: inline-flex;
   align-items: center;
@@ -97,7 +99,7 @@ button:disabled { opacity: .6; cursor: default; }
   inset: auto var(--edge) 0;
   display: flex;
   gap: clamp(28px, 5vw, 80px);
-  padding: 18px 175px 26px 0;
+  padding: 14px 175px 25px 0;
   border-top: 1px solid var(--line);
 }
 .input-guide div { display: grid; gap: 6px; }
@@ -367,9 +369,9 @@ button:disabled { opacity: .6; cursor: default; }
     align-items: end;
     padding-bottom: clamp(104px, 19vh, 150px);
   }
-  .menu::before { inset-inline-start: 0; }
-  .menu::after { background: linear-gradient(0deg, #091416 1%, #091416fa 28%, #091416e0 50%, #09141630 80%); }
-  h1 { font-size: clamp(37px, 11vw, 64px); }
+  .menu::before { background-position: 72% center; }
+  .menu::after { background: linear-gradient(0deg, #080d0f 1%, #080d0ff5 25%, #080d0fc4 54%, #080d0f12 83%); }
+  h1 { font-size: clamp(30px, 10vw, 64px); }
   .chapter { margin-bottom: 14px; font-size: .78rem; }
   #brief { margin: 14px 0 20px; }
   .input-guide { gap: 18px; padding: 10px 0 35px; }
