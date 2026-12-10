@@ -34,8 +34,40 @@ main { position: relative; height: 100dvh; min-height: 320px; overflow: hidden; 
   pointer-events: none;
 }
 .menu::before {
-  z-index: -2;
+  z-index: -3;
   background: url("./assets/last-train-cover.png") 86% center / cover no-repeat;
+}
+.cover-atmosphere {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+  pointer-events: none;
+  --door-x: 73%;
+}
+.cover-atmosphere::before, .cover-atmosphere::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.cover-atmosphere::before {
+  background:
+    radial-gradient(ellipse 10% 28% at var(--door-x) 46%, #e33b221f, transparent 95%),
+    radial-gradient(ellipse 17% 11% at calc(var(--door-x) - 2%) 84%, #f14a3424, transparent 95%);
+  animation: cover-emergency-light 8s ease-in-out infinite;
+}
+.cover-atmosphere::after {
+  background: radial-gradient(ellipse 28% 9% at 57% 64%, #a7c8cc22, transparent 96%);
+  animation: cover-mist 17s ease-in-out infinite alternate;
+}
+@keyframes cover-emergency-light {
+  0%, 100% { opacity: .40; }
+  32%, 76% { opacity: .96; }
+  53% { opacity: .22; }
+}
+@keyframes cover-mist {
+  from { transform: translateX(-4%); opacity: .45; }
+  to { transform: translateX(7%); opacity: .85; }
 }
 .menu::after {
   z-index: -1;
@@ -395,6 +427,7 @@ button:disabled { opacity: .6; cursor: default; }
     padding-bottom: clamp(104px, 19vh, 150px);
   }
   .menu::before { background-position: 100% center; }
+  .cover-atmosphere { --door-x: 44%; }
   .menu::after { background: linear-gradient(0deg, #080d0f 1%, #080d0ff5 25%, #080d0fc4 54%, #080d0f12 83%); }
   h1 { font-size: clamp(30px, 10vw, 64px); }
   .chapter { margin-bottom: 14px; font-size: .78rem; }
@@ -423,4 +456,5 @@ button:disabled { opacity: .6; cursor: default; }
 }
 @media (prefers-reduced-motion: reduce) {
   button { transition: none; }
+  .cover-atmosphere::before, .cover-atmosphere::after { animation: none; opacity: .5; }
 }
