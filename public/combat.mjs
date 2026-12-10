@@ -13,14 +13,38 @@ const variants = [
   { 0: "crawler", 2: "crawler", 3: "crawler", 5: "brute", 6: "brute", 9: "crawler", 10: "crawler", 13: "brute" },
 ];
 
+const routes = [
+  patterns,
+  [
+    [0, 0, 3, 4, 1, 1, 4, 3, 0],
+    [4, 1, 4, 0, 3, 3, 1, 0, 4, 1, 3],
+    [0, 4, 1, 3, 0, 4, 3, 1, 4, 0, 1, 3, 0, 4],
+  ],
+  [
+    [2, 2, 2, 0, 1, 0, 4, 3, 4],
+    [1, 0, 1, 3, 4, 3, 2, 2, 2, 0, 1],
+    [4, 3, 4, 2, 2, 2, 0, 1, 0, 3, 4, 3, 2, 2],
+  ],
+];
+
+function doorForLane(lane) {
+  return lane < 2 ? 0 : lane === 2 ? 1 : 2;
+}
+
+export function upcomingDoor(state) {
+  const lane = routes[state.level][state.wave][state.spawned];
+  return state.level === 2 && lane !== undefined ? doorForLane(lane) : null;
+}
+
 export function crawlerSurging(enemy, elapsed) {
   return enemy.type === "crawler" && (elapsed - enemy.born) % 1.36 >= .52;
 }
 
-export function createCombat() {
+export function createCombat(level = 0) {
   return {
+    level,
     health: MAX_HEALTH, energy: 0, wave: 0, enemies: [], elapsed: 0,
-    spawnAt: 0.55, spawned: 0, nextWave: null, result: null, total: 0,
+    spawnAt: level === 2 ? 1.25 : .55, spawned: 0, nextWave: null, result: null, total: 0,
     chain: 0, best: 0, chainAt: -10, feedback: "", feedbackAt: -10,
     hurtAt: -10, aim: 2, impacts: [],
   };
@@ -74,7 +98,7 @@ export function shockwave(state) {
 export function tick(state, dt) {
   if (state.result) return;
   state.elapsed += dt;
-  const schedule = patterns[state.wave];
+  const schedule = routes[state.level][state.wave];
   if (state.spawned < schedule.length && state.elapsed >= state.spawnAt) {
     const index = state.spawned++;
     state.enemies.push({
@@ -82,6 +106,9 @@ export function tick(state, dt) {
       type: variants[state.wave][index] ?? "walker", born: state.elapsed,
     });
     state.spawnAt = state.elapsed + [0.37, 0.43, 0.33][state.wave];
+    if (state.level === 2 && index + 1 < schedule.length && doorForLane(schedule[index]) !== upcomingDoor(state)) {
+      state.spawnAt = state.elapsed + 1.25;
+    }
   }
   const attackers = state.enemies.filter(enemy => !enemy.flying);
   for (const enemy of state.enemies.filter(enemy => enemy.flying)) {
@@ -116,7 +143,7 @@ export function tick(state, dt) {
     } else {
       state.wave++;
       state.spawned = 0;
-      state.spawnAt = state.elapsed + 0.15;
+      state.spawnAt = state.elapsed + (state.level === 2 ? 1.25 : .15);
       state.nextWave = null;
     }
   }

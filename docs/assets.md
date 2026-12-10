@@ -6,6 +6,8 @@
 
 「车窗倒影」剧情插图 `public/assets/window-reflection.png` 由用户提供。游戏显示时裁掉原图底部的空对话框。
 
+雨夜广场和沉没钟楼的两张战斗背景（`rain-plaza.jpg`、`clock-hall.jpg`），以及对应的清场插图（`phone-recording.jpg`、`gate-hand.jpg`）均由用户提供。网页使用 JPEG 压缩版本。
+
 | 素材 | 作者 | 许可 | 用途 |
 | --- | --- | --- | --- |
 | [BART platform at Embarcadero station, April 2016](https://commons.wikimedia.org/wiki/File:BART_platform_at_Embarcadero_station,_April_2016.jpg) | Kace Rodriguez | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | 开场及结算背景，[项目内 JPEG](../public/assets/embarcadero-platform.jpg) 采用 Wikimedia Commons 提供的 1920 像素版本，页面通过 CSS 裁切和叠加遮罩。 |

@@ -1,4 +1,4 @@
-import { createCombat, crawlerSurging, punch, punchTarget, shockwave, tick, MAX_ENERGY, WAVE_COUNT, LANE_COUNT } from "./combat.mjs";
+import { createCombat, crawlerSurging, punch, punchTarget, shockwave, tick, upcomingDoor, MAX_ENERGY, WAVE_COUNT, LANE_COUNT } from "./combat.mjs";
 import { GestureInput } from "./gestures.mjs";
 import { ImpactFeedback } from "./impact.mjs";
 import { drawStationMist, stationBackdrop, stationHorizon } from "./station.mjs";
@@ -36,8 +36,13 @@ let lastFrame = performance.now();
 let attackUntil = 0;
 let musicEnabled = true;
 let dialogue = null;
-const reflection = new Image();
-reflection.src = "./assets/window-reflection.png";
+let announcedDoor = null;
+const doorNames = ["左侧铁门", "中央拱门", "右侧维修门"];
+function artwork(filename) {
+  const image = new Image();
+  image.src = "./assets/" + filename;
+  return image;
+}
 
 const arrival = [
   ["场景", "车门缓缓分开。冷风从站台灌进来，湿漉漉的地面映着车厢里最后一盏红灯。"],
@@ -54,8 +59,33 @@ const departure = [
   ["场景", "车门合上，红灯灭了。你追到站台尽头，只看到一截通往地面的楼梯。"],
 ];
 
-function showStory(scene, lines, exitLabel, onDone) {
-  dialogue = { scene, lines, exitLabel, onDone, index: 0, fading: false, reflectionAt: null };
+const chapters = [
+  { name: "末班地铁", scene: "第一章 · 车窗倒影", lines: departure,
+    still: artwork("window-reflection.png"), cropHeight: .775, focus: .78 },
+  { name: "雨夜广场", scene: "第二章 · 有人折返", map: artwork("rain-plaza.jpg"),
+    still: artwork("phone-recording.jpg"), focus: .79, horizon: .54,
+    origins: [.16, .23, .5, .75, .89], lines: [
+      ["场景", "最后一串脚步声停在喷泉后面。公交站的长椅上，有东西亮了一下。"],
+      ["我", "这是我的手机。可我记得，我把它落在车上了。"],
+      ["场景", "屏幕里，五个人跑过喷泉。最后那个人在台阶上站了一会儿，转身往地铁口走。"],
+      ["我", "我把视频往回拖。他经过长椅的时候低头说了句话。我把音量按到最大。"],
+      ["手机里的声音", "听钟。哪边先响，就看哪扇门。"],
+      ["场景", "录像已经播完。隔着广场，钟楼里传出了同样的一声响。"],
+    ] },
+  { name: "沉没钟楼", scene: "第三章 · 门缝里的手", map: artwork("clock-hall.jpg"),
+    still: artwork("gate-hand.jpg"), focus: .65, horizon: .62,
+    origins: [.14, .18, .5, .82, .86], lines: [
+      ["场景", "水面终于平了。左边的铁门慢慢合上，离门框还差一指宽的时候，停住了。"],
+      ["场景", "一只手从里面抵着门。袖口开了线。广场的录像里，那个人也一直用拇指压着这里。"],
+      ["门后的人", "你上次用车票给我划了道口子。你说，忘了我的脸也能认出我。"],
+      ["我", "我摸到衣袋里那张硬纸票。缺的那个角，还卡在他的袖缝里。"],
+      ["门后的人", "先过来。你听，车还在等。"],
+      ["场景", "门后响起列车关门的三声短鸣。他的手依旧抵在那里。"],
+    ] },
+];
+
+function showStory(scene, lines, exitLabel, onDone, chapter = null) {
+  dialogue = { scene, lines, exitLabel, onDone, chapter, index: 0, fading: false, reflectionAt: null };
   game.dataset.screen = "story";
   $("menu").hidden = true;
   $("story").hidden = false;
@@ -155,8 +185,16 @@ function strike(lane, kind) {
   return hit;
 }
 
-function begin(selected) {
-  state = createCombat();
+function begin(selected, level = 0) {
+  const previous = state;
+  state = createCombat(level);
+  if (level > 0) {
+    state.energy = previous.energy;
+    state.total = previous.total;
+    state.best = previous.best;
+  }
+  announcedDoor = null;
+  setText("level-name", chapters[level].name);
   impact.clear();
   mode = selected;
   attackUntil = 0;
@@ -204,11 +242,28 @@ function finish(message = "") {
   battleControls.hidden = true;
   $("hint").textContent = "";
   $("menu").hidden = false;
-  title.textContent = result === "won" ? "站台已清空" : result === "lost" ? "留在站台" : "第七位乘客";
+  title.textContent = result === "won" ? "穿过钟楼" : result === "lost" ? "留在" + chapters[state.level].name : "第七位乘客";
   if (result) $("brief").textContent = `击倒 ${state.total} 只 · 最高 ${state.best} 连击`;
   else $("brief").innerHTML = initialBrief;
   $("status").textContent = message;
   $("start").focus();
+}
+
+function clearChapter() {
+  const selected = mode;
+  const level = state.level;
+  const chapter = chapters[level];
+  const next = chapters[level + 1];
+  mode = null;
+  hud.hidden = battleControls.hidden = touchControls.hidden = preview.hidden = true;
+  setText("hint", "");
+  setText("attack-callout", "");
+  impact.clear();
+  syncMusic();
+  showStory(chapter.scene, chapter.lines, next ? "前往" + next.name : "查看结算", () => {
+    if (next) begin(selected, level + 1);
+    else finish();
+  }, chapter);
 }
 
 async function openCamera() {
@@ -285,6 +340,7 @@ window.addEventListener("keydown", event => {
     event.preventDefault();
     dialogue = null;
     $("story").hidden = true;
+    state = createCombat();
     finish();
     return;
   }
@@ -345,6 +401,33 @@ function drawEnemy(enemy, x, y, size, height) {
   ctx.restore();
 }
 
+// Keep the entrances in view on narrow phones. Extend the ceiling and
+// foreground vertically while preserving the proportions around the doors.
+function drawLocation(chapter, w, h, ratio) {
+  if (!chapter?.map) {
+    ctx.drawImage(stationBackdrop(w, h, ratio), 0, 0, w, h);
+    return;
+  }
+  const image = chapter.map;
+  if (!image.naturalWidth) {
+    ctx.fillStyle = "#0c1315";
+    ctx.fillRect(0, 0, w, h);
+    return;
+  }
+  const sceneHeight = Math.min(h, w * .75);
+  if (sceneHeight === h) {
+    ctx.drawImage(image, 0, 0, w, h);
+    return;
+  }
+  const inset = (h - sceneHeight) / 2;
+  const breaks = [0, .25, .72, 1];
+  const rows = [0, inset + .25 * sceneHeight, inset + .72 * sceneHeight, h];
+  for (let i = 0; i < 3; i++) {
+    ctx.drawImage(image, 0, image.naturalHeight * breaks[i], image.naturalWidth,
+      image.naturalHeight * (breaks[i + 1] - breaks[i]), 0, rows[i], w, rows[i + 1] - rows[i]);
+  }
+}
+
 function draw(now) {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
@@ -355,43 +438,65 @@ function draw(now) {
   }
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   if (game.dataset.screen === "story") {
-    if (dialogue.lines === departure && dialogue.index > 0 && reflection.naturalWidth) {
-      // The lower portion of the source has a baked-in empty dialogue frame.
-      const imageWidth = reflection.naturalWidth;
-      const imageHeight = Math.floor(reflection.naturalHeight * .775);
+    const chapter = dialogue.chapter;
+    const still = chapter?.still;
+    if (dialogue.index > 0 && still?.naturalWidth) {
+      const imageWidth = still.naturalWidth;
+      const imageHeight = Math.floor(still.naturalHeight * (chapter.cropHeight ?? 1));
       const scale = Math.max(w / imageWidth, h / imageHeight);
       const cropWidth = w / scale;
       const cropHeight = h / scale;
       dialogue.reflectionAt ??= now;
       const opacity = reducedMotion.matches ? 1 : Math.min(1, (now - dialogue.reflectionAt) / 500);
-      if (opacity < 1) ctx.drawImage(stationBackdrop(w, h, ratio), 0, 0, w, h);
+      if (opacity < 1) drawLocation(chapter, w, h, ratio);
       ctx.globalAlpha = opacity;
-      ctx.drawImage(reflection, (imageWidth - cropWidth) * .78, (imageHeight - cropHeight) * .45,
+      ctx.drawImage(still, (imageWidth - cropWidth) * chapter.focus, (imageHeight - cropHeight) * .45,
         cropWidth, cropHeight, 0, 0, w, h);
       ctx.globalAlpha = 1;
     } else {
-      ctx.drawImage(stationBackdrop(w, h, ratio), 0, 0, w, h);
+      drawLocation(chapter, w, h, ratio);
     }
     return;
   }
   if (game.dataset.screen === "menu" || game.dataset.screen === "result") return;
   const center = w * .5;
-  const horizon = h * stationHorizon();
+  const chapter = chapters[state.level];
+  const sceneHeight = Math.min(h, w * .75);
+  const horizon = chapter.map ? (h - sceneHeight) / 2 + sceneHeight * chapter.horizon : h * stationHorizon();
   const dockTop = mode === "keyboard" && touchLayout.matches ? touchControls.offsetTop : h;
   const near = Math.min(h * .94, Math.max(horizon + 28, dockTop - 12));
   const scale = depth => 1 / (1 + Math.max(0, depth) * 5);
-  const point = (lane, d) => [center + (lane - 2) * w * .135 * scale(d), horizon + (near - horizon) * scale(d)];
+  const point = (lane, d) => {
+    if (!chapter.origins) return [center + (lane - 2) * w * .135 * scale(d), horizon + (near - horizon) * scale(d)];
+    const left = Math.max(0, Math.min(3, Math.floor(lane)));
+    const origin = chapter.origins[left] + (lane - left) * (chapter.origins[left + 1] - chapter.origins[left]);
+    const approach = Math.max(0, (scale(d) - scale(1.15)) / (1 - scale(1.15)));
+    const closeX = .5 + (lane - 2) * .145;
+    return [w * (origin + (closeX - origin) * approach), horizon + (near - horizon) * approach];
+  };
   const effects = impact.active(now);
   const [shakeX, shakeY] = impact.offset(effects, now);
   ctx.translate(shakeX, shakeY);
-  ctx.drawImage(stationBackdrop(w, h, ratio), -12, -8, w + 24, h + 16);
-  drawStationMist(ctx, w, h, state.elapsed, reducedMotion.matches);
+  if (chapter.map) drawLocation(chapter, w, h, ratio);
+  else ctx.drawImage(stationBackdrop(w, h, ratio), -12, -8, w + 24, h + 16);
+  if (state.level === 0) drawStationMist(ctx, w, h, state.elapsed, reducedMotion.matches);
+  if (state.level === 2 && announcedDoor !== null) {
+    const doorX = w * [.16, .5, .84][announcedDoor];
+    const beat = Math.max(0, state.spawnAt - state.elapsed) / 1.25;
+    ctx.beginPath();
+    ctx.strokeStyle = "rgba(212, 190, 144, .52)";
+    ctx.lineWidth = 1.5;
+    const radius = reducedMotion.matches ? .04 : .05 - .027 * beat;
+    ctx.ellipse(doorX, horizon, w * radius, sceneHeight * .01, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   for (let lane = -.5; lane < LANE_COUNT; lane++) {
     const [x,y] = point(lane, 0);
     ctx.strokeStyle = "#a0b3a735";
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.lineTo(center, horizon);
+    if (chapter.map) ctx.lineTo(...point(lane, 1.15));
+    else ctx.lineTo(center, horizon);
     ctx.stroke();
   }
 
@@ -438,7 +543,7 @@ function updateCameraHud(tracked) {
 function frame(now) {
   const dt = Math.min(.05, (now - lastFrame) / 1000);
   lastFrame = now;
-  if (input && !document.hidden) {
+  if (input && mode && !document.hidden) {
     try {
       const sample = input.sample(now, mode === "practice" || state.energy >= MAX_ENERGY, true);
       if (sample) {
@@ -486,12 +591,18 @@ function frame(now) {
     if (runningTime > 0) tick(state, runningTime);
     impact.receive(state.impacts.splice(0), now);
     if (state.health < health) impact.play(88, 35, .24, .21);
-    if (state.result) {
-      finish();
-      if (state.result === "won") showStory("第一章 · 车窗倒影", departure, "查看结算", finish);
+    const door = upcomingDoor(state);
+    if (door !== null && door !== announcedDoor) {
+      const pan = (door - 1) * .8;
+      impact.play(176, 170, .9, .22, "sine", pan);
+      impact.play(419, 412, .55, .10, "sine", pan);
     }
+    announcedDoor = door;
+    if (state.result === "won") clearChapter();
+    else if (state.result) finish();
   }
-  setText("wave", `第 ${state.wave + 1} / ${WAVE_COUNT} 波`);
+  const doorHint = announcedDoor === null ? "" : " · " + doorNames[announcedDoor];
+  setText("wave", `第 ${state.wave + 1} / ${WAVE_COUNT} 波${doorHint}`);
   $("health").value = state.health;
   $("energy").value = state.energy;
   setText("health-value", `${state.health} / ${$("health").max}`);
@@ -501,7 +612,7 @@ function frame(now) {
     const disabled = String(state.energy < MAX_ENERGY);
     if (touchBlast.getAttribute("aria-disabled") !== disabled) touchBlast.setAttribute("aria-disabled", disabled);
   }
-  setText("combo", state.elapsed - state.feedbackAt < .32 && state.feedback ? state.feedback
+  setText("combo", !mode ? "" : state.elapsed - state.feedbackAt < .32 && state.feedback ? state.feedback
     : state.chain > 1 && state.elapsed - state.chainAt < 1.55 ? `${state.chain} 连击` : "");
   if (now >= attackUntil) setText("attack-callout", "");
   if (mode === "keyboard") setText("hint", touchLayout.matches ? "" : "A S D F G · 从左到右出拳　｜　空格 · 冲击波");
