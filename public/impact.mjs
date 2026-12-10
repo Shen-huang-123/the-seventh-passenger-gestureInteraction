@@ -107,14 +107,14 @@ export class ImpactFeedback {
     return [Math.max(-12, Math.min(12, x)), Math.max(-8, Math.min(8, y))];
   }
 
-  draw(ctx, effects, now, project, width, height) {
+  draw(ctx, effects, now, project, level) {
     ctx.save();
     for (const effect of effects) {
       const progress = (now - effect.time) / effect.duration;
       const fade = (1 - progress) ** 2;
       ctx.strokeStyle = `rgba(${effect.color},${fade})`;
       if (effect.source === "blast") {
-        this.drawBlast(ctx, width, height, progress);
+        this.drawBlast(ctx, project, level, progress);
         continue;
       }
       const [x, ground, size] = project(effect.lane, effect.depth);
@@ -152,20 +152,38 @@ export class ImpactFeedback {
     ctx.restore();
   }
 
-  drawBlast(ctx, width, height, progress) {
-    if (this.reducedMotion.matches) {
-      ctx.lineWidth = 5;
-      ctx.strokeRect(3, 3, width - 6, height - 6);
-      return;
-    }
-    for (let ring = 0; ring < 3; ring++) {
-      const t = progress - ring * .095;
-      if (t < 0) continue;
-      ctx.lineWidth = 3 + (1 - t) * 10;
-      ctx.strokeStyle = `rgba(162,242,225,${(1 - progress) ** 2})`;
+  drawBlast(ctx, project, level, progress) {
+    const still = this.reducedMotion.matches;
+    const fade = Math.sin(Math.PI * progress) * (1 - progress);
+    const color = ["187,169,141", "180,210,218", "137,169,177"][level];
+    const depth = still ? .31 : .025 + progress * 1.32;
+    const [left] = project(-1.2, depth);
+    const [right] = project(5.2, depth);
+    const [center, ground, size] = project(2, depth);
+    const spread = Math.max(3, size * (level === 0 ? .22 : .12));
+    const glow = ctx.createLinearGradient(0, ground - spread, 0, ground + spread);
+    glow.addColorStop(0, `rgba(${color},0)`);
+    glow.addColorStop(.44, `rgba(${color},${fade * .6})`);
+    glow.addColorStop(1, `rgba(${color},0)`);
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.moveTo(left, ground - spread * .38);
+    ctx.quadraticCurveTo(center, ground - spread * 1.9, right, ground - spread * .38);
+    ctx.quadraticCurveTo(center, ground + spread * 2, left, ground - spread * .38);
+    ctx.fill();
+    if (still) return;
+
+    for (let i = 0; i < 26; i++) {
+      const age = progress * 1.6 - (i % 6) * .09;
+      if (age <= 0 || age >= 1) continue;
+      const lane = -.7 + (i * .618 % 1) * 5.4;
+      const [x, y, projectedSize] = project(lane, Math.max(0, depth - age * .46));
+      const lift = Math.sin(Math.PI * age) * projectedSize * (level === 0 ? .13 : .08);
+      ctx.fillStyle = `rgba(${color},${Math.sin(Math.PI * age) * fade})`;
+      const width = 1 + (i % 4) * (level === 0 ? 1.8 : .8);
       ctx.beginPath();
-      ctx.ellipse(width * .5, height * (.89 - t * .40), width * (.05 + t * .84), height * (.035 + t * .22), 0, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.ellipse(x, y - lift, width, level === 0 ? 1.5 : .75, 0, 0, 2 * Math.PI);
+      ctx.fill();
     }
   }
 }

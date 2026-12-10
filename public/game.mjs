@@ -570,7 +570,7 @@ function draw(now) {
     drawEnemy(enemy, x, y, size, h);
   }
 
-  impact.draw(ctx, effects, now, (lane, depth) => [...point(lane, depth), Math.min(h * .32, w * .16) * scale(depth)], w, h);
+  impact.draw(ctx, effects, now, (lane, depth) => [...point(lane, depth), Math.min(h * .32, w * .16) * scale(depth)], state.level);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   if (mode === "camera" || mode === "practice") firstPersonHands.draw(ctx, w, h, now);
   if (state.elapsed - state.hurtAt < .24) {
