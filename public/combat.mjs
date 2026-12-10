@@ -83,15 +83,15 @@ export function punch(state, lane, kind = "straight") {
   return Boolean(target);
 }
 
-export function shockwave(state, airborne = false) {
+export function shockwave(state) {
   if (state.result || state.energy < MAX_ENERGY) return false;
   for (const enemy of state.enemies) {
     if (!enemy.flying) defeat(state, enemy, "blast");
   }
   state.energy = 0;
-  state.impacts.push({ source: "blast", airborne });
+  state.impacts.push({ source: "blast" });
   state.feedbackAt = state.elapsed;
-  state.feedback = "冲击波";
+  state.feedback = "光弹引爆";
   return true;
 }
 

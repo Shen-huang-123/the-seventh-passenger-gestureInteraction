@@ -107,16 +107,13 @@ export class ImpactFeedback {
     return [Math.max(-12, Math.min(12, x)), Math.max(-8, Math.min(8, y))];
   }
 
-  draw(ctx, effects, now, project, level) {
+  draw(ctx, effects, now, project) {
     ctx.save();
     for (const effect of effects) {
       const progress = (now - effect.time) / effect.duration;
       const fade = (1 - progress) ** 2;
       ctx.strokeStyle = `rgba(${effect.color},${fade})`;
-      if (effect.source === "blast") {
-        if (!effect.airborne || this.reducedMotion.matches) this.drawBlast(ctx, project, level, progress);
-        continue;
-      }
+      if (effect.source === "blast") continue;
       const [x, ground, size] = project(effect.lane, effect.depth);
       const y = ground - size * .64;
       const radius = Math.max(15, size * .78);
@@ -150,48 +147,5 @@ export class ImpactFeedback {
       ctx.stroke();
     }
     ctx.restore();
-  }
-
-  drawBlast(ctx, project, level, progress) {
-    const still = this.reducedMotion.matches;
-    const sweep = 1 - (1 - progress) ** 1.8;
-    const fade = Math.min(1, progress * 20) * (1 - progress) ** 1.35;
-    const color = ["221,195,152", "195,226,230", "192,204,196"][level];
-    const depth = still ? .31 : .025 + sweep * 1.34;
-    const [left] = project(-1.2, depth);
-    const [right] = project(5.2, depth);
-    const [center, ground, size] = project(2, depth);
-    const spread = Math.max(7, size * (level === 0 ? .52 : .34));
-    const glow = ctx.createLinearGradient(0, ground - spread, 0, ground + spread);
-    glow.addColorStop(0, `rgba(${color},0)`);
-    glow.addColorStop(.44, `rgba(${color},${fade * .72})`);
-    glow.addColorStop(1, `rgba(${color},0)`);
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.moveTo(left, ground - spread * .38);
-    ctx.quadraticCurveTo(center, ground - spread * 1.9, right, ground - spread * .38);
-    ctx.quadraticCurveTo(center, ground + spread * 2, left, ground - spread * .38);
-    ctx.fill();
-    if (still) return;
-
-    ctx.strokeStyle = `rgba(${color},${fade * .64})`;
-    ctx.lineWidth = Math.max(1, spread * .13);
-    ctx.beginPath();
-    ctx.moveTo(left, ground - spread * .38);
-    ctx.quadraticCurveTo(center, ground - spread * 1.7, right, ground - spread * .38);
-    ctx.stroke();
-
-    for (let i = 0; i < 48; i++) {
-      const age = progress * 1.45 - (i % 8) * .065;
-      if (age <= 0 || age >= 1) continue;
-      const lane = -.7 + (i * .618 % 1) * 5.4;
-      const [x, y, projectedSize] = project(lane, Math.max(0, depth - age * .46));
-      const lift = Math.sin(Math.PI * age) * projectedSize * (.08 + (i % 7) * .026);
-      ctx.fillStyle = `rgba(${color},${Math.sin(Math.PI * age) * fade})`;
-      const width = 1 + (i % 4) * (level === 0 ? 1.8 : .8);
-      ctx.beginPath();
-      ctx.ellipse(x, y - lift, width, level === 0 ? 1.5 : .75, 0, 0, 2 * Math.PI);
-      ctx.fill();
-    }
   }
 }

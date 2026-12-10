@@ -42,7 +42,7 @@ const PALM_FLIGHT = 360;
 function launchPalmShot(hand, now) {
   if (state.energy < MAX_ENERGY || palmShot?.state === state) return;
   if (reducedMotion.matches) {
-    shockwave(state, true);
+    shockwave(state);
     return;
   }
   const palm = hand ? firstPersonHands.palmPosition(hand.label) ?? hand : { x: .5, y: .72 };
@@ -594,7 +594,7 @@ function draw(now) {
   ctx.translate(shakeX, shakeY);
   if (!chapter.map) ctx.drawImage(stationBackdrop(w, h, ratio), -12, -8, w + 24, h + 16);
   const blast = effects.find(effect => effect.source === "blast");
-  if (blast?.airborne && !reducedMotion.matches) {
+  if (blast) {
     const phase = Math.min(1, (now - blast.time) / 420);
     const x = w * .5;
     const y = horizon + h * .045;
@@ -610,7 +610,7 @@ function draw(now) {
     ctx.fillStyle = spill;
     ctx.fillRect(-1, -1, 2, 2);
     ctx.restore();
-    const radius = Math.min(w, h) * (.04 + .19 * phase);
+    const radius = Math.min(w, h) * (reducedMotion.matches ? .11 : .04 + .19 * phase);
     const burst = ctx.createRadialGradient(x, y, 0, x, y, radius);
     burst.addColorStop(0, `rgba(255,244,209,${(1 - phase) ** 2})`);
     burst.addColorStop(.35, `rgba(${color},${(1 - phase) * .48})`);
@@ -619,29 +619,22 @@ function draw(now) {
     ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
 
     const aftermath = (now - blast.time) / blast.duration;
-    ctx.save();
-    for (let ring = 0; ring < 3; ring++) {
-      const t = aftermath * 1.25 - ring * .13;
-      if (t <= 0 || t >= 1) continue;
-      const spread = t ** .8;
-      const opacity = Math.sin(t * Math.PI) * (state.level === 0 ? .13 : .48);
-      ctx.beginPath();
-      ctx.ellipse(x, y + spread ** 2 * (near - y) * .65,
-        w * (.02 + spread * .62), h * (.006 + spread ** 2 * .21), 0, 0, Math.PI * 2);
-      ctx.lineWidth = state.level === 0 ? 3 + spread * 12 : 1 + spread * 2;
-      ctx.strokeStyle = `rgba(${color},${opacity})`;
-      ctx.stroke();
+    if (!reducedMotion.matches) {
+      ctx.save();
+      for (let ring = 0; ring < 3; ring++) {
+        const t = aftermath * 1.25 - ring * .13;
+        if (t <= 0 || t >= 1) continue;
+        const spread = t ** .8;
+        const opacity = Math.sin(t * Math.PI) * (state.level === 0 ? .13 : .48);
+        ctx.beginPath();
+        ctx.ellipse(x, y + spread ** 2 * (near - y) * .65,
+          w * (.02 + spread * .62), h * (.006 + spread ** 2 * .21), 0, 0, Math.PI * 2);
+        ctx.lineWidth = state.level === 0 ? 3 + spread * 12 : 1 + spread * 2;
+        ctx.strokeStyle = `rgba(${color},${opacity})`;
+        ctx.stroke();
+      }
+      ctx.restore();
     }
-    ctx.restore();
-  }
-  if (blast && !blast.airborne && !reducedMotion.matches) {
-    const age = now - blast.time;
-    const intensity = Math.max(0, 1 - age / 340);
-    const light = ctx.createLinearGradient(0, horizon * .55, 0, near);
-    light.addColorStop(0, "transparent");
-    light.addColorStop(1, `rgba(210, 193, 160, ${intensity * .24})`);
-    ctx.fillStyle = light;
-    ctx.fillRect(0, horizon * .55, w, near - horizon * .55);
   }
   if (state.level === 0) drawStationMist(ctx, w, h, state.elapsed, reducedMotion.matches);
   if (state.level === 1 && !reducedMotion.matches) drawPlazaWater(w, horizon, near, point, effects, now);
@@ -677,7 +670,7 @@ function draw(now) {
     drawEnemy(enemy, x, y, size, h);
   }
 
-  impact.draw(ctx, effects, now, (lane, depth) => [...point(lane, depth), Math.min(h * .32, w * .16) * scale(depth)], state.level);
+  impact.draw(ctx, effects, now, (lane, depth) => [...point(lane, depth), Math.min(h * .32, w * .16) * scale(depth)]);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   if (mode === "camera" || mode === "practice") firstPersonHands.draw(ctx, w, h, now);
   drawPalmShot(w, h, horizon, now);
@@ -755,7 +748,7 @@ function frame(now) {
   if (palmShot && (palmShot.state !== state || !mode)) palmShot = null;
   if (palmShot && !document.hidden && now - palmShot.start >= PALM_FLIGHT) {
     palmShot = null;
-    shockwave(state, true);
+    shockwave(state);
   }
   if (!document.hidden && (mode === "keyboard" || mode === "camera" && tracked)) {
     impact.receive(state.impacts.splice(0), now);
