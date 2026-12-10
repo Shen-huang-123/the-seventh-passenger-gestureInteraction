@@ -294,23 +294,55 @@ button:disabled { opacity: .6; cursor: default; }
   display: grid;
   align-items: end;
   overflow: auto;
-  padding: 20px var(--edge) clamp(18px, 6vh, 64px);
-  background: linear-gradient(0deg, #061011e8, #06101100 67%);
+  padding: 20px var(--edge) clamp(20px, 4.8vh, 56px);
+  background: linear-gradient(to top, #060b0cf5, #060b0cde 14%, #060b0c88 29%, transparent 49%);
 }
 .story-panel {
-  width: min(100%, 840px);
+  width: min(100%, 820px);
   margin-inline: auto;
-  padding: clamp(16px, 3vw, 30px);
-  border: 1px solid #74949080;
-  border-top: 3px solid var(--amber);
-  background: #0a1518f0;
+  color: #f3efe4;
 }
-.story-heading, .story-actions { display: flex; justify-content: space-between; gap: 12px; }
-.story-heading { margin-bottom: 14px; color: var(--muted); font-size: .84rem; }
-#story-count { white-space: nowrap; }
-#story-speaker { color: var(--amber); font-size: 1rem; }
-#story-line { min-height: 3.4em; margin: 8px 0 16px; font-size: clamp(1rem, 2.2vw, 1.25rem); line-height: 1.65; }
-.story-actions { justify-content: flex-end; flex-wrap: wrap; }
+.story-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 10px;
+  margin-bottom: 17px;
+  border-bottom: 1px solid #afc7c44d;
+  color: #b8c6c2;
+  font-size: .78rem;
+}
+#story-count {
+  color: #c6d1ce;
+  font: .76rem var(--mono);
+  white-space: nowrap;
+}
+#story-speaker { color: #e0bd83; font-size: .85rem; font-weight: 650; letter-spacing: .07em; }
+#story-line {
+  min-height: 3.2em;
+  max-width: 39em;
+  margin: 6px 0 8px;
+  font: 500 clamp(1.02rem, 1.55vw, 1.38rem) / 1.6 "Songti SC", "SimSun", "Noto Serif CJK SC", serif;
+  text-shadow: 0 2px 8px #000;
+}
+.story-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.story-actions button {
+  min-height: 44px;
+  padding: 5px 12px;
+  border-radius: 2px;
+  font-size: .81rem;
+}
+#story-skip { background: transparent; border-color: transparent; color: #bcc9c6; }
+#story-skip:hover { color: #fff; background: #d8ece314; }
+#story-next { gap: 12px; color: #f2e9d8; background: #171c1be6; border-color: #caa77382; }
+#story-next::after { content: ""; width: 6px; height: 6px; border: solid #e0bd83; border-width: 1px 1px 0 0; transform: rotate(45deg); }
+#story-next:hover { background: #30291f; border-color: #e0bd83; }
+@media (max-width: 560px) {
+  .story { background: linear-gradient(to top, #060b0cf5, #060b0cde 21%, #060b0c88 38%, transparent 59%); }
+  .story-heading { margin-bottom: 12px; }
+  #story-line { min-height: 4.8em; }
+}
 .story[hidden], [hidden], #hint:empty { display: none; }
 
 @media (max-width: 680px) {
