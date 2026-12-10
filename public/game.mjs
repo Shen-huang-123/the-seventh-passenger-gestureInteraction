@@ -66,14 +66,21 @@ function updateStory() {
   setText("story-scene", scene);
   setText("story-count", `${index + 1} / ${lines.length}`);
   setText("story-speaker", speaker);
-  storyLine.textContent = line;
-  for (const animation of storyLine.getAnimations()) animation.cancel();
-  if (!reducedMotion.matches) {
-    storyLine.animate([{ opacity: .15 }, { opacity: 1 }], {
-      duration: 320,
-      easing: "cubic-bezier(.25, .46, .45, .94)",
-    });
+  const spoken = document.createElement("span");
+  spoken.className = "story-spoken";
+  spoken.textContent = line;
+  const visible = document.createElement("span");
+  visible.setAttribute("aria-hidden", "true");
+  const characters = [...line];
+  const interval = Math.min(42, 1500 / characters.length);
+  for (const [position, character] of characters.entries()) {
+    const glyph = document.createElement("span");
+    glyph.className = "story-glyph";
+    glyph.style.animationDelay = `${position * interval}ms`;
+    glyph.textContent = character;
+    visible.append(glyph);
   }
+  storyLine.replaceChildren(spoken, visible);
   setText("story-next", index === lines.length - 1 ? exitLabel : "继续");
 }
 

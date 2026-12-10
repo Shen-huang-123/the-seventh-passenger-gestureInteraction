@@ -326,6 +326,22 @@ button:disabled { opacity: .6; cursor: default; }
   font: 500 clamp(1.02rem, 1.55vw, 1.38rem) / 1.6 "Songti SC", "SimSun", "Noto Serif CJK SC", serif;
   text-shadow: 0 2px 8px #000;
 }
+.story-spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.story-glyph { animation: story-reveal 160ms ease-out both; }
+@keyframes story-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .story-glyph { animation: none; }
+}
 .story-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
 .story-actions button {
   min-height: 44px;
