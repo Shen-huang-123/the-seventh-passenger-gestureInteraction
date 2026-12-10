@@ -1,6 +1,8 @@
 # 素材来源
 
-主菜单、战斗与手势练习使用的站台背景 `public/assets/abandoned-platform.png` 由用户提供。
+主菜单封面 `public/assets/last-train-cover.png` 由用户提供，画面右侧为半开的车门与车窗人影。
+
+战斗与手势练习使用的站台背景 `public/assets/abandoned-platform.png` 由用户提供。
 
 「车窗倒影」剧情插图 `public/assets/window-reflection.png` 由用户提供。游戏显示时裁掉原图底部的空对话框。
 

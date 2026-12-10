@@ -35,7 +35,7 @@ main { position: relative; height: 100dvh; min-height: 320px; overflow: hidden; 
 }
 .menu::before {
   z-index: -2;
-  background: url("./assets/abandoned-platform.png") 64% center / cover no-repeat;
+  background: url("./assets/last-train-cover.png") 86% center / cover no-repeat;
 }
 .menu::after {
   z-index: -1;
@@ -394,7 +394,7 @@ button:disabled { opacity: .6; cursor: default; }
     align-items: end;
     padding-bottom: clamp(104px, 19vh, 150px);
   }
-  .menu::before { background-position: 72% center; }
+  .menu::before { background-position: 100% center; }
   .menu::after { background: linear-gradient(0deg, #080d0f 1%, #080d0ff5 25%, #080d0fc4 54%, #080d0f12 83%); }
   h1 { font-size: clamp(30px, 10vw, 64px); }
   .chapter { margin-bottom: 14px; font-size: .78rem; }
