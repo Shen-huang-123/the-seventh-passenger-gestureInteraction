@@ -1,4 +1,7 @@
 const layer = document.createElement("canvas");
+const backdrop = new Image();
+backdrop.src = "./assets/abandoned-platform.png";
+export const stationHorizon = () => backdrop.naturalWidth ? .51 : .39;
 const texture = new Image();
 texture.src = "./assets/concrete-floor.jpg";
 const rust = new Image();
@@ -187,14 +190,25 @@ export function drawStationMist(ctx, w, h, elapsed, reducedMotion) {
 }
 
 export function stationBackdrop(w, h, ratio) {
-  const key = `${w}:${h}:${ratio}:${texture.naturalWidth}:${rust.naturalWidth}`;
+  const key = `${w}:${h}:${ratio}:${backdrop.naturalWidth}:${texture.naturalWidth}:${rust.naturalWidth}`;
   if (key !== cachedFrame) {
     cachedFrame = key;
     layer.width = Math.max(1, Math.round(w * ratio));
     layer.height = Math.max(1, Math.round(h * ratio));
     const ctx = layer.getContext("2d");
     ctx.scale(ratio, ratio);
-    render(ctx, w, h, h * .39);
+    if (backdrop.naturalWidth) {
+      // Crop around the vanishing point so the playable lanes stay aligned.
+      const anchorX = .49;
+      const anchorY = stationHorizon();
+      const scale = Math.max(w * .5 / (backdrop.naturalWidth * anchorX),
+        w * .5 / (backdrop.naturalWidth * (1 - anchorX)), h / backdrop.naturalHeight);
+      const width = backdrop.naturalWidth * scale;
+      const height = backdrop.naturalHeight * scale;
+      ctx.drawImage(backdrop, w * .5 - width * anchorX, (h - height) * anchorY, width, height);
+    } else {
+      render(ctx, w, h, h * stationHorizon());
+    }
   }
   return layer;
 }

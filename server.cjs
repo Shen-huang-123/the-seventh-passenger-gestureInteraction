@@ -35,6 +35,7 @@ const files = new Map([
   ["/assets/embarcadero-platform.jpg", ["assets/embarcadero-platform.jpg", "image/jpeg"]],
   ["/assets/concrete-floor.jpg", ["assets/concrete-floor.jpg", "image/jpeg"]],
   ["/assets/rusted-metal.jpg", ["assets/rusted-metal.jpg", "image/jpeg"]],
+  ["/assets/abandoned-platform.png", ["assets/abandoned-platform.png", "image/png"]],
   ["/assets/walker-sheet.png", ["assets/walker-sheet.png", "image/png"]],
   ["/assets/crawler.png", ["assets/crawler.png", "image/png"]],
   ["/assets/brute.png", ["assets/brute.png", "image/png"]],

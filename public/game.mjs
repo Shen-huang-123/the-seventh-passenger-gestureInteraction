@@ -1,7 +1,7 @@
 import { createCombat, crawlerSurging, punch, punchTarget, shockwave, tick, MAX_ENERGY, WAVE_COUNT, LANE_COUNT } from "./combat.mjs";
 import { GestureInput } from "./gestures.mjs";
 import { ImpactFeedback } from "./impact.mjs";
-import { drawStationMist, stationBackdrop } from "./station.mjs";
+import { drawStationMist, stationBackdrop, stationHorizon } from "./station.mjs";
 import { drawMonsterSprite } from "./monsters.mjs";
 import { FirstPersonHands } from "./hands.mjs";
 
@@ -288,9 +288,9 @@ function draw(now) {
   }
   menuSize = "";
   const center = w * .5;
-  const horizon = h * .39;
+  const horizon = h * stationHorizon();
   const scale = depth => 1 / (1 + Math.max(0, depth) * 5);
-  const point = (lane, d) => [center + (lane - 2) * w * .17 * scale(d), horizon + h * .55 * scale(d)];
+  const point = (lane, d) => [center + (lane - 2) * w * .135 * scale(d), horizon + (h * .94 - horizon) * scale(d)];
   const effects = impact.active(now);
   const [shakeX, shakeY] = impact.offset(effects, now);
   ctx.translate(shakeX, shakeY);
