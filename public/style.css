@@ -81,7 +81,9 @@ main { position: relative; height: 100dvh; min-height: 320px; overflow: hidden; 
     linear-gradient(0deg, #080d0f 0%, #080d0fb8 9%, transparent 33%);
 }
 .menu-board { width: min(100%, 680px); }
-.menu .chapter { color: #e0bd83; margin-bottom: clamp(16px, 3vh, 31px); }
+.menu { --title-face: "Songti SC", SimSun, "Noto Serif CJK SC", serif; }
+.menu .chapter { color: #e0bd83; margin-bottom: clamp(13px, 2.5vh, 25px); font-size: .8rem; }
+.menu .chapter span { letter-spacing: .12em; }
 .menu .chapter::before { width: 22px; height: 1px; }
 .chapter {
   display: flex;
@@ -99,11 +101,20 @@ h1, h2 { margin: 0; text-wrap: balance; }
 h1 {
   width: max-content;
   max-width: 100%;
-  font: 700 clamp(38px, 6.2vw, 104px) / 1.12 "Songti SC", SimSun, "Noto Serif CJK SC", serif;
-  letter-spacing: .045em;
-  text-shadow: 0 8px 34px #050c0d99;
+  font: 700 clamp(38px, 5.9vw, 96px) / 1.12 var(--title-face);
+  letter-spacing: .075em;
+  color: #f6efe1;
+  text-shadow: 0 2px 18px #030607b0;
 }
-#brief { margin: 18px 0 26px; color: #c6d0cc; font-size: clamp(15px, 1.25vw, 18px); line-height: 1.8; }
+#brief {
+  margin: clamp(15px, 2.8vh, 24px) 0 24px;
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid #a9c0bb59;
+  color: #e0e4de;
+  font: 400 clamp(15px, 1.35vw, 19px) / 1.75 var(--title-face);
+  letter-spacing: .045em;
+  text-shadow: 0 2px 8px #030607;
+}
 .controls { display: grid; width: min(100%, 308px); gap: 6px; }
 .menu .controls button {
   justify-content: space-between;
@@ -117,8 +128,8 @@ h1 {
   text-align: left;
 }
 .menu .controls strong, .menu .controls small { display: block; }
-.menu .controls strong { font-size: .95rem; font-weight: 650; }
-.menu .controls small { margin-top: 3px; color: #afbfbb; font-size: .74rem; font-weight: 400; }
+.menu .controls strong { font-size: .97rem; font-weight: 600; letter-spacing: .045em; }
+.menu .controls small { margin-top: 4px; color: #c0cbc8; font-size: .77rem; font-weight: 400; line-height: 1.35; }
 .menu .controls button::after {
   content: "";
   flex: 0 0 auto;
