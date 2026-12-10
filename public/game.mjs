@@ -37,27 +37,56 @@ let attackUntil = 0;
 let musicEnabled = true;
 let dialogue = null;
 let palmShot = null;
-const PALM_FLIGHT = 460;
+const PALM_FLIGHT = 360;
 
 function launchPalmShot(hand, now) {
   if (palmShot?.state === state) return;
   const palm = firstPersonHands.palmPosition(hand.label) ?? hand;
   palmShot = { state, start: now, x: .09 + palm.x * .82, y: .39 + palm.y * .63 };
+  impact.play(190, 510, .23, .11, "sine", (palm.x - .5) * 1.2);
 }
 
 function drawPalmShot(w, h, horizon, now) {
   if (palmShot?.state !== state || mode !== "camera") return;
   const time = Math.max(0, Math.min(1, (now - palmShot.start) / PALM_FLIGHT));
-  const travel = time ** 1.35;
-  const x = w * (palmShot.x + (.5 - palmShot.x) * travel);
-  const y = h * palmShot.y * (1 - travel) + (horizon + h * .045) * travel - Math.sin(travel * Math.PI) * h * .12;
+  const travel = 1 - (1 - time) ** 1.55;
+  const originX = w * palmShot.x;
+  const originY = h * palmShot.y;
+  const targetY = horizon + h * .045;
+  const point = distance => [
+    originX + (w * .5 - originX) * distance,
+    originY + (targetY - originY) * distance - Math.sin(distance * Math.PI) * h * .09,
+  ];
+  const [x, y] = point(travel);
   const radius = Math.max(5, Math.min(w, h) * (.045 - travel * .025));
+  ctx.save();
+  const launchGlow = Math.max(0, 1 - time * 4);
+  if (launchGlow > 0) {
+    const palmLight = ctx.createRadialGradient(originX, originY, 0, originX, originY, radius * 1.4);
+    palmLight.addColorStop(0, `rgba(255,225,164,${launchGlow * .67})`);
+    palmLight.addColorStop(1, "transparent");
+    ctx.fillStyle = palmLight;
+    ctx.fillRect(originX - radius * 1.4, originY - radius * 1.4, radius * 2.8, radius * 2.8);
+  }
+  ctx.lineCap = "round";
+  for (let segment = 0; segment < 8; segment++) {
+    const head = travel - segment * .023;
+    if (head <= 0) break;
+    const intensity = 1 - segment / 8;
+    ctx.strokeStyle = `rgba(255,201,125,${intensity * .52})`;
+    ctx.lineWidth = Math.max(1, radius * intensity * .43);
+    ctx.beginPath();
+    ctx.moveTo(...point(Math.max(0, head - .024)));
+    ctx.lineTo(...point(head));
+    ctx.stroke();
+  }
   const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
   glow.addColorStop(0, "#fff9df");
   glow.addColorStop(.25, "#ffdc9ddc");
   glow.addColorStop(1, "#ff9d4800");
   ctx.fillStyle = glow;
   ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  ctx.restore();
 }
 let announcedDoor = null;
 const doorNames = ["左侧铁门", "中央拱门", "右侧维修门"];
@@ -692,7 +721,7 @@ function frame(now) {
   }
   const tracked = Boolean(gesture?.hasFace && now - lastSample < 300);
   if (palmShot && (palmShot.state !== state || mode !== "camera")) palmShot = null;
-  if (palmShot && tracked && !document.hidden && now - palmShot.start >= PALM_FLIGHT) {
+  if (palmShot && !document.hidden && now - palmShot.start >= PALM_FLIGHT) {
     palmShot = null;
     shockwave(state, true);
   }
