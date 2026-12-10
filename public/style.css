@@ -67,11 +67,36 @@ h1 {
   text-shadow: 0 8px 34px #050c0d99;
 }
 #brief { margin: 18px 0 26px; color: #c6d0cc; font-size: clamp(15px, 1.25vw, 18px); line-height: 1.8; }
-.controls { display: flex; gap: 12px; flex-wrap: wrap; }
-.menu .controls button { min-height: 44px; padding: 9px 17px; border-radius: 2px; font-weight: 650; }
-.menu #start { background: #d9bb87; color: #1d1913; }
-.menu #start:hover { background: #f0d3a6; }
-.menu #keyboard { background: #0c1516a8; }
+.controls { display: grid; width: min(100%, 308px); gap: 6px; }
+.menu .controls button {
+  justify-content: space-between;
+  min-height: 56px;
+  padding: 8px 15px 8px 13px;
+  border: 1px solid transparent;
+  border-left-width: 2px;
+  border-radius: 0;
+  background: #0a1214b8;
+  color: var(--paper);
+  text-align: left;
+}
+.menu .controls strong, .menu .controls small { display: block; }
+.menu .controls strong { font-size: .95rem; font-weight: 650; }
+.menu .controls small { margin-top: 3px; color: #afbfbb; font-size: .74rem; font-weight: 400; }
+.menu .controls button::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 1px 1px 0 0;
+  transform: rotate(45deg);
+}
+.menu .controls #start { border-left-color: #e0bd83; background: #211d16dd; color: #f2d7a8; }
+.menu .controls #keyboard { border-left-color: #81918d80; }
+.menu .controls button:hover, .menu .controls button:focus-visible {
+  border-color: #d4b985a8;
+  background: #30271ce8;
+}
 button {
   display: inline-flex;
   align-items: center;
