@@ -621,14 +621,33 @@ function draw(now) {
     const aftermath = (now - blast.time) / blast.duration;
     if (!reducedMotion.matches) {
       ctx.save();
+      const age = now - blast.time;
+      const scale = Math.min(w, h);
+      const fragments = touchLayout.matches ? 16 : 28;
+      for (let i = 0; i < fragments; i++) {
+        const life = (age - (i % 5) * 17) / (400 + (i % 6) * 68);
+        if (life < 0 || life >= 1) continue;
+        const spread = 1 - (1 - life) ** 2;
+        const direction = i * 2.39996;
+        const horizontal = Math.cos(direction) * scale * (.12 + (i % 7) * .037);
+        const rise = Math.abs(Math.sin(direction)) * scale * (.05 + (i % 5) * .033);
+        const previous = Math.max(0, spread - .065);
+        const heightAt = t => y - rise * Math.sin(t * Math.PI * .86) + t * t * scale * .038;
+        ctx.beginPath();
+        ctx.moveTo(x + horizontal * previous, heightAt(previous));
+        ctx.lineTo(x + horizontal * spread, heightAt(spread));
+        ctx.lineWidth = 1 + (i % 3) * (1 - life);
+        ctx.strokeStyle = `rgba(${color},${(1 - life) ** 1.45 * .8})`;
+        ctx.stroke();
+      }
       for (let ring = 0; ring < 3; ring++) {
-        const t = aftermath * 1.25 - ring * .13;
+        const t = aftermath * 1.25 - .09 - ring * .13;
         if (t <= 0 || t >= 1) continue;
         const spread = t ** .8;
         const opacity = Math.sin(t * Math.PI) * (state.level === 0 ? .13 : .48);
         ctx.beginPath();
         ctx.ellipse(x, y + spread ** 2 * (near - y) * .65,
-          w * (.02 + spread * .62), h * (.006 + spread ** 2 * .21), 0, 0, Math.PI * 2);
+          w * (.02 + spread * .62), h * (.006 + spread ** 2 * .21), 0, .08, Math.PI - .08);
         ctx.lineWidth = state.level === 0 ? 3 + spread * 12 : 1 + spread * 2;
         ctx.strokeStyle = `rgba(${color},${opacity})`;
         ctx.stroke();
