@@ -80,8 +80,8 @@ export class PunchTracker {
         continue;
       }
       const point = {
-        x: (hand.x - head.x) / Math.max(.095, head.span),
-        y: (hand.y - head.y) / head.span,
+        x: hand.x - head.x,
+        y: hand.y - head.y,
         size: hand.size,
         time: now,
       };
@@ -96,15 +96,18 @@ export class PunchTracker {
       }
       if (hand.curled) track.lastFist = now;
       track.last = now;
-      track.lane = laneAt(point.x, track.lane);
+      const span = Math.max(.095, head.span);
+      track.lane = laneAt(point.x / span, track.lane);
       aims.add(track.lane);
 
       if (track.strike) {
         const { start, end, axis } = track.strike;
+        const travel = end[axis] - start[axis];
+        if ((point[axis] - end[axis]) * Math.sign(travel) > 0) end[axis] = point[axis];
         const retracted = axis === "size"
           ? point.size <= end.size - (end.size - start.size) * .56
-          : Math.abs(point[axis] - start[axis]) <= .24;
-        if (now - end.time >= 90 && retracted) {
+          : (point[axis] - start[axis]) * Math.sign(travel) <= span * .24;
+        if (now - end.time >= 55 && retracted) {
           track.strike = null;
           track.history = [point];
         }
@@ -115,18 +118,20 @@ export class PunchTracker {
       const recent = track.history.find(previous => now - previous.time <= 90);
       for (const start of track.history) {
         const duration = now - start.time;
-        if (duration < 42) continue;
-        const growth = (point.size - start.size) / head.span;
+        if (duration < 24) continue;
+        const quick = duration < 42;
+        const growth = (point.size - start.size) / span;
         const dx = point.x - start.x;
         const dy = point.y - start.y;
         const sweep = axis => {
-          const delta = point[axis] - start[axis];
-          return Math.abs(delta) >= .65 && Math.abs(delta) / duration >= .0048
+          const delta = (point[axis] - start[axis]) / span;
+          return Math.abs(delta) >= (quick ? .83 : .65) && Math.abs(delta) / duration >= .0048
             && point.size >= start.size * .93
-            && (!recent || (point[axis] - recent[axis]) * Math.sign(delta) >= Math.abs(delta) * .32);
+            && (!recent || (point[axis] - recent[axis]) / span * Math.sign(delta) >= Math.abs(delta) * .32);
         };
-        const forward = growth >= Math.max(.05, start.size / head.span * .13) && growth / duration >= .00045
-          && (!recent || (point.size - recent.size) / head.span >= growth * .25);
+        const forward = growth >= Math.max(quick ? .085 : .05, start.size / span * (quick ? .20 : .13))
+          && growth / duration >= .00045
+          && (!recent || (point.size - recent.size) / span >= growth * .25);
         let axis;
         let kind;
         if (Math.abs(dx) > Math.abs(dy) * 1.35 && sweep("x")) {
