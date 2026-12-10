@@ -80,7 +80,7 @@ function updateStory() {
     visible.append(glyph);
   }
   storyLine.replaceChildren(spoken, visible);
-  setText("story-next", index === lines.length - 1 ? exitLabel : "继续");
+  setText("story-next-label", index === lines.length - 1 ? exitLabel : "继续");
 }
 
 function closeStory() {
@@ -231,6 +231,11 @@ $("music").onclick = () => {
 document.addEventListener("visibilitychange", syncMusic);
 window.addEventListener("pagehide", () => { input?.stop(); input = null; });
 window.addEventListener("keydown", event => {
+  if (dialogue && event.code === "Enter" && event.target !== $("story-skip")) {
+    event.preventDefault();
+    if (!event.repeat) $("story-next").click();
+    return;
+  }
   if (dialogue && !event.repeat && event.code === "Escape") {
     event.preventDefault();
     dialogue = null;

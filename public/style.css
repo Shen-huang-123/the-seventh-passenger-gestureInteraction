@@ -417,18 +417,32 @@ button:disabled { opacity: .6; cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   .story-glyph { animation: none; }
 }
-.story-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.story-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid #afc7c433;
+}
 .story-actions button {
   min-height: 44px;
-  padding: 5px 12px;
-  border-radius: 2px;
-  font-size: .81rem;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: .88rem;
+  font-weight: 600;
 }
-#story-skip { background: transparent; border-color: transparent; color: #bcc9c6; }
-#story-skip:hover { color: #fff; background: #d8ece314; }
-#story-next { gap: 12px; color: #f2e9d8; background: #171c1be6; border-color: #caa77382; }
-#story-next::after { content: ""; width: 6px; height: 6px; border: solid #e0bd83; border-width: 1px 1px 0 0; transform: rotate(45deg); }
-#story-next:hover { background: #30291f; border-color: #e0bd83; }
+#story-skip { color: #b6c2bf; font-weight: 450; }
+#story-next { gap: 10px; color: #eac68e; }
+#story-next kbd {
+  padding: 3px 6px;
+  border: 1px solid #caa77372;
+  border-radius: 3px;
+  font: .73rem var(--mono);
+}
+#story-skip:hover, #story-next:hover { color: #fff; }
 @media (max-width: 560px) {
   .story { background: linear-gradient(to top, #060b0cf5, #060b0cde 21%, #060b0c88 38%, transparent 59%); }
   .story-heading { margin-bottom: 12px; }
