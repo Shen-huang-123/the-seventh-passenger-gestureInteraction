@@ -36,6 +36,29 @@ let lastFrame = performance.now();
 let attackUntil = 0;
 let musicEnabled = true;
 let dialogue = null;
+let palmShot = null;
+const PALM_FLIGHT = 460;
+
+function launchPalmShot(hand, now) {
+  if (palmShot?.state === state) return;
+  const palm = firstPersonHands.palmPosition(hand.label) ?? hand;
+  palmShot = { state, start: now, x: .09 + palm.x * .82, y: .39 + palm.y * .63 };
+}
+
+function drawPalmShot(w, h, horizon, now) {
+  if (palmShot?.state !== state || mode !== "camera") return;
+  const time = Math.max(0, Math.min(1, (now - palmShot.start) / PALM_FLIGHT));
+  const travel = time ** 1.35;
+  const x = w * (palmShot.x + (.5 - palmShot.x) * travel);
+  const y = h * palmShot.y * (1 - travel) + (horizon + h * .045) * travel - Math.sin(travel * Math.PI) * h * .12;
+  const radius = Math.max(5, Math.min(w, h) * (.045 - travel * .025));
+  const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
+  glow.addColorStop(0, "#fff9df");
+  glow.addColorStop(.25, "#ffdc9ddc");
+  glow.addColorStop(1, "#ff9d4800");
+  ctx.fillStyle = glow;
+  ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+}
 let announcedDoor = null;
 const doorNames = ["左侧铁门", "中央拱门", "右侧维修门"];
 function artwork(filename) {
@@ -537,6 +560,18 @@ function draw(now) {
   ctx.translate(shakeX, shakeY);
   if (!chapter.map) ctx.drawImage(stationBackdrop(w, h, ratio), -12, -8, w + 24, h + 16);
   const blast = effects.find(effect => effect.source === "blast");
+  if (blast?.airborne && !reducedMotion.matches) {
+    const phase = Math.min(1, (now - blast.time) / 420);
+    const x = w * .5;
+    const y = horizon + h * .045;
+    const radius = Math.min(w, h) * (.04 + .19 * phase);
+    const burst = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    burst.addColorStop(0, `rgba(255,244,209,${(1 - phase) ** 2})`);
+    burst.addColorStop(.35, `rgba(255,169,89,${(1 - phase) * .6})`);
+    burst.addColorStop(1, "transparent");
+    ctx.fillStyle = burst;
+    ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  }
   if (blast && !reducedMotion.matches) {
     const age = now - blast.time;
     const intensity = Math.max(0, 1 - age / 340);
@@ -583,6 +618,7 @@ function draw(now) {
   impact.draw(ctx, effects, now, (lane, depth) => [...point(lane, depth), Math.min(h * .32, w * .16) * scale(depth)], state.level);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   if (mode === "camera" || mode === "practice") firstPersonHands.draw(ctx, w, h, now);
+  drawPalmShot(w, h, horizon, now);
   if (state.elapsed - state.hurtAt < .24) {
     ctx.fillStyle = "#b5353844";
     ctx.fillRect(0, 0, w, h);
@@ -643,7 +679,10 @@ function frame(now) {
             if (strike(null, kind)) hit = true;
           }
           if (hit) state.feedback = "";
-          if (sample.blast) shockwave(state);
+          if (sample.blast) {
+            if (sample.blastHand && !reducedMotion.matches) launchPalmShot(sample.blastHand, now);
+            else shockwave(state);
+          }
         }
       }
     } catch (error) {
@@ -652,6 +691,11 @@ function frame(now) {
     }
   }
   const tracked = Boolean(gesture?.hasFace && now - lastSample < 300);
+  if (palmShot && (palmShot.state !== state || mode !== "camera")) palmShot = null;
+  if (palmShot && tracked && !document.hidden && now - palmShot.start >= PALM_FLIGHT) {
+    palmShot = null;
+    shockwave(state, true);
+  }
   if (!document.hidden && (mode === "keyboard" || mode === "camera" && tracked)) {
     impact.receive(state.impacts.splice(0), now);
     const health = state.health;

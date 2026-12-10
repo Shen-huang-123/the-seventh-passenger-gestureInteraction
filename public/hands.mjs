@@ -101,6 +101,10 @@ export class FirstPersonHands {
     this.tracks.clear();
   }
 
+  palmPosition(label) {
+    return this.tracks.get(label);
+  }
+
   update(frame, hands, faceSpan, now) {
     for (const hand of hands) {
       const matte = handMatte(hand.landmarks, frame.width, frame.height, hand.curled);

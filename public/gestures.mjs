@@ -59,7 +59,7 @@ export class PalmBlastTracker {
     }
     if (now - this.candidate.time < 45) return false;
     this.fired = true;
-    return true;
+    return open;
   }
 }
 
@@ -274,9 +274,10 @@ export class GestureInput {
       this.palmBlast.reset();
     }
     const attack = this.head ? this.punchTracker.sample(hands, this.head, now, aspect) : { punches: [], aims: [] };
-    const blast = Boolean(this.head && this.palmBlast.sample(hands, ready, now));
+    const blastHand = this.head && this.palmBlast.sample(hands, ready, now);
+    const blast = Boolean(blastHand);
     this.draw(hands, ready);
-    return { ...attack, blast, hands, frame: compositeHands ? this.frame : null, faceSpan: this.head?.span,
+    return { ...attack, blast, blastHand, hands, frame: compositeHands ? this.frame : null, faceSpan: this.head?.span,
       handCount: hands.length, hasFace: Boolean(this.head) };
   }
 
