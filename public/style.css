@@ -26,6 +26,7 @@ main { position: relative; height: 100dvh; min-height: 320px; overflow: hidden; 
   padding: 24px var(--edge) 96px;
   isolation: isolate;
   overflow: hidden;
+  background-color: #080d0f;
 }
 .menu::before,
 .menu::after {

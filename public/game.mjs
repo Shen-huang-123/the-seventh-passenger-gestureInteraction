@@ -29,7 +29,6 @@ let input = null;
 let gesture = null;
 let lastSample = -Infinity;
 let lastFrame = performance.now();
-let menuSize = "";
 let attackUntil = 0;
 let musicEnabled = true;
 let dialogue = null;
@@ -296,66 +295,6 @@ function drawEnemy(enemy, x, y, size, height) {
   ctx.restore();
 }
 
-function drawMenuStation(w, h) {
-  const vanishing = [w * .69, h * .46];
-  const recede = ([x, y], t) => [vanishing[0] + (x - vanishing[0]) * t, vanishing[1] + (y - vanishing[1]) * t];
-  const floor = ctx.createLinearGradient(0, h * .42, 0, h);
-  floor.addColorStop(0, "#607e74");
-  floor.addColorStop(.42, "#304b49");
-  floor.addColorStop(1, "#131e21");
-  ctx.fillStyle = floor;
-  ctx.fillRect(0, 0, w, h);
-  polygon("#1a2b2f", [[0, 0], [w, 0], vanishing]);
-  polygon("#263d3c", [[0, 0], vanishing, [0, h]]);
-  polygon("#1d2729", [[w * .93, h], vanishing, [w, h * .58], [w, h]]);
-  polygon("#bd9361", [[w * .82, h], vanishing, [w * .86, h]]);
-
-  for (let i = 14; i >= 1; i--) {
-    const t = (i / 14) ** 2;
-    const seam = recede([0, h], t)[1];
-    ctx.fillStyle = "#0d171999";
-    ctx.fillRect(recede([0, h], t)[0], seam, w * t, Math.max(1, 3 * t));
-
-    const beam = recede([w * .36, -h * .08], t);
-    const beamEnd = recede([w, h * .08], t);
-    polygon("#0c1b1f", [beam, beamEnd, [beamEnd[0], beamEnd[1] + 17 * t], [beam[0], beam[1] + 17 * t]]);
-    if (i % 2 === 0) {
-      const [x, y] = recede([w * .55, h * .035], t);
-      const [endX, endY] = recede([w * .95, h * .13], t);
-      ctx.save();
-      ctx.shadowColor = "#8ed9cd";
-      ctx.shadowBlur = 24 * t;
-      polygon("#c3e8d8", [[x, y], [endX, endY], [endX, endY + 5 * t], [x, y + 5 * t]]);
-      ctx.restore();
-    }
-  }
-  const train = ctx.createLinearGradient(w * .68, 0, w, h);
-  train.addColorStop(0, "#7b9a8c");
-  train.addColorStop(.62, "#3a5b59");
-  train.addColorStop(1, "#182b30");
-  const trainEdge = y => [w * 1.11, h * y];
-  const strip = (top, bottom, far, near) =>
-    [recede(trainEdge(top), far), recede(trainEdge(top), near), recede(trainEdge(bottom), near), recede(trainEdge(bottom), far)];
-  polygon(train, strip(.09, .91, .05, 1));
-  polygon("#b0c3ab99", strip(.13, .16, .07, 1));
-  polygon("#c58e5799", strip(.62, .66, .06, 1));
-  polygon("#192a2d", strip(.87, .91, .06, 1));
-  const panels = [.07, .12, .19, .27, .40, .59, .83, 1];
-  for (let i = 0; i < panels.length - 1; i++) {
-    const far = panels[i];
-    const near = panels[i + 1];
-    polygon("#13282b", strip(.28, .50, far + .009, near - .009));
-    polygon(i % 3 === 0 ? "#91baac45" : "#4e777038", strip(.30, .44, far + .015, near - .014));
-    polygon("#14232499", strip(.16, .87, near - .004, near));
-  }
-  const [x, y] = vanishing;
-  const glow = ctx.createRadialGradient(x, y, 0, x, y, h * .4);
-  glow.addColorStop(0, "#b8e2cb55");
-  glow.addColorStop(1, "#98e4d300");
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, w, h);
-}
-
 function draw(now) {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
@@ -366,7 +305,6 @@ function draw(now) {
   }
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   if (game.dataset.screen === "story") {
-    menuSize = "";
     if (dialogue.lines === departure && dialogue.index > 0 && reflection.naturalWidth) {
       // The lower portion of the source has a baked-in empty dialogue frame.
       const imageWidth = reflection.naturalWidth;
@@ -381,13 +319,7 @@ function draw(now) {
     }
     return;
   }
-  if (game.dataset.screen === "menu" || game.dataset.screen === "result") {
-    const size = `${canvas.width} x ${canvas.height}`;
-    if (menuSize !== size) drawMenuStation(w, h);
-    menuSize = size;
-    return;
-  }
-  menuSize = "";
+  if (game.dataset.screen === "menu" || game.dataset.screen === "result") return;
   const center = w * .5;
   const horizon = h * stationHorizon();
   const scale = depth => 1 / (1 + Math.max(0, depth) * 5);
