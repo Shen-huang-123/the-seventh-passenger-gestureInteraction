@@ -25,6 +25,7 @@ main { position: relative; height: 100dvh; min-height: 320px; overflow: hidden; 
   align-items: center;
   padding: 24px var(--edge) 96px;
   isolation: isolate;
+  overflow: hidden;
 }
 .menu::before,
 .menu::after {
@@ -36,6 +37,14 @@ main { position: relative; height: 100dvh; min-height: 320px; overflow: hidden; 
 .menu::before {
   z-index: -3;
   background: url("./assets/last-train-cover.png") 86% center / cover no-repeat;
+  transform-origin: 73% 48%;
+}
+[data-screen="menu"] .menu::before {
+  animation: cover-push 7s cubic-bezier(.28, .72, .37, 1) both;
+}
+@keyframes cover-push {
+  from { transform: scale(1); }
+  to { transform: scale(1.09); }
 }
 .cover-atmosphere {
   position: absolute;
@@ -52,13 +61,15 @@ main { position: relative; height: 100dvh; min-height: 320px; overflow: hidden; 
 }
 .cover-atmosphere::before {
   background:
-    radial-gradient(ellipse 10% 28% at var(--door-x) 46%, #e33b221f, transparent 95%),
-    radial-gradient(ellipse 17% 11% at calc(var(--door-x) - 2%) 84%, #f14a3424, transparent 95%);
-  animation: cover-emergency-light 8s ease-in-out infinite;
+    radial-gradient(ellipse 10% 28% at var(--door-x) 46%, #e33b2240, transparent 95%),
+    radial-gradient(ellipse 17% 11% at calc(var(--door-x) - 2%) 84%, #f14a3448, transparent 95%);
+  animation: cover-emergency-light 6s ease-in-out infinite;
 }
 .cover-atmosphere::after {
-  background: radial-gradient(ellipse 28% 9% at 57% 64%, #a7c8cc22, transparent 96%);
-  animation: cover-mist 17s ease-in-out infinite alternate;
+  background:
+    radial-gradient(ellipse 24% 8% at 58% 64%, #abced04d, transparent 96%),
+    radial-gradient(ellipse 17% 5% at 45% 69%, #819fa435, transparent 96%);
+  animation: cover-mist 9s ease-in-out infinite alternate;
 }
 @keyframes cover-emergency-light {
   0%, 100% { opacity: .40; }
@@ -66,8 +77,8 @@ main { position: relative; height: 100dvh; min-height: 320px; overflow: hidden; 
   53% { opacity: .22; }
 }
 @keyframes cover-mist {
-  from { transform: translateX(-4%); opacity: .45; }
-  to { transform: translateX(7%); opacity: .85; }
+  from { transform: translateX(-12%); opacity: .60; }
+  to { transform: translateX(12%); opacity: .92; }
 }
 .menu::after {
   z-index: -1;
@@ -456,5 +467,6 @@ button:disabled { opacity: .6; cursor: default; }
 }
 @media (prefers-reduced-motion: reduce) {
   button { transition: none; }
+  [data-screen="menu"] .menu::before { animation: none; }
   .cover-atmosphere::before, .cover-atmosphere::after { animation: none; opacity: .5; }
 }
