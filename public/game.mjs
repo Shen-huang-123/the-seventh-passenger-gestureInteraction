@@ -536,6 +536,16 @@ function draw(now) {
   if (chapter.map) drawLocation(chapter, w, h, ratio);
   ctx.translate(shakeX, shakeY);
   if (!chapter.map) ctx.drawImage(stationBackdrop(w, h, ratio), -12, -8, w + 24, h + 16);
+  const blast = effects.find(effect => effect.source === "blast");
+  if (blast && !reducedMotion.matches) {
+    const age = now - blast.time;
+    const intensity = Math.max(0, 1 - age / 340);
+    const light = ctx.createLinearGradient(0, horizon * .55, 0, near);
+    light.addColorStop(0, "transparent");
+    light.addColorStop(1, `rgba(210, 193, 160, ${intensity * .24})`);
+    ctx.fillStyle = light;
+    ctx.fillRect(0, horizon * .55, w, near - horizon * .55);
+  }
   if (state.level === 0) drawStationMist(ctx, w, h, state.elapsed, reducedMotion.matches);
   if (state.level === 1 && !reducedMotion.matches) drawPlazaWater(w, horizon, near, point, effects, now);
   if (state.level === 2 && announcedDoor !== null) {

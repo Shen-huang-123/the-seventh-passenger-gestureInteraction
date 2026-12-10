@@ -1,7 +1,7 @@
 const profiles = {
   punch: { freeze: 44, shake: 6, duration: 230, color: "255,204,108", rays: 13 },
   collision: { freeze: 0, shake: 2.8, duration: 190, color: "255,143,67", rays: 8 },
-  blast: { freeze: 65, shake: 11, duration: 630, color: "162,242,225", rays: 0 },
+  blast: { freeze: 115, shake: 9, duration: 1040, color: "211,194,153", rays: 0 },
 };
 const sweepTrails = {
   uppercut: [-.55, 1.65, -.72, .62],
@@ -82,9 +82,9 @@ export class ImpactFeedback {
         this.play(pitch, pitch * .54, .105, .18, "triangle", pan);
         this.crack(.055, .13, pan, 1550);
       } else {
-        this.play(130, 29, .64, .37, "sine");
-        this.play(350, 58, .40, .16);
-        this.crack(.21, .28, 0, 650);
+        this.play(93, 32, .88, .43, "sine");
+        this.play(220, 75, .48, .12);
+        this.crack(.32, .32, 0, 880);
       }
     }
   }
@@ -154,16 +154,17 @@ export class ImpactFeedback {
 
   drawBlast(ctx, project, level, progress) {
     const still = this.reducedMotion.matches;
-    const fade = Math.sin(Math.PI * progress) * (1 - progress);
-    const color = ["187,169,141", "180,210,218", "137,169,177"][level];
-    const depth = still ? .31 : .025 + progress * 1.32;
+    const sweep = 1 - (1 - progress) ** 1.8;
+    const fade = Math.min(1, progress * 20) * (1 - progress) ** 1.35;
+    const color = ["221,195,152", "195,226,230", "192,204,196"][level];
+    const depth = still ? .31 : .025 + sweep * 1.34;
     const [left] = project(-1.2, depth);
     const [right] = project(5.2, depth);
     const [center, ground, size] = project(2, depth);
-    const spread = Math.max(3, size * (level === 0 ? .22 : .12));
+    const spread = Math.max(7, size * (level === 0 ? .52 : .34));
     const glow = ctx.createLinearGradient(0, ground - spread, 0, ground + spread);
     glow.addColorStop(0, `rgba(${color},0)`);
-    glow.addColorStop(.44, `rgba(${color},${fade * .6})`);
+    glow.addColorStop(.44, `rgba(${color},${fade * .72})`);
     glow.addColorStop(1, `rgba(${color},0)`);
     ctx.fillStyle = glow;
     ctx.beginPath();
@@ -173,12 +174,19 @@ export class ImpactFeedback {
     ctx.fill();
     if (still) return;
 
-    for (let i = 0; i < 26; i++) {
-      const age = progress * 1.6 - (i % 6) * .09;
+    ctx.strokeStyle = `rgba(${color},${fade * .64})`;
+    ctx.lineWidth = Math.max(1, spread * .13);
+    ctx.beginPath();
+    ctx.moveTo(left, ground - spread * .38);
+    ctx.quadraticCurveTo(center, ground - spread * 1.7, right, ground - spread * .38);
+    ctx.stroke();
+
+    for (let i = 0; i < 48; i++) {
+      const age = progress * 1.45 - (i % 8) * .065;
       if (age <= 0 || age >= 1) continue;
       const lane = -.7 + (i * .618 % 1) * 5.4;
       const [x, y, projectedSize] = project(lane, Math.max(0, depth - age * .46));
-      const lift = Math.sin(Math.PI * age) * projectedSize * (level === 0 ? .13 : .08);
+      const lift = Math.sin(Math.PI * age) * projectedSize * (.08 + (i % 7) * .026);
       ctx.fillStyle = `rgba(${color},${Math.sin(Math.PI * age) * fade})`;
       const width = 1 + (i % 4) * (level === 0 ? 1.8 : .8);
       ctx.beginPath();
