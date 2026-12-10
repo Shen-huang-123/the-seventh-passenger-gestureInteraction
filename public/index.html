@@ -60,7 +60,7 @@
             <span><strong>摄像头试玩</strong><small id="camera-mode-note">挥拳攻击，张掌放冲击波</small></span>
           </button>
           <button id="keyboard" class="secondary" aria-describedby="keyboard-mode-note">
-            <span><strong>键盘试玩</strong><small id="keyboard-mode-note">无需摄像头，用按键战斗</small></span>
+            <span><strong id="manual-mode-label">键盘试玩</strong><small id="keyboard-mode-note">无需摄像头，用按键战斗</small></span>
           </button>
         </div>
         <p id="status" role="status"></p>
@@ -94,6 +94,14 @@
         </div>
       </div>
     </section>
+    <nav id="touch-controls" class="touch-controls" aria-label="触控战斗" hidden>
+      <button data-lane="0" aria-label="最左侧出拳">左外</button>
+      <button data-lane="1" aria-label="左侧出拳">左内</button>
+      <button data-lane="2" aria-label="中央出拳">中</button>
+      <button data-lane="3" aria-label="右侧出拳">右内</button>
+      <button data-lane="4" aria-label="最右侧出拳">右外</button>
+      <button id="touch-blast" aria-disabled="true">冲击波</button>
+    </nav>
     <nav class="battle-controls" aria-label="战斗控制" hidden>
       <button id="music" class="secondary" aria-pressed="true" title="切换背景音乐">音乐开</button>
       <button id="exit" class="secondary">退出本局</button>

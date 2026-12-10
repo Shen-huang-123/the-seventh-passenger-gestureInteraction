@@ -361,6 +361,7 @@ button:disabled { opacity: .6; cursor: default; }
 .preview.calibrating { width: min(43vw, 600px, 67vh); top: 20%; bottom: auto; }
 .battle-controls { position: absolute; right: var(--edge); bottom: 18px; display: flex; gap: 8px; }
 .battle-controls button { min-height: 38px; font-size: .78rem; }
+.touch-controls { display: none; }
 #music[aria-pressed="false"] { color: var(--muted); }
 
 .story {
@@ -488,6 +489,40 @@ button:disabled { opacity: .6; cursor: default; }
   #brief { margin: 12px 0; }
   .input-guide { padding: 10px 0 13px; }
   .photo-credit { bottom: 13px; }
+}
+@media (pointer: coarse), (max-width: 680px) {
+  main { --control-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .battle-controls { bottom: var(--control-bottom); }
+  .battle-controls button { min-height: 44px; }
+  .touch-controls:not([hidden]) {
+    position: absolute;
+    inset: auto max(10px, env(safe-area-inset-right)) calc(var(--control-bottom) + 52px) max(10px, env(safe-area-inset-left));
+    display: grid;
+    grid-template-columns: repeat(5, minmax(44px, 1fr)) minmax(52px, 1.25fr);
+    gap: 4px;
+    width: min(560px, calc(100% - max(10px, env(safe-area-inset-left)) - max(10px, env(safe-area-inset-right))));
+    margin-inline: auto;
+  }
+  .touch-controls button {
+    min-height: 52px;
+    padding: 3px;
+    border: 1px solid #637c78;
+    border-radius: 5px;
+    color: var(--paper);
+    background: #111e20;
+    font-size: .82rem;
+    touch-action: manipulation;
+  }
+  .touch-controls button:active { border-color: var(--amber); background: #413423; }
+  #touch-blast[aria-disabled="true"] { color: #9aada8; border-color: var(--line); background: #101719; }
+  #touch-blast[aria-disabled="false"] { color: #1b140a; border-color: var(--amber); background: var(--amber); }
+  #story-next kbd { display: none; }
+  .story { padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+}
+@media (max-width: 680px) and (max-height: 640px) {
+  .practice { max-height: calc(100% - 88px); overflow-y: auto; }
+  .preview.calibrating { top: 15px; right: calc(var(--edge) + 1px); bottom: auto; width: min(27vw, 112px); z-index: 1; }
+  .practice .chapter { padding-inline-end: 28vw; }
 }
 @media (prefers-reduced-motion: reduce) {
   button { transition: none; }

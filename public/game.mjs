@@ -17,6 +17,9 @@ const preview = $("camera").parentElement;
 const title = $("menu").querySelector("h1");
 const gauges = document.querySelector(".gauges");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const touchLayout = matchMedia("(pointer: coarse), (max-width: 680px)");
+const touchControls = $("touch-controls");
+const touchBlast = $("touch-blast");
 const impact = new ImpactFeedback(reducedMotion);
 const firstPersonHands = new FirstPersonHands();
 const initialBrief = $("brief").innerHTML;
@@ -104,6 +107,13 @@ function setText(id, text) {
   if (element.textContent !== text) element.textContent = text;
 }
 
+function updateManualLabel() {
+  setText("manual-mode-label", touchLayout.matches ? "触屏试玩" : "键盘试玩");
+  setText("keyboard-mode-note", touchLayout.matches ? "无需摄像头，点击屏幕出招" : "无需摄像头，用按键战斗");
+}
+updateManualLabel();
+touchLayout.addEventListener("change", updateManualLabel);
+
 function markPracticeMove(kind) {
   if (practiced.has(kind)) return;
   practiced.add(kind);
@@ -125,6 +135,8 @@ function begin(selected) {
   mode = selected;
   attackUntil = 0;
   game.dataset.screen = selected === "practice" ? "practice" : "fight";
+  touchControls.hidden = selected !== "keyboard";
+  touchBlast.setAttribute("aria-disabled", "true");
   hud.hidden = selected === "practice";
   if (selected === "practice") {
     firstPersonHands.reset();
@@ -153,6 +165,7 @@ function finish(message = "") {
   mode = null;
   attackUntil = 0;
   game.dataset.screen = result ? "result" : "menu";
+  touchControls.hidden = true;
   hud.hidden = true;
   impact.clear();
   firstPersonHands.reset();
@@ -174,11 +187,11 @@ function finish(message = "") {
 
 async function openCamera() {
   if (!window.isSecureContext) {
-    setText("status", "此访问地址只能用键盘。摄像头请使用本机 localhost 或 HTTPS 试玩地址。");
+    setText("status", "此地址可用键盘或触屏。摄像头请使用本机 localhost 或 HTTPS 试玩地址。");
     return;
   }
   if (!navigator.mediaDevices?.getUserMedia) {
-    setText("status", "这个浏览器无法打开摄像头，可以先用键盘试玩。");
+    setText("status", "这个浏览器无法打开摄像头，可以选择另一种试玩方式。");
     return;
   }
   impact.unlock();
@@ -190,9 +203,9 @@ async function openCamera() {
   } catch (error) {
     console.error(error);
     $("status").textContent = error.name === "NotAllowedError"
-      ? "摄像头权限未开启。请在浏览器地址栏允许摄像头，或选键盘试玩。"
-      : error.name === "NotFoundError" ? "没有找到摄像头。接上摄像头后可以重试，也可以用键盘试玩。"
-        : "摄像头或手势模型加载失败。请检查摄像头和网络后重试，也可以用键盘试玩。";
+      ? "摄像头权限未开启。请在浏览器地址栏允许摄像头。"
+      : error.name === "NotFoundError" ? "没有找到摄像头。请检查设备的摄像头后重试。"
+        : "摄像头或手势模型加载失败。请检查摄像头和网络后重试。";
   } finally {
     $("start").disabled = $("keyboard").disabled = false;
   }
@@ -222,6 +235,15 @@ $("story-next").onclick = () => {
 };
 $("story-skip").onclick = closeStory;
 $("exit").onclick = () => finish();
+touchControls.onclick = event => {
+  if (mode !== "keyboard") return;
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button === touchBlast) {
+    if (state.energy === MAX_ENERGY) shockwave(state);
+  }
+  else strike(Number(button.dataset.lane));
+};
 $("music").onclick = () => {
   musicEnabled = !musicEnabled;
   $("music").setAttribute("aria-pressed", String(musicEnabled));
@@ -248,7 +270,7 @@ window.addEventListener("keydown", event => {
   if (mode !== "keyboard") return;
   const lane = ["KeyA", "KeyS", "KeyD", "KeyF", "KeyG"].indexOf(event.code);
   if (lane !== -1) strike(lane);
-  if (event.code === "Space" && event.target !== $("music")) {
+  if (event.code === "Space" && event.target !== $("music") && !touchControls.contains(event.target)) {
     event.preventDefault();
     shockwave(state);
   }
@@ -327,8 +349,10 @@ function draw(now) {
   if (game.dataset.screen === "menu" || game.dataset.screen === "result") return;
   const center = w * .5;
   const horizon = h * stationHorizon();
+  const dockTop = mode === "keyboard" && touchLayout.matches ? touchControls.offsetTop : h;
+  const near = Math.min(h * .94, Math.max(horizon + 28, dockTop - 12));
   const scale = depth => 1 / (1 + Math.max(0, depth) * 5);
-  const point = (lane, d) => [center + (lane - 2) * w * .135 * scale(d), horizon + (h * .94 - horizon) * scale(d)];
+  const point = (lane, d) => [center + (lane - 2) * w * .135 * scale(d), horizon + (near - horizon) * scale(d)];
   const effects = impact.active(now);
   const [shakeX, shakeY] = impact.offset(effects, now);
   ctx.translate(shakeX, shakeY);
@@ -445,10 +469,14 @@ function frame(now) {
   setText("health-value", `${state.health} / ${$("health").max}`);
   setText("energy-value", `${state.energy} / ${MAX_ENERGY}`);
   gauges.dataset.ready = String(Boolean(mode === "keyboard" || mode === "camera") && state.energy === MAX_ENERGY);
+  if (mode === "keyboard") {
+    const disabled = String(state.energy < MAX_ENERGY);
+    if (touchBlast.getAttribute("aria-disabled") !== disabled) touchBlast.setAttribute("aria-disabled", disabled);
+  }
   setText("combo", state.elapsed - state.feedbackAt < .32 && state.feedback ? state.feedback
     : state.chain > 1 && state.elapsed - state.chainAt < 1.55 ? `${state.chain} 连击` : "");
   if (now >= attackUntil) setText("attack-callout", "");
-  if (mode === "keyboard") setText("hint", "A S D F G · 从左到右出拳　｜　空格 · 冲击波");
+  if (mode === "keyboard") setText("hint", touchLayout.matches ? "" : "A S D F G · 从左到右出拳　｜　空格 · 冲击波");
   updateCameraHud(tracked);
   draw(now);
   requestAnimationFrame(frame);
