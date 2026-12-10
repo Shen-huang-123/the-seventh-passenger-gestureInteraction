@@ -2,11 +2,14 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const { networkInterfaces } = require("node:os");
+const { createHash } = require("node:crypto");
 
 const port = Number(process.env.PASSENGER_PORT || 7177);
 const lan = process.argv.includes("--lan");
 const serviceHeader = "X-Passenger-Game";
 const accessHeader = "X-Passenger-Access";
+const buildHeader = "X-Passenger-Server-Build";
+const build = createHash("sha256").update(fs.readFileSync(__filename)).digest("hex");
 
 function printLanUrls(port) {
   if (!lan) return;
@@ -100,6 +103,8 @@ const server = http.createServer((request, response) => {
       "Content-Type": file[1],
       [serviceHeader]: "seventh-passenger",
       [accessHeader]: lan ? "lan" : "local",
+      [buildHeader]: build,
+      "Cache-Control": "no-cache",
     }).end(data);
   });
 });
@@ -119,8 +124,14 @@ server.on("error", async (error) => {
       });
       const existingGame = response.ok && response.headers.get(serviceHeader) === "seventh-passenger";
       const existingLan = response.headers.get(accessHeader) === "lan";
+      const currentBuild = response.headers.get(buildHeader) === build;
       await response.body?.cancel();
       if (existingGame) {
+        if (!currentBuild) {
+          console.error(`${port} 端口正在运行旧版游戏服务。请关闭旧的启动窗口，再双击一键启动。`);
+          process.exitCode = 1;
+          return;
+        }
         if (!existingLan) {
           console.error("端口上的游戏服务仅限本机。请关掉旧服务，再双击一键启动。");
           process.exitCode = 1;
