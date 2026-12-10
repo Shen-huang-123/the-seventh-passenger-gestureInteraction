@@ -24,7 +24,7 @@ export function fingerPose(points, measure) {
     if (reach < knuckleReach * 1.04 || measure(base, end) < fingerLength * .7) curled++;
     if (reach >= knuckleReach * 1.12 && measure(base, end) >= fingerLength * .82) extended++;
   }
-  return { curled: curled >= 3, open: extended === fingerTips.length };
+  return { curled: curled >= 3, open: extended >= 3 && curled <= 1 };
 }
 
 export class PalmBlastTracker {
@@ -35,15 +35,20 @@ export class PalmBlastTracker {
   reset() {
     this.candidate = null;
     this.fired = false;
+    this.lastOpen = -Infinity;
   }
 
   sample(hands, ready, now) {
     const open = hands.find(hand => hand.open && this.candidate?.label === hand.label)
       ?? hands.find(hand => hand.open);
     if (!open) {
-      this.reset();
+      if (now - this.lastOpen > 120 || hands.some(hand => hand.label === this.candidate?.label && hand.curled)) {
+        this.reset();
+      }
       return false;
     }
+    if (now - this.lastOpen > 120) this.reset();
+    this.lastOpen = now;
     if (!ready || this.fired) {
       this.candidate = null;
       return false;
@@ -67,7 +72,7 @@ export class PunchTracker {
     this.tracks.clear();
   }
 
-  sample(hands, head, now) {
+  sample(hands, head, now, aspect = 1) {
     const punches = [];
     const aims = new Set();
     for (const [label, track] of this.tracks) {
@@ -106,7 +111,7 @@ export class PunchTracker {
         if ((point[axis] - end[axis]) * Math.sign(travel) > 0) end[axis] = point[axis];
         const retracted = axis === "size"
           ? point.size <= end.size - (end.size - start.size) * .56
-          : (point[axis] - start[axis]) * Math.sign(travel) <= span * .24;
+          : (point[axis] - start[axis]) * Math.sign(travel) <= span * (axis === "y" ? aspect : 1) * .24;
         if (now - end.time >= 55 && retracted) {
           track.strike = null;
           track.history = [point];
@@ -122,24 +127,27 @@ export class PunchTracker {
         const quick = duration < 42;
         const growth = (point.size - start.size) / span;
         const dx = point.x - start.x;
-        const dy = point.y - start.y;
+        const dy = (point.y - start.y) / aspect;
         const sweep = axis => {
-          const delta = (point[axis] - start[axis]) / span;
-          return Math.abs(delta) >= (quick ? .83 : .65) && Math.abs(delta) / duration >= .0048
-            && point.size >= start.size * .93
-            && (!recent || (point[axis] - recent[axis]) / span * Math.sign(delta) >= Math.abs(delta) * .32);
+          const vertical = axis === "y";
+          const basis = span * (vertical ? aspect : 1);
+          const delta = (point[axis] - start[axis]) / basis;
+          const threshold = vertical ? (quick ? .53 : .42) : (quick ? .83 : .65);
+          return Math.abs(delta) >= threshold && Math.abs(delta) / duration >= (vertical ? .0032 : .0048)
+            && point.size >= start.size * (vertical ? .75 : .93)
+            && (!recent || (point[axis] - recent[axis]) / basis * Math.sign(delta) >= Math.abs(delta) * .32);
         };
         const forward = growth >= Math.max(quick ? .085 : .05, start.size / span * (quick ? .20 : .13))
           && growth / duration >= .00045
           && (!recent || (point.size - recent.size) / span >= growth * .25);
         let axis;
         let kind;
-        if (Math.abs(dx) > Math.abs(dy) * 1.35 && sweep("x")) {
-          axis = "x";
-          kind = dx < 0 ? "leftHook" : "rightHook";
-        } else if (Math.abs(dy) > Math.abs(dx) * 1.35 && sweep("y")) {
+        if (Math.abs(dy) >= Math.abs(dx) * 1.10 && sweep("y")) {
           axis = "y";
           kind = dy < 0 ? "uppercut" : "downcut";
+        } else if (Math.abs(dx) > Math.abs(dy) * 1.15 && sweep("x")) {
+          axis = "x";
+          kind = dx < 0 ? "leftHook" : "rightHook";
         } else if (forward) {
           axis = "size";
           kind = "straight";
@@ -265,7 +273,7 @@ export class GestureInput {
       this.punchTracker.reset();
       this.palmBlast.reset();
     }
-    const attack = this.head ? this.punchTracker.sample(hands, this.head, now) : { punches: [], aims: [] };
+    const attack = this.head ? this.punchTracker.sample(hands, this.head, now, aspect) : { punches: [], aims: [] };
     const blast = Boolean(this.head && this.palmBlast.sample(hands, ready, now));
     this.draw(hands, ready);
     return { ...attack, blast, hands, frame: compositeHands ? this.frame : null, faceSpan: this.head?.span,
