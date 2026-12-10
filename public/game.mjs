@@ -428,6 +428,58 @@ function drawLocation(chapter, w, h, ratio) {
   }
 }
 
+function drawPlazaWater(w, horizon, near, point, effects, now) {
+  const time = state.elapsed;
+  const drops = touchLayout.matches ? 32 : 76;
+  ctx.save();
+  ctx.beginPath();
+  for (let i = 0; i < drops; i++) {
+    const depth = ((i * .618 + time * (.85 + i % 4 * .13)) % 1);
+    const x = w * (.03 + (i * .371 % 1) * .35 - depth * .025);
+    const y = horizon - (1 - depth) * horizon * .49;
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - 3, y + 5 + depth * 9);
+  }
+  ctx.strokeStyle = "#c1e2ec65";
+  ctx.stroke();
+
+  for (const enemy of state.enemies) {
+    if (enemy.flying) continue;
+    const stride = .38;
+    const age = (time - enemy.born) % stride;
+    if (age >= .25) continue;
+    // Place the splash behind the foot that already moved on.
+    const [x, y] = point(enemy.lane, enemy.depth + age * .14);
+    const size = 3 + 8 * (y - horizon) / Math.max(1, near - horizon);
+    ctx.globalAlpha = 1 - age / .25;
+    ctx.beginPath();
+    ctx.ellipse(x, y, size * (1 + age * 5), size * .3, 0, 0, 2 * Math.PI);
+    for (let drop = -2; drop <= 2; drop++) {
+      const offset = drop * size * (.35 + age * 3);
+      const lift = Math.sin(Math.PI * age / .25) * size * (1 - Math.abs(drop) * .16);
+      ctx.moveTo(x + offset, y - lift);
+      ctx.lineTo(x + offset * 1.12, y - lift + 2);
+    }
+    ctx.strokeStyle = "#bcd9deba";
+    ctx.stroke();
+  }
+
+  for (const effect of effects) {
+    if (effect.source !== "punch" && effect.source !== "collision") continue;
+    const age = (now - effect.time) / effect.duration;
+    ctx.globalAlpha = Math.max(0, 1 - age);
+    for (let ring = 0; ring < 4; ring++) {
+      const depth = effect.depth + age * .37 * ring;
+      const [x, y] = point(effect.lane, depth);
+      ctx.beginPath();
+      ctx.ellipse(x, y, (8 + age * 22) / (1 + depth), 2 + age * 2, 0, 0, 2 * Math.PI);
+      ctx.strokeStyle = "#def1efb0";
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 function draw(now) {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
@@ -480,6 +532,7 @@ function draw(now) {
   if (chapter.map) drawLocation(chapter, w, h, ratio);
   else ctx.drawImage(stationBackdrop(w, h, ratio), -12, -8, w + 24, h + 16);
   if (state.level === 0) drawStationMist(ctx, w, h, state.elapsed, reducedMotion.matches);
+  if (state.level === 1 && !reducedMotion.matches) drawPlazaWater(w, horizon, near, point, effects, now);
   if (state.level === 2 && announcedDoor !== null) {
     const doorX = w * [.16, .5, .84][announcedDoor];
     const beat = Math.max(0, state.spawnAt - state.elapsed) / 1.25;
