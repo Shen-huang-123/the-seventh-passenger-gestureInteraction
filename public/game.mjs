@@ -11,6 +11,7 @@ const game = $("game");
 const hud = document.querySelector(".hud");
 const battleControls = document.querySelector(".battle-controls");
 const score = $("score");
+const storyLine = $("story-line");
 const ctx = canvas.getContext("2d");
 const preview = $("camera").parentElement;
 const title = $("menu").querySelector("h1");
@@ -65,7 +66,14 @@ function updateStory() {
   setText("story-scene", scene);
   setText("story-count", `${index + 1} / ${lines.length}`);
   setText("story-speaker", speaker);
-  setText("story-line", line);
+  storyLine.textContent = line;
+  for (const animation of storyLine.getAnimations()) animation.cancel();
+  if (!reducedMotion.matches) {
+    storyLine.animate([{ opacity: .15 }, { opacity: 1 }], {
+      duration: 320,
+      easing: "cubic-bezier(.25, .46, .45, .94)",
+    });
+  }
   setText("story-next", index === lines.length - 1 ? exitLabel : "继续");
 }
 
