@@ -411,6 +411,12 @@ button:disabled { opacity: .6; cursor: default; }
   white-space: nowrap;
 }
 .story-glyph { animation: story-reveal 160ms ease-out both; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-screen="story"] #station,
+  .story:not([hidden]) .story-panel {
+    animation: story-reveal 360ms ease-out both;
+  }
+}
 @keyframes story-reveal {
   from { opacity: 0; }
   to { opacity: 1; }

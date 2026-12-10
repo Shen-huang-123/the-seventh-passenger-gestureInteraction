@@ -12,6 +12,7 @@ const hud = document.querySelector(".hud");
 const battleControls = document.querySelector(".battle-controls");
 const score = $("score");
 const storyLine = $("story-line");
+const dialogueText = storyLine.parentElement;
 const ctx = canvas.getContext("2d");
 const preview = $("camera").parentElement;
 const title = $("menu").querySelector("h1");
@@ -54,7 +55,7 @@ const departure = [
 ];
 
 function showStory(scene, lines, exitLabel, onDone) {
-  dialogue = { scene, lines, exitLabel, onDone, index: 0 };
+  dialogue = { scene, lines, exitLabel, onDone, index: 0, fading: false, reflectionAt: null };
   game.dataset.screen = "story";
   $("menu").hidden = true;
   $("story").hidden = false;
@@ -91,6 +92,31 @@ function closeStory() {
   dialogue = null;
   $("story").hidden = true;
   onDone();
+}
+
+async function advanceStory() {
+  const current = dialogue;
+  if (!current || current.fading) return;
+  current.fading = true;
+  const last = current.index === current.lines.length - 1;
+  if (!reducedMotion.matches) {
+    const target = last ? $("story") : dialogueText;
+    const fade = target.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: last ? 200 : 140, easing: "ease-in"
+    });
+    await fade.finished;
+    if (dialogue !== current) return;
+  }
+  if (last) {
+    closeStory();
+    return;
+  }
+  current.index++;
+  current.fading = false;
+  updateStory();
+  if (!reducedMotion.matches) {
+    dialogueText.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
+  }
 }
 
 function syncMusic() {
@@ -229,10 +255,7 @@ $("keyboard").onclick = () => {
     begin("keyboard");
   });
 };
-$("story-next").onclick = () => {
-  if (++dialogue.index === dialogue.lines.length) closeStory();
-  else updateStory();
-};
+$("story-next").onclick = advanceStory;
 $("story-skip").onclick = closeStory;
 $("exit").onclick = () => finish();
 touchControls.onclick = event => {
@@ -339,8 +362,13 @@ function draw(now) {
       const scale = Math.max(w / imageWidth, h / imageHeight);
       const cropWidth = w / scale;
       const cropHeight = h / scale;
+      dialogue.reflectionAt ??= now;
+      const opacity = reducedMotion.matches ? 1 : Math.min(1, (now - dialogue.reflectionAt) / 500);
+      if (opacity < 1) ctx.drawImage(stationBackdrop(w, h, ratio), 0, 0, w, h);
+      ctx.globalAlpha = opacity;
       ctx.drawImage(reflection, (imageWidth - cropWidth) * .78, (imageHeight - cropHeight) * .45,
         cropWidth, cropHeight, 0, 0, w, h);
+      ctx.globalAlpha = 1;
     } else {
       ctx.drawImage(stationBackdrop(w, h, ratio), 0, 0, w, h);
     }
