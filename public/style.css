@@ -287,7 +287,6 @@ button:disabled { opacity: .6; cursor: default; }
 .battle-controls { position: absolute; right: var(--edge); bottom: 18px; display: flex; gap: 8px; }
 .battle-controls button { min-height: 38px; font-size: .78rem; }
 #music[aria-pressed="false"] { color: var(--muted); }
-[hidden], #hint:empty { display: none; }
 
 .story {
   position: absolute;
@@ -312,6 +311,7 @@ button:disabled { opacity: .6; cursor: default; }
 #story-speaker { color: var(--amber); font-size: 1rem; }
 #story-line { min-height: 3.4em; margin: 8px 0 16px; font-size: clamp(1rem, 2.2vw, 1.25rem); line-height: 1.65; }
 .story-actions { justify-content: flex-end; flex-wrap: wrap; }
+.story[hidden], [hidden], #hint:empty { display: none; }
 
 @media (max-width: 680px) {
   main[data-screen="menu"], main[data-screen="result"] { min-height: 440px; }
