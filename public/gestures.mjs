@@ -109,10 +109,9 @@ export class PunchTracker {
         const { start, end, axis } = track.strike;
         const travel = end[axis] - start[axis];
         if ((point[axis] - end[axis]) * Math.sign(travel) > 0) end[axis] = point[axis];
-        const retracted = axis === "size"
-          ? point.size <= end.size - (end.size - start.size) * .56
-          : (point[axis] - start[axis]) * Math.sign(travel) <= span * (axis === "y" ? aspect : 1) * .24;
-        if (now - end.time >= 55 && retracted) {
+        const retreat = (end[axis] - point[axis]) * Math.sign(travel);
+        const retracted = retreat >= Math.abs(end[axis] - start[axis]) * (axis === "size" ? .46 : .52);
+        if (now - end.time >= 44 && retracted) {
           track.strike = null;
           track.history = [point];
         }
@@ -154,7 +153,9 @@ export class PunchTracker {
         } else {
           continue;
         }
-        punches.push({ lane: track.lane, kind });
+        const sideways = axis === "x" && Math.abs(dx) >= Math.abs(dy) * 1.4;
+        const intent = axis === "x" && forward && !sideways ? "straight" : kind;
+        punches.push({ lane: track.lane, kind, intent });
         track.strike = { start, end: point, axis };
         track.history = [];
         break;

@@ -708,11 +708,12 @@ function updateCameraHud(tracked) {
     const complete = practiced.size === practiceCards.size;
     setText("practice-title", !tracked ? "先对准摄像头" : complete ? "手势就绪" : "试挥拳和张掌");
     setText("practice-note", !tracked ? "让脸进入取景框，留出双手挥拳的空间。"
-      : gesture.handCount === 0 ? "把手移进取景框，画面会显示你的手。"
+      : gesture.handCount === 0 ? "没看到手。把手移回取景框，再握拳挥出。"
         : "前挥、上下勾、左右扫都能出拳。原地张开一只手可以试放冲击波。");
     setText("fight", complete ? "进入站台" : "跳过练习，开始战斗");
   } else {
     setText("hint", !tracked ? "追踪中断 · 战斗暂停，请回到取景框"
+      : gesture.handCount === 0 ? "未检测到手 · 将手移回取景框"
       : state.energy === MAX_ENERGY ? "能量已满 · 张开一只手释放冲击波"
         : "直拳打最近 · 左右摆拳打对应一侧");
   }
@@ -730,7 +731,7 @@ function frame(now) {
         if (sample.frame) firstPersonHands.update(sample.frame, sample.hands, sample.faceSpan, now);
         if (sample.punches.length) {
           const names = [...new Set(sample.punches.map(({ kind }) => punchNames[kind]))];
-          setText("attack-callout", names.join(" + "));
+          setText("attack-callout", (mode === "practice" ? "已识别 · " : "") + names.join(" + "));
           attackUntil = now + 490;
         }
         if (mode === "practice") {
@@ -748,13 +749,16 @@ function frame(now) {
           let hit = false;
           // Resolve side punches first so a simultaneous straight can pick a different enemy.
           const isWide = ({ kind }) => kind !== "leftHook" && kind !== "rightHook";
-          const ordered = [...sample.punches].sort((a, b) => Number(isWide(a)) - Number(isWide(b)));
+          const ordered = sample.punches.map(({ kind, intent }) => ({ kind: intent ?? kind }))
+            .sort((a, b) => Number(isWide(a)) - Number(isWide(b)));
           for (const { kind } of ordered) {
             if (strike(null, kind)) hit = true;
           }
-          if (hit) state.feedback = "";
+          state.feedback = hit ? "" : sample.punches.length ? "识别到出拳 · 范围内无目标" : state.feedback;
           if (sample.blast) {
             launchPalmShot(sample.blastHand, now);
+            setText("attack-callout", "张掌 · 光弹发射");
+            attackUntil = now + PALM_FLIGHT;
           }
         }
       }
