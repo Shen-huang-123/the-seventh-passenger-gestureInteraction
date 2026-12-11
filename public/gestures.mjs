@@ -63,6 +63,28 @@ export class PalmBlastTracker {
   }
 }
 
+export class RescueGesture {
+  sample(hands, now) {
+    if (this.label !== undefined) {
+      const hand = hands.find(hand => hand.label === this.label);
+      if (!hand && now - this.openedAt < 250) return false;
+      if (now - this.openedAt < 2000 && hand && Math.abs(hand.x - this.x) < .2) {
+        if (hand.curled && !hand.open) return true;
+        if (hand.open) this.openedAt = now;
+        return false;
+      }
+      this.label = undefined;
+    }
+    const hand = hands.find(hand => hand.open && Math.abs(hand.x - .5) < .24);
+    if (hand) {
+      this.label = hand.label;
+      this.openedAt = now;
+      this.x = hand.x;
+    }
+    return false;
+  }
+}
+
 export class PunchTracker {
   constructor() {
     this.tracks = new Map();

@@ -1,5 +1,5 @@
 import { createCombat, crawlerSurging, punch, punchTarget, shockwave, tick, upcomingDoor, MAX_ENERGY, WAVE_COUNT, LANE_COUNT } from "./combat.mjs";
-import { GestureInput } from "./gestures.mjs";
+import { GestureInput, RescueGesture } from "./gestures.mjs";
 import { ImpactFeedback } from "./impact.mjs";
 import { drawStationMist, stationBackdrop, stationHorizon } from "./station.mjs";
 import { drawMonsterSprite } from "./monsters.mjs";
@@ -36,6 +36,8 @@ let lastFrame = performance.now();
 let attackUntil = 0;
 let musicEnabled = true;
 let dialogue = null;
+let rescue = null;
+let nextAmbience = 0;
 let palmShot = null;
 const PALM_FLIGHT = 360;
 
@@ -138,6 +140,12 @@ const chapters = [
       ["我", "我摸到衣袋里那张硬纸票。缺的那个角，还卡在他的袖缝里。"],
       ["门后的人", "先过来。你听，车还在等。"],
       ["场景", "门后响起列车关门的三声短鸣。他的手依旧抵在那里。"],
+    ] },
+  { name: "最后一班车", scene: "终章 · 两个人一起下车",
+    still: artwork("window-reflection.png"), cropHeight: .775, focus: .78,
+    lines: [
+      ["场景", "第五个人踏上站台。车厢里只剩下你们两个，门却开始合拢。"],
+      ["同伴", "这次别替我下车。把手给我。"],
     ] },
 ];
 
@@ -243,6 +251,7 @@ function strike(lane, kind) {
 }
 
 function begin(selected, level = 0) {
+  nextAmbience = 0;
   const previous = state;
   state = createCombat(level);
   if (level > 0) {
@@ -282,6 +291,8 @@ function begin(selected, level = 0) {
 }
 
 function finish(message = "") {
+  rescue = null;
+  $("rescue").hidden = true;
   const result = state.result;
   mode = null;
   attackUntil = 0;
@@ -299,7 +310,7 @@ function finish(message = "") {
   battleControls.hidden = true;
   $("hint").textContent = "";
   $("menu").hidden = false;
-  title.textContent = result === "won" ? "穿过钟楼" : result === "lost" ? "留在" + chapters[state.level].name : "第七位乘客";
+  title.textContent = result === "won" ? "七位乘客均已下车" : result === "lost" ? "留在" + chapters[state.level].name : "第七位乘客";
   if (result) $("brief").textContent = `击倒 ${state.total} 只 · 最高 ${state.best} 连击`;
   else $("brief").innerHTML = initialBrief;
   $("status").textContent = message;
@@ -317,10 +328,50 @@ function clearChapter() {
   setText("attack-callout", "");
   impact.clear();
   syncMusic();
-  showStory(chapter.scene, chapter.lines, next ? "前往" + next.name : "查看结算", () => {
-    if (next) begin(selected, level + 1);
-    else finish();
+  showStory(chapter.scene, chapter.lines, next ? "前往" + next.name : "走向车门", () => {
+    if (next) {
+      if (level === 2) showStory("终章 · 守住车门", [
+        ["同伴", "我挡着门。你守住这边，让他们先过去。"],
+        ["场景", "第一个乘客迈下车，站台深处也响起了脚步。"],
+      ], "守住车门", () => begin(selected, level + 1));
+      else begin(selected, level + 1);
+    } else {
+      rescue = new RescueGesture();
+      game.dataset.screen = "rescue";
+      $("rescue").hidden = false;
+      setText("rescue-note", input ? "把张开的手伸到画面中央，再握拳拉住他。" : "伸手拉住他，一起下车。");
+      $("rescue-grab").focus();
+      impact.play(620, 510, .2, .10, "sine");
+    }
   }, chapter);
+}
+
+function takeHand() {
+  if (!rescue) return;
+  rescue = null;
+  $("rescue").hidden = true;
+  showStory("终章 · 两个人一起下车", [
+    ["场景", "你拉住他的手。两个人一起跨过门槛，门在身后合上。"],
+    ["站台广播", "七位乘客均已下车。"],
+  ], "查看结算", finish, chapters.at(-1));
+}
+$("rescue-grab").onclick = takeHand;
+
+for (const [kind, card] of practiceCards) {
+  const retry = document.createElement("button");
+  retry.type = "button";
+  retry.className = "gesture-retry";
+  retry.textContent = "重试";
+  retry.setAttribute("aria-label", "重试" + (punchNames[kind] ?? "张掌"));
+  retry.onclick = () => {
+    practiced.delete(kind);
+    delete card.dataset.done;
+    card.querySelector(".gesture-state").textContent = "待识别";
+    setText("practice-count", `${practiced.size} / ${practiceCards.size}`);
+    setText("attack-callout", "请重试 · " + (punchNames[kind] ?? "张掌"));
+    attackUntil = performance.now() + 1300;
+  };
+  card.append(retry);
 }
 
 async function openCamera() {
@@ -551,6 +602,19 @@ function draw(now) {
     canvas.height = Math.round(h * ratio);
   }
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  if (rescue) {
+    const chapter = chapters.at(-1);
+    const still = chapter.still;
+    if (still.naturalWidth) {
+      const sourceHeight = still.naturalHeight * chapter.cropHeight;
+      const scale = Math.max(w / still.naturalWidth, h / sourceHeight);
+      const sw = w / scale;
+      const sh = h / scale;
+      ctx.drawImage(still, (still.naturalWidth - sw) * chapter.focus, (sourceHeight - sh) * .42, sw, sh, 0, 0, w, h);
+    } else drawLocation(chapter, w, h, ratio);
+    firstPersonHands.draw(ctx, w, h, now);
+    return;
+  }
   if (game.dataset.screen === "story") {
     const chapter = dialogue.chapter;
     const still = chapter?.still;
@@ -722,6 +786,19 @@ function updateCameraHud(tracked) {
 function frame(now) {
   const dt = Math.min(.05, (now - lastFrame) / 1000);
   lastFrame = now;
+  if (rescue && input && !document.hidden) {
+    try {
+      const sample = input.sample(now, false, true);
+      if (sample?.frame) firstPersonHands.update(sample.frame, sample.hands, sample.faceSpan, now);
+      if (sample?.hasFace && rescue.sample(sample.hands, now)) takeHand();
+      else if (sample) setText("rescue-note", rescue.label !== undefined
+        ? "手已经伸到了。现在握拳拉住他。" : "把张开的手伸到画面中央，再握拳。");
+    } catch {
+      input.stop();
+      input = null;
+      setText("rescue-note", "摄像头已中断。点「拉住他」继续。");
+    }
+  }
   if (input && mode && !document.hidden) {
     try {
       const sample = input.sample(now, mode === "practice" || state.energy >= MAX_ENERGY, true);
@@ -787,10 +864,17 @@ function frame(now) {
       impact.play(419, 412, .55, .10, "sine", pan);
     }
     announcedDoor = door;
+    if (musicEnabled && state.elapsed >= nextAmbience) {
+      const level = state.level;
+      nextAmbience = state.elapsed + [2.5, .64, 3.8, 1.8][level];
+      if (level === 1) impact.play(740, 380, .12, .035, "sine", Math.sin(state.elapsed));
+      else impact.crack(level === 2 ? .55 : .42, .038, 0, [370, 0, 230, 560][level]);
+    }
     if (state.result === "won") clearChapter();
     else if (state.result) finish();
   }
-  const doorHint = announcedDoor === null ? "" : " · " + doorNames[announcedDoor];
+  const doorHint = state.level === 3 ? ` · 已下车 ${[0, 2, 4][state.wave]} / 5`
+    : announcedDoor === null ? "" : " · " + doorNames[announcedDoor];
   setText("wave", `第 ${state.wave + 1} / ${WAVE_COUNT} 波${doorHint}`);
   $("health").value = state.health;
   $("energy").value = state.energy;

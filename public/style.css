@@ -363,6 +363,9 @@ button:disabled { opacity: .6; cursor: default; }
 }
 .gesture-list b { color: var(--amber); }
 .gesture-state { grid-column: 1 / -1; color: var(--muted); font-size: .68rem; }
+.gesture-retry { grid-column: 1 / -1; min-height: 32px; padding: 3px 8px; font-size: .68rem; }
+.gesture-list:not(:has([data-done="true"])) .gesture-retry { visibility: hidden; }
+#rescue-grab { min-height: 48px; padding-inline: 14px; color: var(--control-warm); border-bottom: 1px solid currentColor; }
 .gesture-list [data-done="true"] { border-color: #6ec5b290; background: #163435; }
 .gesture-list [data-done="true"] b, .gesture-list [data-done="true"] .gesture-state { color: var(--teal); }
 .preview.calibrating { width: min(43vw, 600px, 67vh); top: 20%; bottom: auto; }
