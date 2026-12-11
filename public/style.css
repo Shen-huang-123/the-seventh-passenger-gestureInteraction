@@ -119,16 +119,22 @@ h1 {
   letter-spacing: .045em;
   text-shadow: 0 2px 8px #030607;
 }
-.controls { display: grid; width: min(100%, 308px); gap: 8px; }
+.controls {
+  display: grid;
+  width: min(100%, 308px);
+  border-block: 1px solid #a69d8147;
+}
 .menu .controls button {
   justify-content: space-between;
-  min-height: 56px;
-  padding: 8px 15px 8px 13px;
-  border: 1px solid var(--control-edge);
-  border-left-width: 3px;
+  min-height: 61px;
+  padding: 8px 15px 8px 12px;
+  border: 0;
+  background: transparent;
   color: var(--paper);
   text-align: left;
+  text-shadow: 0 2px 8px #000;
 }
+.menu .controls button + button { border-top: 1px solid #a69d8138; }
 .menu .controls strong, .menu .controls small { display: block; }
 .menu .controls strong { font-size: .97rem; font-weight: 600; letter-spacing: .045em; }
 .menu .controls small { margin-top: 4px; color: #c0cbc8; font-size: .77rem; font-weight: 400; line-height: 1.35; }
@@ -140,10 +146,13 @@ h1 {
   border: solid currentColor;
   border-width: 1px 1px 0 0;
   transform: rotate(45deg);
+  opacity: .65;
 }
-.menu .controls #start { border-left-color: var(--control-warm); background-color: #26231bf2; color: #f4e4c6; }
-.menu .controls #start:hover { background-color: #322d23; }
-.menu .controls #keyboard { border-left-color: #848b80; }
+.menu .controls #start { color: #ead1a6; }
+.menu .controls button:hover, .menu .controls button:focus-visible {
+  background: linear-gradient(90deg, #b6a17c25, #15171300);
+  color: #fff1d5;
+}
 button {
   display: inline-flex;
   align-items: center;
@@ -358,7 +367,14 @@ button:disabled { opacity: .6; cursor: default; }
 .gesture-list [data-done="true"] b, .gesture-list [data-done="true"] .gesture-state { color: var(--teal); }
 .preview.calibrating { width: min(43vw, 600px, 67vh); top: 20%; bottom: auto; }
 .battle-controls { position: absolute; right: var(--edge); bottom: 18px; display: flex; gap: 8px; }
-.battle-controls button { min-height: 38px; font-size: .78rem; }
+.battle-controls button {
+  min-height: 38px;
+  border: 0;
+  border-bottom: 1px solid #9a92755c;
+  background: #0b1011d6;
+  font-size: .78rem;
+}
+.battle-controls button:hover { border-bottom-color: var(--control-warm); }
 .touch-controls { display: none; }
 #music[aria-pressed="false"] { color: var(--muted); }
 
@@ -445,7 +461,7 @@ button:disabled { opacity: .6; cursor: default; }
   padding-inline: 12px;
   border-bottom: 1px solid var(--control-warm);
   color: #ead4ae;
-  background: var(--control-grain) var(--control-face);
+  background: transparent;
 }
 #story-next kbd {
   padding: 3px 6px;
