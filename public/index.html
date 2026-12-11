@@ -46,6 +46,11 @@
         <li data-gesture="rightHook"><b aria-hidden="true">→</b>右摆拳<span class="gesture-state">待识别</span></li>
         <li data-gesture="blast"><b aria-hidden="true">✦</b>张掌<span class="gesture-state">待识别</span></li>
       </ul>
+      <button id="calibrate" class="secondary" type="button">方向拳校准</button>
+      <section id="calibration" aria-label="方向拳校准" hidden>
+        <p id="calibration-progress" role="status"></p>
+        <button id="calibration-record" class="secondary" type="button">记录本次</button>
+      </section>
       <button id="fight" class="secondary" disabled>进入站台</button>
     </section>
     <footer id="hint"></footer>

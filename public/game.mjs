@@ -43,6 +43,10 @@ try {
   if (Array.isArray(saved)) for (const level of saved) if (Number.isInteger(level) && level >= 0 && level < 4) clearedChapters.add(level);
 } catch {}
 let rescue = null;
+let calibration = null;
+const calibrationMoves = ["uppercut", "downcut", "leftHook", "rightHook"];
+let doorThreat = false;
+let exitLightAt = null;
 let nextAmbience = 0;
 let palmShot = null;
 const PALM_FLIGHT = 360;
@@ -148,7 +152,7 @@ const chapters = [
       ["场景", "门后响起列车关门的三声短鸣。他的手依旧抵在那里。"],
     ] },
   { name: "最后一班车", scene: "终章 · 两个人一起下车",
-    still: artwork("window-reflection.png"), cropHeight: .775, focus: .78,
+    still: artwork("gate-hand.jpg"), focus: .64,
     lines: [
       ["场景", "第五个人踏上站台。车厢里只剩下你们两个，门却开始合拢。"],
       ["同伴", "这次别替我下车。把手给我。"],
@@ -257,6 +261,10 @@ function strike(lane, kind) {
 }
 
 function begin(selected, level = 0, carry = false) {
+  doorThreat = false;
+  exitLightAt = null;
+  calibration = null;
+  $("calibration").hidden = true;
   nextAmbience = 0;
   const previous = state;
   state = createCombat(level);
@@ -359,12 +367,42 @@ function takeHand() {
   recordClear(state.level);
   rescue = null;
   $("rescue").hidden = true;
+  exitLightAt = performance.now();
   showStory("终章 · 两个人一起下车", [
     ["场景", "你拉住他的手。两个人一起跨过门槛，门在身后合上。"],
     ["站台广播", "七位乘客均已下车。"],
   ], "查看结算", finish, chapters.at(-1));
 }
 $("rescue-grab").onclick = takeHand;
+
+function showCalibration() {
+  const { results, detected } = calibration;
+  const expected = calibrationMoves[Math.floor(results.length / 10)];
+  if (expected) {
+    setText("calibration-progress", `${punchNames[expected]} ${results.length % 10 + 1} / 10 · ${detected ? "识别为 " + punchNames[detected] : "本次尚未识别"}`);
+  } else {
+    const summary = calibrationMoves.map((kind, i) => {
+      const attempts = results.slice(i * 10, i * 10 + 10);
+      const missed = attempts.filter(value => !value).length;
+      const correct = attempts.filter(value => value === kind).length;
+      return `${punchNames[kind]} ${correct}/10 · 串拳 ${10 - missed - correct} · 漏判 ${missed}`;
+    });
+    setText("calibration-progress", summary.join("｜"));
+  }
+  $("calibration-record").disabled = !expected;
+}
+
+$("calibrate").onclick = () => {
+  calibration = { results: [], detected: null };
+  $("calibration").hidden = false;
+  showCalibration();
+};
+$("calibration-record").onclick = () => {
+  if (!calibration || calibration.results.length >= 40) return;
+  calibration.results.push(calibration.detected);
+  calibration.detected = null;
+  showCalibration();
+};
 
 function recordClear(level) {
   clearedChapters.add(level);
@@ -657,7 +695,7 @@ function draw(now) {
     const chapter = chapters.at(-1);
     const still = chapter.still;
     if (still.naturalWidth) {
-      const sourceHeight = still.naturalHeight * chapter.cropHeight;
+      const sourceHeight = still.naturalHeight * (chapter.cropHeight ?? 1);
       const scale = Math.max(w / still.naturalWidth, h / sourceHeight);
       const sw = w / scale;
       const sh = h / scale;
@@ -684,6 +722,14 @@ function draw(now) {
       ctx.globalAlpha = 1;
     } else {
       drawLocation(chapter, w, h, ratio);
+    }
+    if (exitLightAt !== null) {
+      const progress = reducedMotion.matches ? 1 : Math.min(1, (now - exitLightAt) / 1100);
+      const coolLight = ctx.createLinearGradient(0, 0, w, 0);
+      coolLight.addColorStop(0, "transparent");
+      coolLight.addColorStop(1, `rgba(170,212,219,${progress * .24})`);
+      ctx.fillStyle = coolLight;
+      ctx.fillRect(0, 0, w, h);
     }
     return;
   }
@@ -803,6 +849,41 @@ function draw(now) {
     const size = Math.min(h * .32, w * .16) * scale(enemy.depth);
     drawEnemy(enemy, x, y, size, h);
   }
+  if (state.level === 3 && game.dataset.screen === "fight") {
+    const [doorX, doorY] = point(4.7, .3);
+    const size = Math.min(w, h);
+    const traveler = state.nextWave !== null ? Math.max(0, Math.min(1, 1 - (state.nextWave - state.elapsed) / 1.25)) : 0;
+    ctx.save();
+    if (doorThreat) {
+      const glow = ctx.createRadialGradient(doorX, doorY - size * .14, 0, doorX, doorY - size * .14, size * .18);
+      glow.addColorStop(0, "#ba342865");
+      glow.addColorStop(1, "transparent");
+      ctx.fillStyle = glow;
+      ctx.fillRect(doorX - size * .18, doorY - size * .32, size * .36, size * .36);
+    }
+    const silhouette = (x, y, scale) => {
+      ctx.fillStyle = "#0c1013";
+      ctx.strokeStyle = "#788689";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(x, y - scale * .77, scale * .11, scale * .13, 0, 0, Math.PI * 2);
+      ctx.ellipse(x, y - scale * .36, scale * .22, scale * .34, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    };
+    silhouette(doorX, doorY, size * .18);
+    if (traveler > 0 && traveler < 1) {
+      const count = state.wave === 2 ? 1 : 2;
+      for (let index = 0; index < count; index++) {
+        const step = Math.max(0, Math.min(1, traveler * 1.5 - index * .46));
+        if (step > 0 && step < 1) {
+          ctx.globalAlpha = Math.sin(Math.PI * step);
+          silhouette(doorX - step * w * .30, doorY + step * h * .08, size * .14);
+        }
+      }
+    }
+    ctx.restore();
+  }
 
   impact.draw(ctx, effects, now, (lane, depth) => [...point(lane, depth), Math.min(h * .32, w * .16) * scale(depth)]);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -863,6 +944,10 @@ function frame(now) {
           attackUntil = now + 490;
         }
         if (mode === "practice") {
+          if (calibration && calibration.results.length < 40 && !calibration.detected && sample.punches.length) {
+            calibration.detected = sample.punches[0].kind;
+            showCalibration();
+          }
           if (sample.punches.length) {
             for (const { kind } of sample.punches) markPracticeMove(kind);
             impact.receive(sample.punches.map(punch => ({ ...punch, source: "punch", depth: .48 })), now);
@@ -915,6 +1000,9 @@ function frame(now) {
       impact.play(419, 412, .55, .10, "sine", pan);
     }
     announcedDoor = door;
+    const imminent = state.level === 3 && state.enemies.some(enemy => !enemy.flying && enemy.type === "brute" && enemy.depth < .30);
+    if (imminent && !doorThreat) impact.play(540, 440, .28, .14, "triangle");
+    doorThreat = imminent;
     if (musicEnabled && state.elapsed >= nextAmbience) {
       const level = state.level;
       nextAmbience = state.elapsed + [2.5, .64, 3.8, 1.8][level];
@@ -924,7 +1012,7 @@ function frame(now) {
     if (state.result === "won") clearChapter();
     else if (state.result) finish();
   }
-  const doorHint = state.level === 3 ? ` · 已下车 ${[0, 2, 4][state.wave]} / 5`
+  const doorHint = state.level === 3 ? ` · 已下车 ${[0, 2, 4][state.wave]} / 5${doorThreat ? " · 门口告急" : ""}`
     : announcedDoor === null ? "" : " · " + doorNames[announcedDoor];
   setText("wave", `第 ${state.wave + 1} / ${WAVE_COUNT} 波${doorHint}`);
   $("health").value = state.health;

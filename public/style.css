@@ -396,6 +396,9 @@ button:disabled { opacity: .6; cursor: default; }
 .gesture-retry { grid-column: 1 / -1; min-height: 32px; padding: 3px 8px; font-size: .68rem; }
 .gesture-list:not(:has([data-done="true"])) .gesture-retry { visibility: hidden; }
 #rescue-grab { min-height: 48px; padding-inline: 14px; color: var(--control-warm); border-bottom: 1px solid currentColor; }
+#calibration { margin-block: 8px; padding: 8px 0; border-block: 1px solid var(--line); }
+#calibration-progress { margin: 0 0 7px; color: var(--paper); font-size: .8rem; line-height: 1.55; }
+#calibration-record, #calibrate { min-height: 36px; padding: 4px 10px; font-size: .8rem; }
 .gesture-list [data-done="true"] { border-color: #6ec5b290; background: #163435; }
 .gesture-list [data-done="true"] b, .gesture-list [data-done="true"] .gesture-state { color: var(--teal); }
 .preview.calibrating { width: min(43vw, 600px, 67vh); top: 20%; bottom: auto; }
