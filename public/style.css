@@ -7,6 +7,10 @@
   --amber: #f6c36f;
   --teal: #83d6c4;
   --line: #74949055;
+  --control-face: #141817ed;
+  --control-edge: #77746a99;
+  --control-warm: #d3bc91;
+  --control-grain: repeating-linear-gradient(174deg, #fff0 0 3px, #d6cdb808 4px, #0002 5px, #fff0 7px);
   --edge: clamp(20px, 5.3vw, 92px);
   --mono: "IBM Plex Mono", Consolas, monospace;
   color: var(--paper);
@@ -115,15 +119,13 @@ h1 {
   letter-spacing: .045em;
   text-shadow: 0 2px 8px #030607;
 }
-.controls { display: grid; width: min(100%, 308px); gap: 6px; }
+.controls { display: grid; width: min(100%, 308px); gap: 8px; }
 .menu .controls button {
   justify-content: space-between;
   min-height: 56px;
   padding: 8px 15px 8px 13px;
-  border: 1px solid transparent;
-  border-left-width: 2px;
-  border-radius: 0;
-  background: #0a1214b8;
+  border: 1px solid var(--control-edge);
+  border-left-width: 3px;
   color: var(--paper);
   text-align: left;
 }
@@ -139,12 +141,9 @@ h1 {
   border-width: 1px 1px 0 0;
   transform: rotate(45deg);
 }
-.menu .controls #start { border-left-color: #e0bd83; background: #211d16dd; color: #f2d7a8; }
-.menu .controls #keyboard { border-left-color: #81918d80; }
-.menu .controls button:hover, .menu .controls button:focus-visible {
-  border-color: #d4b985a8;
-  background: #30271ce8;
-}
+.menu .controls #start { border-left-color: var(--control-warm); background-color: #26231bf2; color: #f4e4c6; }
+.menu .controls #start:hover { background-color: #322d23; }
+.menu .controls #keyboard { border-left-color: #848b80; }
 button {
   display: inline-flex;
   align-items: center;
@@ -152,19 +151,18 @@ button {
   gap: 22px;
   min-height: 48px;
   padding: 0.75em 1.15em;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  color: #20190c;
-  background: var(--amber);
+  border: 1px solid var(--control-edge);
+  border-radius: 1px;
+  color: var(--paper);
+  background: var(--control-grain) var(--control-face);
   cursor: pointer;
   font: inherit;
   font-weight: 750;
   transition: background-color .15s ease-out, border-color .15s ease-out;
 }
-button:hover { background: #ffda97; }
-button.secondary { color: var(--paper); border-color: #829a9277; background: #101e20e8; }
-button.secondary:hover { border-color: var(--teal); background: #223435; }
-button:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; }
+button:hover { background-color: #282b26; border-color: #b4a58a; }
+button:enabled:active { background-color: #0f110f; }
+button:focus-visible { outline: 2px solid var(--control-warm); outline-offset: 3px; }
 button:disabled { opacity: .6; cursor: default; }
 #status { max-width: 34em; min-height: 1.55em; margin: 14px 0 0; line-height: 1.55; color: #f7ce87; font-size: .875rem; }
 .input-guide {
@@ -442,7 +440,13 @@ button:disabled { opacity: .6; cursor: default; }
   font-weight: 600;
 }
 #story-skip { color: #b6c2bf; font-weight: 450; }
-#story-next { gap: 10px; color: #eac68e; }
+#story-next {
+  gap: 10px;
+  padding-inline: 12px;
+  border-bottom: 1px solid var(--control-warm);
+  color: #ead4ae;
+  background: var(--control-grain) var(--control-face);
+}
 #story-next kbd {
   padding: 3px 6px;
   border: 1px solid #caa77372;
@@ -512,16 +516,13 @@ button:disabled { opacity: .6; cursor: default; }
   .touch-controls button {
     min-height: 52px;
     padding: 3px;
-    border: 1px solid #637c78;
-    border-radius: 5px;
-    color: var(--paper);
-    background: #111e20;
+    border-color: var(--control-edge);
     font-size: .82rem;
     touch-action: manipulation;
   }
-  .touch-controls button:active { border-color: var(--amber); background: #413423; }
-  #touch-blast[aria-disabled="true"] { color: #9aada8; border-color: var(--line); background: #101719; }
-  #touch-blast[aria-disabled="false"] { color: #1b140a; border-color: var(--amber); background: var(--amber); }
+  .touch-controls button:active { border-color: var(--control-warm); background-color: #312b20; }
+  #touch-blast[aria-disabled="true"] { color: #aeb8b2; border-color: var(--line); background-color: #131615; }
+  #touch-blast[aria-disabled="false"] { color: #f3dfba; border-color: var(--control-warm); background-color: #342a1b; }
   #story-next kbd { display: none; }
   .story { padding-bottom: max(20px, env(safe-area-inset-bottom)); }
 }
