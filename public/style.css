@@ -463,6 +463,29 @@ button:disabled { opacity: .6; cursor: default; }
   .story:not([hidden]) .story-panel {
     animation: story-reveal 360ms ease-out both;
   }
+  .menu:not([hidden]) .chapter,
+  .menu:not([hidden]) h1,
+  .menu:not([hidden]) #brief,
+  .menu:not([hidden]) .controls,
+  .menu:not([hidden]) #chapter-select {
+    animation: interface-arrive 440ms cubic-bezier(.16, 1, .3, 1) both;
+    animation-delay: var(--arrival-delay, 0ms);
+  }
+  .menu h1 { --arrival-delay: 55ms; }
+  .menu #brief { --arrival-delay: 95ms; }
+  .menu .controls, .menu #chapter-select { --arrival-delay: 135ms; }
+  #chapter-menu[open] { animation: interface-arrive 260ms cubic-bezier(.16, 1, .3, 1) both; }
+  #chapter-menu[open]::backdrop { animation: story-reveal 200ms ease-out both; }
+  #chapter-list button { transition: color 150ms ease-out, background-color 150ms ease-out; }
+  [data-screen="fight"] .hud,
+  [data-screen="fight"] .touch-controls,
+  [data-screen="fight"] .battle-controls {
+    animation: interface-arrive 300ms cubic-bezier(.16, 1, .3, 1) both;
+  }
+}
+@keyframes interface-arrive {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 @keyframes story-reveal {
   from { opacity: 0; }
