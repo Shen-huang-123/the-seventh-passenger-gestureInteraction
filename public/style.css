@@ -173,6 +173,36 @@ button:hover { background-color: #282b26; border-color: #b4a58a; }
 button:enabled:active { background-color: #0f110f; }
 button:focus-visible { outline: 2px solid var(--control-warm); outline-offset: 3px; }
 button:disabled { opacity: .6; cursor: default; }
+#chapter-select {
+  padding-inline: 12px;
+  border: 0;
+  background: transparent;
+  color: var(--control-warm);
+  font-size: .85rem;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+#chapter-menu {
+  width: min(420px, calc(100% - 32px));
+  padding: clamp(18px, 5vw, 32px);
+  border: 1px solid var(--control-edge);
+  border-top-color: var(--control-warm);
+  color: var(--paper);
+  background: #101617;
+}
+#chapter-menu::backdrop { background: #040809cc; }
+#chapter-menu p { color: var(--muted); font-size: .84rem; line-height: 1.5; }
+#chapter-list { margin-block: 20px; border-top: 1px solid var(--line); }
+#chapter-list button {
+  width: 100%;
+  justify-content: space-between;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+}
+#chapter-list button:enabled:hover, #chapter-list button:enabled:focus-visible { background: #25231df0; }
+#chapter-list button span:last-child { color: var(--muted); font-size: .78rem; }
+#chapter-menu form { text-align: right; }
 #status { max-width: 34em; min-height: 1.55em; margin: 14px 0 0; line-height: 1.55; color: #f7ce87; font-size: .875rem; }
 .input-guide {
   position: absolute;

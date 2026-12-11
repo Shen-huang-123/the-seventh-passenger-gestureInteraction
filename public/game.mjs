@@ -36,6 +36,12 @@ let lastFrame = performance.now();
 let attackUntil = 0;
 let musicEnabled = true;
 let dialogue = null;
+let selectedChapter = null;
+const clearedChapters = new Set();
+try {
+  const saved = JSON.parse(localStorage.getItem("seventh-passenger-cleared") ?? "[]");
+  if (Array.isArray(saved)) for (const level of saved) if (Number.isInteger(level) && level >= 0 && level < 4) clearedChapters.add(level);
+} catch {}
 let rescue = null;
 let nextAmbience = 0;
 let palmShot = null;
@@ -250,11 +256,11 @@ function strike(lane, kind) {
   return hit;
 }
 
-function begin(selected, level = 0) {
+function begin(selected, level = 0, carry = false) {
   nextAmbience = 0;
   const previous = state;
   state = createCombat(level);
-  if (level > 0) {
+  if (carry) {
     state.energy = previous.energy;
     state.total = previous.total;
     state.best = previous.best;
@@ -291,6 +297,7 @@ function begin(selected, level = 0) {
 }
 
 function finish(message = "") {
+  selectedChapter = null;
   rescue = null;
   $("rescue").hidden = true;
   const result = state.result;
@@ -322,6 +329,7 @@ function clearChapter() {
   const level = state.level;
   const chapter = chapters[level];
   const next = chapters[level + 1];
+  if (next) recordClear(level);
   mode = null;
   hud.hidden = battleControls.hidden = touchControls.hidden = preview.hidden = true;
   setText("hint", "");
@@ -333,8 +341,8 @@ function clearChapter() {
       if (level === 2) showStory("终章 · 守住车门", [
         ["同伴", "我挡着门。你守住这边，让他们先过去。"],
         ["场景", "第一个乘客迈下车，站台深处也响起了脚步。"],
-      ], "守住车门", () => begin(selected, level + 1));
-      else begin(selected, level + 1);
+      ], "守住车门", () => begin(selected, level + 1, true));
+      else begin(selected, level + 1, true);
     } else {
       rescue = new RescueGesture();
       game.dataset.screen = "rescue";
@@ -348,6 +356,7 @@ function clearChapter() {
 
 function takeHand() {
   if (!rescue) return;
+  recordClear(state.level);
   rescue = null;
   $("rescue").hidden = true;
   showStory("终章 · 两个人一起下车", [
@@ -356,6 +365,38 @@ function takeHand() {
   ], "查看结算", finish, chapters.at(-1));
 }
 $("rescue-grab").onclick = takeHand;
+
+function recordClear(level) {
+  clearedChapters.add(level);
+  try { localStorage.setItem("seventh-passenger-cleared", JSON.stringify([...clearedChapters])); } catch {}
+}
+
+const chapterMenu = $("chapter-menu");
+$("chapter-reset").onclick = () => {
+  selectedChapter = null;
+  setText("status", "已选择从序章开始。");
+};
+$("chapter-select").onclick = () => {
+  $("chapter-list").replaceChildren(...chapters.map((chapter, level) => {
+    const entry = document.createElement("button");
+    const unlocked = clearedChapters.has(level);
+    entry.type = "button";
+    entry.disabled = !unlocked;
+    const title = document.createElement("span");
+    const status = document.createElement("span");
+    title.textContent = unlocked ? chapter.name : `第 ${level + 1} 关`;
+    status.textContent = unlocked ? "已通关" : "未解锁";
+    entry.append(title, status);
+    entry.onclick = () => {
+      selectedChapter = level;
+      chapterMenu.close();
+      setText("status", "已选择「" + chapter.name + "」，请选择操作方式。");
+      $("keyboard").focus();
+    };
+    return entry;
+  }));
+  chapterMenu.showModal();
+};
 
 for (const [kind, card] of practiceCards) {
   const retry = document.createElement("button");
@@ -388,7 +429,8 @@ async function openCamera() {
   $("status").textContent = "等待摄像头权限…";
   try {
     input = await GestureInput.open($("camera"), $("guide"), message => $("status").textContent = message);
-    begin("practice");
+    if (selectedChapter === null) begin("practice");
+    else begin("camera", selectedChapter);
   } catch (error) {
     console.error(error);
     $("status").textContent = error.name === "NotAllowedError"
@@ -401,6 +443,10 @@ async function openCamera() {
 }
 
 $("start").onclick = () => {
+  if (selectedChapter !== null) {
+    openCamera();
+    return;
+  }
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
     openCamera();
     return;
@@ -413,6 +459,11 @@ $("start").onclick = () => {
 };
 $("fight").onclick = () => begin("camera");
 $("keyboard").onclick = () => {
+  if (selectedChapter !== null) {
+    impact.unlock();
+    begin("keyboard", selectedChapter);
+    return;
+  }
   showStory("序章 · 末班车停站", arrival, "进入站台", () => {
     impact.unlock();
     begin("keyboard");
