@@ -131,9 +131,9 @@ export class PunchTracker {
           const vertical = axis === "y";
           const basis = span * (vertical ? aspect : 1);
           const delta = (point[axis] - start[axis]) / basis;
-          const threshold = vertical ? (quick ? .53 : .42) : (quick ? .83 : .65);
-          return Math.abs(delta) >= threshold && Math.abs(delta) / duration >= (vertical ? .0032 : .0048)
-            && point.size >= start.size * (vertical ? .75 : .93)
+          const threshold = vertical ? (quick ? .41 : .33) : (quick ? .58 : .46);
+          return Math.abs(delta) >= threshold && Math.abs(delta) / duration >= (vertical ? .003 : .0042)
+            && point.size >= start.size * (vertical ? .69 : .78)
             && (!recent || (point[axis] - recent[axis]) / basis * Math.sign(delta) >= Math.abs(delta) * .32);
         };
         const forward = growth >= Math.max(quick ? .085 : .05, start.size / span * (quick ? .20 : .13))
@@ -148,6 +148,9 @@ export class PunchTracker {
           axis = "x";
           kind = dx < 0 ? "leftHook" : "rightHook";
         } else if (forward) {
+          // Give an emerging sweep another frame before a size increase claims the punch.
+          const direction = Math.max(Math.abs(dx), Math.abs(dy)) / span;
+          if (duration < 68 && direction >= .23) break;
           axis = "size";
           kind = "straight";
         } else {
