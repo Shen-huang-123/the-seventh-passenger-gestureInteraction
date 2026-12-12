@@ -1,4 +1,4 @@
-import { createCombat, crawlerSurging, punch, punchTarget, shockwave, tick, upcomingDoor, MAX_ENERGY, WAVE_COUNT, LANE_COUNT } from "./combat.mjs";
+import { createCombat, crawlerSurging, punch, punchTarget, shockwave, tick, trainDoorThreat, upcomingDoor, MAX_ENERGY, WAVE_COUNT, LANE_COUNT } from "./combat.mjs";
 import { GestureInput, RescueGesture } from "./gestures.mjs";
 import { ImpactFeedback } from "./impact.mjs";
 import { drawStationMist, stationBackdrop, stationHorizon } from "./station.mjs";
@@ -46,6 +46,9 @@ let rescue = null;
 let calibration = null;
 const calibrationMoves = ["uppercut", "downcut", "leftHook", "rightHook"];
 let doorThreat = false;
+let retryMode = null;
+let chapterEntry = null;
+let reachBlend = 0;
 let exitLightAt = null;
 let nextAmbience = 0;
 let palmShot = null;
@@ -261,6 +264,11 @@ function strike(lane, kind) {
 }
 
 function begin(selected, level = 0, carry = false) {
+  if (selected === "keyboard" && input) {
+    input.stop();
+    input = null;
+  }
+  $("retry-level").hidden = true;
   doorThreat = false;
   exitLightAt = null;
   calibration = null;
@@ -273,6 +281,7 @@ function begin(selected, level = 0, carry = false) {
     state.total = previous.total;
     state.best = previous.best;
   }
+  chapterEntry = { energy: state.energy, total: state.total, best: state.best };
   announcedDoor = null;
   setText("level-name", chapters[level].name);
   impact.clear();
@@ -309,6 +318,7 @@ function finish(message = "") {
   rescue = null;
   $("rescue").hidden = true;
   const result = state.result;
+  retryMode = result === "lost" ? mode : null;
   mode = null;
   attackUntil = 0;
   game.dataset.screen = result ? "result" : "menu";
@@ -318,8 +328,10 @@ function finish(message = "") {
   firstPersonHands.reset();
   syncMusic();
   score.currentTime = 0;
-  input?.stop();
-  input = null;
+  if (retryMode !== "camera") {
+    input?.stop();
+    input = null;
+  }
   preview.hidden = true;
   $("practice").hidden = true;
   battleControls.hidden = true;
@@ -329,8 +341,23 @@ function finish(message = "") {
   if (result) $("brief").textContent = `击倒 ${state.total} 只 · 最高 ${state.best} 连击`;
   else $("brief").innerHTML = initialBrief;
   $("status").textContent = message;
-  $("start").focus();
+  $("retry-level").hidden = !retryMode;
+  (retryMode ? $("retry-level") : $("start")).focus();
 }
+
+$("retry-level").onclick = () => {
+  if (!retryMode) return;
+  const level = state.level;
+  if (retryMode === "camera" && !input) {
+    selectedChapter = level;
+    openCamera(chapterEntry);
+    return;
+  }
+  Object.assign(state, chapterEntry);
+  begin(retryMode, level, true);
+  gesture = null;
+  lastSample = -Infinity;
+};
 
 function clearChapter() {
   const selected = mode;
@@ -353,6 +380,7 @@ function clearChapter() {
       else begin(selected, level + 1, true);
     } else {
       rescue = new RescueGesture();
+      reachBlend = 0;
       game.dataset.screen = "rescue";
       $("rescue").hidden = false;
       setText("rescue-note", input ? "把张开的手伸到画面中央，再握拳拉住他。" : "伸手拉住他，一起下车。");
@@ -368,6 +396,8 @@ function takeHand() {
   rescue = null;
   $("rescue").hidden = true;
   exitLightAt = performance.now();
+  impact.play(320, 248, .25, .13, "sine");
+  impact.play(720, 550, .52, .06, "sine");
   showStory("终章 · 两个人一起下车", [
     ["场景", "你拉住他的手。两个人一起跨过门槛，门在身后合上。"],
     ["站台广播", "七位乘客均已下车。"],
@@ -453,7 +483,7 @@ for (const [kind, card] of practiceCards) {
   card.append(retry);
 }
 
-async function openCamera() {
+async function openCamera(retryEntry = null) {
   if (!window.isSecureContext) {
     setText("status", "此地址可用键盘或触屏。摄像头请使用本机 localhost 或 HTTPS 试玩地址。");
     return;
@@ -463,12 +493,19 @@ async function openCamera() {
     return;
   }
   impact.unlock();
-  $("start").disabled = $("keyboard").disabled = true;
+  if (input) {
+    input.stop();
+    input = null;
+  }
+  $("start").disabled = $("keyboard").disabled = $("retry-level").disabled = true;
   $("status").textContent = "等待摄像头权限…";
   try {
     input = await GestureInput.open($("camera"), $("guide"), message => $("status").textContent = message);
     if (selectedChapter === null) begin("practice");
-    else begin("camera", selectedChapter);
+    else {
+      if (retryEntry) Object.assign(state, retryEntry);
+      begin("camera", selectedChapter, Boolean(retryEntry));
+    }
   } catch (error) {
     console.error(error);
     $("status").textContent = error.name === "NotAllowedError"
@@ -476,7 +513,7 @@ async function openCamera() {
       : error.name === "NotFoundError" ? "没有找到摄像头。请检查设备的摄像头后重试。"
         : "摄像头或手势模型加载失败。请检查摄像头和网络后重试。";
   } finally {
-    $("start").disabled = $("keyboard").disabled = false;
+    $("start").disabled = $("keyboard").disabled = $("retry-level").disabled = false;
   }
 }
 
@@ -696,7 +733,9 @@ function draw(now) {
     const still = chapter.still;
     if (still.naturalWidth) {
       const sourceHeight = still.naturalHeight * (chapter.cropHeight ?? 1);
-      const scale = Math.max(w / still.naturalWidth, h / sourceHeight);
+      const target = rescue.label === undefined || reducedMotion.matches ? 0 : 1;
+      reachBlend += (target - reachBlend) * .15;
+      const scale = Math.max(w / still.naturalWidth, h / sourceHeight) * (1 + reachBlend * .11);
       const sw = w / scale;
       const sh = h / scale;
       ctx.drawImage(still, (still.naturalWidth - sw) * chapter.focus, (sourceHeight - sh) * .42, sw, sh, 0, 0, w, h);
@@ -852,7 +891,7 @@ function draw(now) {
   if (state.level === 3 && game.dataset.screen === "fight") {
     const [doorX, doorY] = point(4.7, .3);
     const size = Math.min(w, h);
-    const traveler = state.nextWave !== null ? Math.max(0, Math.min(1, 1 - (state.nextWave - state.elapsed) / 1.25)) : 0;
+    const traveler = state.evacuation % 1;
     ctx.save();
     if (doorThreat) {
       const glow = ctx.createRadialGradient(doorX, doorY - size * .14, 0, doorX, doorY - size * .14, size * .18);
@@ -873,14 +912,8 @@ function draw(now) {
     };
     silhouette(doorX, doorY, size * .18);
     if (traveler > 0 && traveler < 1) {
-      const count = state.wave === 2 ? 1 : 2;
-      for (let index = 0; index < count; index++) {
-        const step = Math.max(0, Math.min(1, traveler * 1.5 - index * .46));
-        if (step > 0 && step < 1) {
-          ctx.globalAlpha = Math.sin(Math.PI * step);
-          silhouette(doorX - step * w * .30, doorY + step * h * .08, size * .14);
-        }
-      }
+      ctx.globalAlpha = Math.sin(Math.PI * traveler);
+      silhouette(doorX - traveler * w * .30, doorY + traveler * h * .08, size * .14);
     }
     ctx.restore();
   }
@@ -1000,7 +1033,7 @@ function frame(now) {
       impact.play(419, 412, .55, .10, "sine", pan);
     }
     announcedDoor = door;
-    const imminent = state.level === 3 && state.enemies.some(enemy => !enemy.flying && enemy.type === "brute" && enemy.depth < .30);
+    const imminent = trainDoorThreat(state);
     if (imminent && !doorThreat) impact.play(540, 440, .28, .14, "triangle");
     doorThreat = imminent;
     if (musicEnabled && state.elapsed >= nextAmbience) {
@@ -1012,7 +1045,7 @@ function frame(now) {
     if (state.result === "won") clearChapter();
     else if (state.result) finish();
   }
-  const doorHint = state.level === 3 ? ` · 已下车 ${[0, 2, 4][state.wave]} / 5${doorThreat ? " · 门口告急" : ""}`
+  const doorHint = state.level === 3 ? ` · 已下车 ${Math.floor(state.evacuation)} / 5${doorThreat ? " · 撤离暂停" : ""}`
     : announcedDoor === null ? "" : " · " + doorNames[announcedDoor];
   setText("wave", `第 ${state.wave + 1} / ${WAVE_COUNT} 波${doorHint}`);
   $("health").value = state.health;

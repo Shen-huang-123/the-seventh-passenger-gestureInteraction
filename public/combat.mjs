@@ -48,6 +48,7 @@ export function crawlerSurging(enemy, elapsed) {
 export function createCombat(level = 0) {
   return {
     level,
+    evacuation: 0,
     health: MAX_HEALTH, energy: 0, wave: 0, enemies: [], elapsed: 0,
     spawnAt: level === 2 ? 1.25 : .55, spawned: 0, nextWave: null, result: null, total: 0,
     chain: 0, best: 0, chainAt: -10, feedback: "", feedbackAt: -10,
@@ -100,6 +101,10 @@ export function shockwave(state) {
   return true;
 }
 
+export function trainDoorThreat(state) {
+  return state.level === 3 && state.enemies.some(enemy => !enemy.flying && enemy.type === "brute" && enemy.depth < .30);
+}
+
 export function tick(state, dt) {
   if (state.result) return;
   state.elapsed += dt;
@@ -138,9 +143,14 @@ export function tick(state, dt) {
     }
   }
   state.enemies = state.enemies.filter(e => e.flying ? e.flight < 0.72 && e.depth < 1.55 : e.depth > 0);
+  const evacuationTarget = Math.min(5, (state.wave + 1) * 2);
+  if (state.level === 3 && state.spawned > 0 && !trainDoorThreat(state)) {
+    state.evacuation = Math.min(evacuationTarget, state.evacuation + dt / 2.8);
+  }
   if (!state.health) {
     state.result = "lost";
   } else if (state.spawned === schedule.length && state.enemies.length === 0) {
+    if (state.level === 3 && state.evacuation < evacuationTarget) return;
     state.nextWave ??= state.elapsed + 1.25;
     if (state.elapsed < state.nextWave) return;
     if (state.wave === WAVE_COUNT - 1) {
