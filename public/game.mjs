@@ -313,7 +313,76 @@ function begin(selected, level = 0, carry = false) {
   syncMusic();
 }
 
+const cameraRecovery = $("camera-recovery");
+let interruptedMode = null;
+let cameraDiagnostic = "";
+
+function pauseCamera(error, disconnected = false) {
+  interruptedMode = mode;
+  mode = null;
+  const name = error?.name || "CameraError";
+  const message = error?.message || "视频轨道已结束";
+  cameraDiagnostic = `${name}: ${message}\n章节 ${state.level + 1} · 波次 ${state.wave + 1}`;
+  input?.stop();
+  input = null;
+  gesture = null;
+  lastSample = -Infinity;
+  firstPersonHands.reset();
+  preview.hidden = true;
+  syncMusic();
+  setText("camera-recovery-note", disconnected
+    ? "摄像头连接已断开。本局进度已保留。"
+    : "手势识别模型出错。本局进度已保留。");
+  cameraRecovery.showModal();
+}
+
+cameraRecovery.addEventListener("cancel", event => event.preventDefault());
+$("camera-reconnect").onclick = async () => {
+  const reconnect = $("camera-reconnect");
+  const manual = $("camera-manual");
+  const leave = $("camera-leave");
+  reconnect.disabled = manual.disabled = leave.disabled = true;
+  setText("camera-recovery-note", "正在重新连接摄像头…");
+  try {
+    input = await GestureInput.open($("camera"), $("guide"), message => setText("camera-recovery-note", message));
+    mode = interruptedMode;
+    interruptedMode = null;
+    preview.hidden = false;
+    cameraRecovery.close();
+    syncMusic();
+  } catch (error) {
+    cameraDiagnostic += `\n重新连接失败：${error.name}: ${error.message}`;
+    setText("camera-recovery-note", error.name === "NotAllowedError"
+      ? "浏览器未允许摄像头。可以重新授权，或切换键盘／触屏继续。"
+      : "摄像头未能重新连接。可以再试，或切换键盘／触屏继续。");
+  } finally {
+    reconnect.disabled = manual.disabled = leave.disabled = false;
+  }
+};
+$("camera-manual").onclick = () => {
+  interruptedMode = null;
+  mode = "keyboard";
+  game.dataset.screen = "fight";
+  $("practice").hidden = true;
+  hud.hidden = false;
+  touchControls.hidden = false;
+  cameraRecovery.close();
+  $("exit").focus();
+  syncMusic();
+};
+$("camera-copy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(cameraDiagnostic);
+    setText("camera-recovery-note", "诊断信息已复制。");
+  } catch {
+    setText("camera-recovery-note", cameraDiagnostic);
+  }
+};
+$("camera-leave").onclick = () => finish();
+
 function finish(message = "") {
+  interruptedMode = null;
+  if (cameraRecovery.open) cameraRecovery.close();
   selectedChapter = null;
   rescue = null;
   $("rescue").hidden = true;
@@ -966,6 +1035,11 @@ function frame(now) {
   }
   if (input && mode && !document.hidden) {
     try {
+      if (input.stream?.getVideoTracks().some(track => track.readyState === "ended")) {
+        pauseCamera(null, true);
+        requestAnimationFrame(frame);
+        return;
+      }
       const sample = input.sample(now, mode === "practice" || state.energy >= MAX_ENERGY, true);
       if (sample) {
         lastSample = now;
@@ -1010,7 +1084,7 @@ function frame(now) {
       }
     } catch (error) {
       console.error(error);
-      finish("手势识别中断。请重试摄像头，或使用键盘试玩。");
+      pauseCamera(error);
     }
   }
   const tracked = Boolean(gesture?.hasFace && now - lastSample < 300);

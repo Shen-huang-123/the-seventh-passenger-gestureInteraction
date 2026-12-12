@@ -182,7 +182,7 @@ button:disabled { opacity: .6; cursor: default; }
   text-decoration: underline;
   text-underline-offset: 5px;
 }
-#chapter-menu {
+#chapter-menu, #camera-recovery {
   width: min(420px, calc(100% - 32px));
   padding: clamp(18px, 5vw, 32px);
   border: 1px solid var(--control-edge);
@@ -190,7 +190,9 @@ button:disabled { opacity: .6; cursor: default; }
   color: var(--paper);
   background: #101617;
 }
-#chapter-menu::backdrop { background: #040809cc; }
+#chapter-menu::backdrop, #camera-recovery::backdrop { background: #040809cc; }
+#camera-recovery button { width: 100%; margin-top: 6px; }
+#camera-recovery-note { white-space: pre-wrap; overflow-wrap: anywhere; }
 #chapter-menu p { color: var(--muted); font-size: .84rem; line-height: 1.5; }
 #chapter-list { margin-block: 20px; border-top: 1px solid var(--line); }
 #chapter-list button {
