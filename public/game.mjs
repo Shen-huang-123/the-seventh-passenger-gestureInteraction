@@ -1,4 +1,4 @@
-import { createCombat, crawlerSurging, punch, punchTarget, shockwave, tick, trainDoorThreat, upcomingDoor, MAX_ENERGY, WAVE_COUNT, LANE_COUNT } from "./combat.mjs";
+import { createCombat, crawlerSurging, punch, punchTarget, shockwave, tick, trainDoorThreat, upcomingDoor, MAX_ENERGY, WAVE_COUNT } from "./combat.mjs";
 import { GestureInput, RescueGesture } from "./gestures.mjs";
 import { ImpactFeedback, drawPressure, PRESSURE_MS, CHARGE_MS } from "./impact.mjs";
 import { drawStationMist, stationBackdrop, stationHorizon } from "./station.mjs";
@@ -890,7 +890,7 @@ function polygon(fill, points) {
   ctx.fill();
 }
 
-function drawEnemy(enemy, x, y, size, height, launch) {
+function drawEnemy(enemy, x, y, size, height, launch, targeted) {
   const crawler = enemy.type === "crawler";
   const brute = enemy.type === "brute";
   const rushing = crawlerSurging(enemy, state.elapsed);
@@ -900,10 +900,15 @@ function drawEnemy(enemy, x, y, size, height, launch) {
   const thrown = enemy.blastDepth !== undefined;
   ctx.translate(x, y - (enemy.flying && !thrown ? Math.sin(Math.min(enemy.flight * 6, Math.PI)) * height * .16 : 0));
   if (thrown) ctx.globalAlpha = Math.max(0, .82 - launch * 6);
-  ctx.fillStyle = "#050a0bc0";
-  ctx.beginPath();
-  ctx.ellipse(0, 0, size * (crawler || brute ? .65 : .38), size * .10, 0, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.save();
+  ctx.scale(size * (crawler || brute ? .78 : .48), size * .13);
+  const shadow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  shadow.addColorStop(0, "#020507c2");
+  shadow.addColorStop(.45, "#03070880");
+  shadow.addColorStop(1, "#03070800");
+  ctx.fillStyle = shadow;
+  ctx.fillRect(-1, -1, 2, 2);
+  ctx.restore();
   ctx.globalAlpha = 1;
   if (thrown && launch > 0) {
     const direction = enemy.lane - 2 || Math.cos(enemy.born * 7);
@@ -913,6 +918,7 @@ function drawEnemy(enemy, x, y, size, height, launch) {
     ctx.rotate(direction * arc * (brute ? .85 : 1.65));
     ctx.globalAlpha = Math.min(1, (1 - arc) * 3);
   } else if (!thrown && enemy.flying && !reducedMotion.matches) ctx.rotate(enemy.flight * 8);
+  if (targeted && !rushing) ctx.filter = "brightness(1.24)";
   if (drawMonsterSprite(ctx, enemy, size, state.elapsed, rushing, reducedMotion.matches)) {
     ctx.restore();
     return;
@@ -1131,26 +1137,12 @@ function draw(now) {
     ctx.ellipse(doorX, horizon, w * radius, sceneHeight * .01, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
-  for (let lane = -.5; lane < LANE_COUNT; lane++) {
-    const [x,y] = point(lane, 0);
-    ctx.strokeStyle = "#a0b3a735";
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    if (chapter.map) ctx.lineTo(...point(lane, 1.15));
-    else ctx.lineTo(center, horizon);
-    ctx.stroke();
-  }
-
-  const nearest = mode === "camera" && gesture?.hasFace ? punchTarget(state, null) : null;
-  const lane = mode === "keyboard" ? state.aim : nearest?.lane;
-  if (lane !== undefined && (!blast || age > 400) && palmShot?.state !== state) {
-    const aimed = nearest ?? punchTarget(state, lane);
-    ctx.save();
-    if (blast) ctx.globalAlpha = phase(age, 400, 920);
-    polygon(aimed ? "#ffce8062" : "#ffce802e", [point(lane - .46, 0), point(lane - .46, .79), point(lane + .46, .79), point(lane + .46, 0)]);
-    ctx.restore();
-  }
   const charging = palmShot?.state === state;
+  let target = null;
+  if (!charging && (!blast || age > 400)) {
+    if (mode === "keyboard") target = punchTarget(state, state.aim);
+    else if (mode === "camera" && gesture?.hasFace) target = punchTarget(state, null);
+  }
   if (charging || blast) {
     const origin = charging ? palmShot : blast.origin ?? { x: .5, y: .82 };
     drawPressure(ctx, w, h, horizon, near, charging ? now - palmShot.start - CHARGE_MS : age,
@@ -1162,7 +1154,7 @@ function draw(now) {
     const depth = thrown ? enemy.blastDepth + launch * 2.35 : enemy.depth;
     const [x, y] = point(enemy.lane, depth);
     const size = Math.min(h * .32, w * .16) * scale(depth);
-    drawEnemy(enemy, x, y, size, h, launch);
+    drawEnemy(enemy, x, y, size, h, launch, enemy === target);
   }
   if (state.level === 3 && game.dataset.screen === "fight") {
     const doorX = w * .91;
