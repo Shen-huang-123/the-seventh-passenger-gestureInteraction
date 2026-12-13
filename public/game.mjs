@@ -168,6 +168,12 @@ const departure = [
   ["场景", "车门合上，红灯灭了。你追到站台尽头，只看到一截通往地面的楼梯。"],
 ];
 
+const opening = { still: artwork("arrival.jpg"), focus: .5, from: 0 };
+const evacuation = { still: artwork("evacuation.jpg"), focus: .62, from: 0 };
+const ending = { still: artwork("ending.jpg"), focus: .5, from: 0 };
+const ticket = { still: artwork("ticket.jpg"), focus: .55 };
+const people = artwork("people.png");
+
 const chapters = [
   { name: "末班地铁", scene: "第一章 · 车窗倒影", lines: departure,
     still: artwork("window-reflection.png"), cropHeight: .775, focus: .78 },
@@ -182,7 +188,7 @@ const chapters = [
       ["场景", "录像已经播完。隔着广场，钟楼里传出了同样的一声响。"],
     ] },
   { name: "沉没钟楼", scene: "第三章 · 门缝里的手", map: artwork("clock-hall.jpg"),
-    still: artwork("gate-hand.jpg"), focus: .65, horizon: .62,
+    inserts: { 3: ticket }, still: artwork("gate-hand.jpg"), focus: .65, horizon: .62,
     origins: [.14, .18, .5, .82, .86], lines: [
       ["场景", "水面终于平了。左边的铁门慢慢合上，离门框还差一指宽的时候，停住了。"],
       ["场景", "一只手从里面抵着门。袖口开了线。广场的录像里，那个人也一直用拇指压着这里。"],
@@ -192,7 +198,7 @@ const chapters = [
       ["场景", "门后响起列车关门的三声短鸣。他的手依旧抵在那里。"],
     ] },
   { name: "最后一班车", scene: "终章 · 两个人一起下车",
-    still: artwork("companion.png"), focus: .52,
+    map: artwork("guard.jpg"), horizon: .48, still: artwork("companion.png"), focus: .52,
     lines: [
       ["场景", "第五个人踏上站台。车厢里只剩下你们两个，门却开始合拢。"],
       ["同伴", "这次别替我下车。把手给我。"],
@@ -524,7 +530,7 @@ function clearChapter() {
       if (level === 2) showStory("终章 · 守住车门", [
         ["同伴", "我挡着门。你守住这边，让他们先过去。"],
         ["场景", "第一个乘客迈下车，站台深处也响起了脚步。"],
-      ], "守住车门", () => begin(selected, level + 1, true));
+      ], "守住车门", () => begin(selected, level + 1, true), evacuation);
       else begin(selected, level + 1, true);
     } else {
       rescue = new RescueGesture();
@@ -549,7 +555,7 @@ function takeHand() {
   showStory("终章 · 两个人一起下车", [
     ["场景", "你拉住他的手。两个人一起跨过门槛，门在身后合上。"],
     ["站台广播", "七位乘客均已下车。"],
-  ], "查看结算", finish, chapters.at(-1));
+  ], "查看结算", finish, ending);
 }
 $("rescue-grab").onclick = takeHand;
 
@@ -684,7 +690,7 @@ $("start").onclick = () => chooseDifficulty(() => {
     game.dataset.screen = "menu";
     $("menu").hidden = false;
     openCamera();
-  });
+  }, opening);
 });
 $("fight").onclick = () => begin("camera");
 $("keyboard").onclick = () => chooseDifficulty(() => {
@@ -696,7 +702,7 @@ $("keyboard").onclick = () => chooseDifficulty(() => {
   showStory("序章 · 末班车停站", arrival, "进入站台", () => {
     impact.unlock();
     begin("keyboard");
-  });
+  }, opening);
 });
 $("story-next").onclick = advanceStory;
 $("story-skip").onclick = closeStory;
@@ -904,18 +910,19 @@ function draw(now) {
   }
   if (game.dataset.screen === "story") {
     const chapter = dialogue.chapter;
-    const still = chapter?.still;
-    if (dialogue.index > 0 && still?.naturalWidth) {
+    const shot = chapter?.inserts?.[dialogue.index] ?? chapter;
+    const still = shot?.still;
+    if (dialogue.index >= (shot?.from ?? 1) && still?.naturalWidth) {
       const imageWidth = still.naturalWidth;
-      const imageHeight = Math.floor(still.naturalHeight * (chapter.cropHeight ?? 1));
+      const imageHeight = Math.floor(still.naturalHeight * (shot.cropHeight ?? 1));
       const scale = Math.max(w / imageWidth, h / imageHeight);
       const cropWidth = w / scale;
       const cropHeight = h / scale;
       dialogue.reflectionAt ??= now;
-      const opacity = reducedMotion.matches ? 1 : Math.min(1, (now - dialogue.reflectionAt) / 500);
+      const opacity = shot.from === 0 || reducedMotion.matches ? 1 : Math.min(1, (now - dialogue.reflectionAt) / 500);
       if (opacity < 1) drawLocation(chapter, w, h, ratio);
       ctx.globalAlpha = opacity;
-      ctx.drawImage(still, (imageWidth - cropWidth) * chapter.focus, (imageHeight - cropHeight) * .45,
+      ctx.drawImage(still, (imageWidth - cropWidth) * shot.focus, (imageHeight - cropHeight) * .45,
         cropWidth, cropHeight, 0, 0, w, h);
       ctx.globalAlpha = 1;
     } else {
@@ -957,7 +964,7 @@ function draw(now) {
     const phase = Math.min(1, (now - blast.time) / 420);
     const x = w * .5;
     const y = horizon + h * .045;
-    const color = ["235,183,119", "181,215,230", "168,205,209"][state.level];
+    const color = ["235,183,119", "181,215,230", "168,205,209", "175,222,232"][state.level];
     const illumination = Math.max(0, 1 - (now - blast.time) / 270) ** 2;
     ctx.save();
     ctx.translate(x, y);
@@ -1048,7 +1055,8 @@ function draw(now) {
     drawEnemy(enemy, x, y, size, h);
   }
   if (state.level === 3 && game.dataset.screen === "fight") {
-    const [doorX, doorY] = point(4.7, .3);
+    const doorX = w * .91;
+    const doorY = horizon + sceneHeight * .11;
     const size = Math.min(w, h);
     const traveler = state.evacuation % 1;
     ctx.save();
@@ -1059,20 +1067,15 @@ function draw(now) {
       ctx.fillStyle = glow;
       ctx.fillRect(doorX - size * .18, doorY - size * .32, size * .36, size * .36);
     }
-    const silhouette = (x, y, scale) => {
-      ctx.fillStyle = "#0c1013";
-      ctx.strokeStyle = "#788689";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.ellipse(x, y - scale * .77, scale * .11, scale * .13, 0, 0, Math.PI * 2);
-      ctx.ellipse(x, y - scale * .36, scale * .22, scale * .34, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+    const silhouette = (frame, x, y, height) => {
+      if (!people.naturalWidth) return;
+      const width = height * .627;
+      ctx.drawImage(people, frame * 627, 125, 627, 1000, x - width / 2, y - height, width, height);
     };
-    silhouette(doorX, doorY, size * .18);
+    silhouette(0, doorX, doorY, size * .23);
     if (traveler > 0 && traveler < 1) {
       ctx.globalAlpha = Math.sin(Math.PI * traveler);
-      silhouette(doorX - traveler * w * .30, doorY + traveler * h * .08, size * .14);
+      silhouette(1, doorX - traveler * w * .30, doorY + traveler * h * .08, size * .14);
     }
     ctx.restore();
   }

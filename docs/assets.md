@@ -1,5 +1,7 @@
 # 素材来源
 
+ImageGen 生成的剧情与终章战斗素材均在 `public/assets/`。序章开门用 `arrival.jpg`，钟楼车票特写用 `ticket.jpg`，乘客撤离用 `evacuation.jpg`，守门战斗用 `guard.jpg`，结局用 `ending.jpg`。透明图集 `people.png` 左半为撑门同伴，右半为撤离乘客。
+
 主菜单封面 `public/assets/last-train-cover.png` 由用户提供，画面右侧为半开的车门与车窗人影。
 
 战斗与手势练习使用的站台背景 `public/assets/abandoned-platform.png` 由用户提供。
