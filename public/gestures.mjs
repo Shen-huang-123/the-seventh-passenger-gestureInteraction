@@ -5,6 +5,38 @@ const jointDistance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const fingerTips = [8, 12, 16, 20];
 const laneWidth = .58;
 
+// 以检票员登场时的站姿为中心。一次侧倾必须回正后才能触发下一次。
+export class LeanTracker {
+  sample(x, span, now, calibrating) {
+    if (!Number.isFinite(x) || !span) {
+      this.since = null;
+      return 0;
+    }
+    if (this.center == null || calibrating) {
+      this.center = this.center == null ? x : this.center * .88 + x * .12;
+      this.armed = true;
+      this.since = null;
+      return 0;
+    }
+    const offset = x - this.center;
+    const threshold = Math.max(.052, Math.min(.12, span * .48));
+    if (Math.abs(offset) < threshold * .48) this.armed = true;
+    if (!this.armed || Math.abs(offset) < threshold) {
+      this.since = null;
+      return 0;
+    }
+    const side = Math.sign(offset);
+    if (this.since == null || this.side !== side || now - this.since > 320) {
+      this.since = now;
+      this.side = side;
+    }
+    if (now - this.since < 95) return 0;
+    this.armed = false;
+    this.since = null;
+    return side;
+  }
+}
+
 function laneAt(x, previous) {
   if (previous !== undefined && Math.abs(x - (previous - 2) * laneWidth) < laneWidth / 2 + .08) return previous;
   return Math.max(0, Math.min(4, 2 + Math.round(x / laneWidth)));
@@ -304,7 +336,7 @@ export class GestureInput {
     const blast = Boolean(blastHand);
     this.draw(hands, ready);
     return { ...attack, blast, blastHand, hands, frame: compositeHands ? this.frame : null, faceSpan: this.head?.span,
-      handCount: hands.length, hasFace: Boolean(this.head) };
+      faceX: this.head?.x, handCount: hands.length, hasFace: Boolean(this.head) };
   }
 
   draw(hands, ready) {

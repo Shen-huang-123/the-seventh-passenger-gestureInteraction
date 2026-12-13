@@ -1,5 +1,5 @@
-import { createCombat, crawlerSurging, punch, punchTarget, shockwave, tick, trainDoorThreat, upcomingDoor, MAX_ENERGY, WAVE_COUNT, endings, resolveEnding } from "./combat.mjs";
-import { GestureInput, RescueGesture } from "./gestures.mjs";
+import { createCombat, crawlerSurging, punch, punchTarget, shockwave, tick, trainDoorThreat, upcomingDoor, MAX_ENERGY, WAVE_COUNT, endings, resolveEnding, startInspection, dodge } from "./combat.mjs";
+import { GestureInput, RescueGesture, LeanTracker } from "./gestures.mjs";
 import { ImpactFeedback, drawPressure, PRESSURE_MS, CHARGE_MS } from "./impact.mjs";
 import { drawStationMist, stationBackdrop, stationHorizon } from "./station.mjs";
 import { deathPose, drawMonsterSprite } from "./monsters.mjs";
@@ -54,8 +54,8 @@ let stageCue = null;
 let announcedWave = 0;
 const stageTactics = [
   "等怪物排成一列，打飞最前面那只。",
-  "两翼交替来怪，注意公交站和骑楼。",
-  "听钟声，看门前水纹，判断下一批怪从哪扇门来。",
+  "爬行者会横扑换道，等它落地再打。",
+  "听钟辨门。肩上带两道红痕的重影要连打两拳。",
   "重影贴近车门时会中断撤离，优先打退它。",
 ];
 
@@ -112,6 +112,7 @@ const calibrationMoves = ["uppercut", "downcut", "leftHook", "rightHook"];
 let doorThreat = false;
 let retryMode = null;
 let chapterEntry = null;
+let lean = new LeanTracker();
 let reachBlend = 0;
 let exitLightAt = null;
 let nextAmbience = 0;
@@ -119,6 +120,10 @@ let palmShot = null;
 
 function launchPalmShot(hand, now) {
   if (state.energy < MAX_ENERGY || palmShot?.state === state) return;
+  if (state.boss) {
+    shockwave(state, hand ? firstPersonHands.palmPosition(hand.label) : undefined);
+    return;
+  }
   if (state.echo) {
     shockwave(state);
     return;
@@ -147,6 +152,7 @@ function storyFrame(imageId, focus = .5) {
 
 const storyImages = new Map();
 const whiteShirt = artwork("story-23.jpg");
+const inspector = artwork("inspector.png");
 function storyImage(imageId) {
   if (imageId === 23) return whiteShirt;
   const image = storyImages.get(imageId) ?? artwork("story-" + imageId + ".jpg");
@@ -558,6 +564,57 @@ function strike(lane, kind) {
   return hit;
 }
 
+function prepareInspector() {
+  lean = new LeanTracker();
+  chapterEntry = { ...chapterEntry, checkpoint: true, energy: state.energy, total: state.total, best: state.best };
+  setText("retry-level", "重试检票员");
+  stageCue = null;
+  $("stage-cue").hidden = true;
+  announcedWave = state.wave;
+  palmShot = null;
+}
+
+const dodgeButtons = [...$("inspection").querySelectorAll("button")];
+for (const button of dodgeButtons) {
+  button.onclick = () => {
+    if (mode && !pauseMenu.open) dodge(state, Number(button.dataset.dodge));
+  };
+}
+
+function updateInspector() {
+  const boss = state.boss;
+  const hidden = !boss || !mode || game.dataset.screen !== "fight";
+  if ($("inspection").hidden !== hidden) $("inspection").hidden = hidden;
+  if (hidden) return;
+  const { phase, left, duration, safe, hp, dodges } = boss;
+  const warning = phase === "warn";
+  const camera = mode === "camera";
+  const controls = camera ? "向箭头侧倾，再回正" : touchLayout.matches ? "点亮起的闪避键" : "按对应方向键 ← / →";
+  const prompts = {
+    enter: ["检票员", camera ? "面向镜头站直，等亮起箭头再侧倾" : controls + "，闪开后出拳"],
+    warn: [safe < 0 ? "← 向左闪" : "向右闪 →", controls + " · " + (dodges + 1) + " / " + (4 - hp)],
+    slip: ["闪开了", camera ? "回到中间" : dodges < 4 - hp ? "还有下一击" : "准备反击"],
+    open: ["现在出拳", camera ? "挥拳击碎票封" : touchLayout.matches ? "轻触任意出拳键" : "按 A S D F G 任一键"],
+    recoil: ["票封破裂", "还剩 " + hp + " 道"],
+    miss: ["错过机会", "下次闪开后立刻出拳"],
+    hurt: ["被抓住了", "生命 −1 · 看准亮起的方向"],
+    fall: ["验票结束", "车门正在开启"],
+  };
+  setText("boss-order", prompts[phase][0]);
+  setText("boss-tip", prompts[phase][1]);
+  $("inspection").style.setProperty("--time", left / duration);
+  for (const button of dodgeButtons) {
+    button.classList.toggle("safe", warning && Number(button.dataset.dodge) === safe);
+  }
+  if (boss.sounded !== phase) {
+    boss.sounded = phase;
+    if (warning) impact.knock("iron", boss.turn % 3, -safe * .85);
+    if (phase === "open") impact.knock("glass", 0, 0);
+    if (phase === "slip") impact.crack(.2, .19, -safe * .75, 640);
+    if (phase === "enter" || phase === "fall") impact.play(108, 34, 1.15, .24, "sine");
+  }
+}
+
 function begin(selected, level = 0, carry = false, endless = false, evidence = null) {
   impact.prepareCombatSounds();
   if (selected === "keyboard" && input) {
@@ -565,6 +622,8 @@ function begin(selected, level = 0, carry = false, endless = false, evidence = n
     input = null;
   }
   $("retry-level").hidden = true;
+  setText("retry-level", "重试本关");
+  $("inspection").hidden = true;
   doorThreat = false;
   exitLightAt = null;
   calibration = null;
@@ -603,6 +662,10 @@ function begin(selected, level = 0, carry = false, endless = false, evidence = n
   game.dataset.screen = selected === "practice" ? "practice" : "fight";
   announcedWave = 0;
   if (selected !== "practice") showStageCue(chapters[level].name, endless ? "无限模式 · 坚持尽可能多的波次" : consequence ?? stageTactics[level], consequence ? 2.8 : 1.35, true);
+  if (carry && previous.checkpoint && level === 3 && !endless) {
+    startInspection(state);
+    prepareInspector();
+  }
   touchControls.hidden = selected !== "keyboard";
   touchBlast.setAttribute("aria-disabled", "true");
   hud.hidden = selected === "practice";
@@ -1206,6 +1269,12 @@ window.addEventListener("keydown", event => {
     return;
   }
   if (!mode || event.repeat) return;
+  if (state.boss && ["ArrowLeft", "ArrowRight"].includes(event.code)) {
+    event.preventDefault();
+    dodge(state, event.code === "ArrowLeft" ? -1 : 1);
+    return;
+  }
+
   if (event.code === "Escape") {
     event.preventDefault();
     $("pause").click();
@@ -1302,8 +1371,21 @@ function drawEnemy(enemy, x, y, size, height, launch, targeted) {
     ctx.scale(1 + .09 * (1 - kick), 1 - .12 * (1 - kick));
     ctx.globalAlpha = Math.min(1, (1 - arc) * 4);
   }
+  if (enemy.staggerUntil > state.elapsed) ctx.rotate(.13);
   if (targeted && !rushing) ctx.filter = "brightness(1.24)";
   if (drawMonsterSprite(ctx, enemy, size, state.elapsed, rushing, reducedMotion.matches)) {
+    if (enemy.armored && !enemy.flying) {
+      ctx.strokeStyle = "#fc8765";
+      ctx.lineWidth = Math.max(2, size * .024);
+      ctx.shadowColor = "#e23f27";
+      ctx.shadowBlur = 6;
+      ctx.beginPath();
+      for (const x of [.16, .24]) {
+        ctx.moveTo(size * x, -size * 1.14);
+        ctx.lineTo(size * (x - .08), -size * .99);
+      }
+      ctx.stroke();
+    }
     ctx.restore();
     return;
   }
@@ -1529,6 +1611,47 @@ function drawStoryShot(now, w, h, ratio) {
   ctx.restore();
 }
 
+function drawInspector(w, h, near) {
+  const { phase, left, duration, safe, hp } = state.boss;
+  const t = 1 - left / duration;
+  const warning = phase === "warn";
+  const still = reducedMotion.matches;
+  const reach = phase === "hurt" ? (1 - t) ** 3 : phase === "slip" ? Math.sin(Math.PI * t) : 0;
+  const entry = phase === "enter" ? (1 - t) ** 2 : 0;
+  const drop = phase === "fall" ? t * t : 0;
+  const recoil = phase === "recoil" ? (1 - t) ** 3 : 0;
+  const motion = still ? 0 : 1;
+  const height = Math.min(h * .84, w * 1.26) * (1 + motion * (.22 * reach - .44 * entry - .16 * recoil));
+  const width = height * 2 / 3;
+  const x = w * .5 - safe * w * motion * (.15 * reach + (warning ? .045 * t : 0));
+  const y = near - height + motion * (drop * height + Math.sin(state.elapsed * 3) * h * .003);
+  ctx.save();
+  if (warning) {
+    const edge = safe === 1 ? 0 : w;
+    const wash = ctx.createLinearGradient(edge, 0, w * .53, 0);
+    wash.addColorStop(0, `rgba(206,49,23,${.22 + t * .47})`);
+    wash.addColorStop(1, "rgba(148,38,20,0)");
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, 0, w, h);
+  }
+  ctx.globalAlpha = 1 - drop;
+  ctx.fillStyle = "#040708a0";
+  ctx.beginPath();
+  ctx.ellipse(x, near, width * .33, height * .029, 0, 0, 2 * Math.PI);
+  ctx.fill();
+  if (inspector.naturalWidth) ctx.drawImage(inspector, x - width / 2, y, width, height);
+  if (phase === "open" || hp > 0) {
+    const tx = x + width * .14, ty = y + height * .31;
+    const glow = ctx.createRadialGradient(tx, ty, 0, tx, ty, width * .28);
+    glow.addColorStop(0, phase === "open" ? "#ffda8aee" : "#ec402867");
+    glow.addColorStop(1, "transparent");
+    ctx.globalCompositeOperation = "screen";
+    ctx.fillStyle = glow;
+    ctx.fillRect(tx - width / 3, ty - width / 3, width * .67, width * .67);
+  }
+  ctx.restore();
+}
+
 function draw(now) {
   if (game.dataset.screen === "result" && state.result === "lost") {
     if (canvas.width !== Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2)) ||
@@ -1597,6 +1720,7 @@ function draw(now) {
   ctx.translate(shakeX - w * recoil / 2, shakeY - h * recoil / 2);
   ctx.scale(1 + recoil, 1 + recoil);
   if (chapter.map) drawLocation(chapter, w, h, ratio);
+  if (state.boss) drawInspector(w, h, near);
   if (!chapter.map) ctx.drawImage(stationBackdrop(w, h, ratio), -12, -8, w + 24, h + 16);
   if (state.level === 0) drawStationMist(ctx, w, h, state.elapsed, reducedMotion.matches);
   if (state.level === 1 && !reducedMotion.matches) drawPlazaWater(w, horizon, near, point, effects, now);
@@ -1625,7 +1749,9 @@ function draw(now) {
     const thrown = enemy.blastDepth !== undefined && !reducedMotion.matches;
     const launch = thrown ? Math.max(0, (blast ? age : 1300) - enemy.blastDepth * PRESSURE_MS) / 1000 : 0;
     const depth = thrown ? enemy.blastDepth + launch * 2.35 : enemy.depth;
-    const [x, y] = point(enemy.lane, depth);
+    const shifting = !reducedMotion.matches && !enemy.flying && state.elapsed - enemy.shiftAt < .32;
+    const lane = shifting ? enemy.fromLane + (enemy.lane - enemy.fromLane) * (state.elapsed - enemy.shiftAt) / .32 : enemy.lane;
+    const [x, y] = point(lane, depth);
     const size = Math.min(h * .32, w * .16) * scale(depth);
     drawEnemy(enemy, x, y, size, h, launch, enemy === target);
   }
@@ -1665,7 +1791,7 @@ function draw(now) {
     ctx.drawImage(whiteShirt, (w - width) / 2, (h - height) * .22, width, height);
     ctx.restore();
   }
-  if (!state.echo && mode === "keyboard" && !touchLayout.matches && game.dataset.screen === "fight" && !state.killer) {
+  if (!state.echo && !state.boss && mode === "keyboard" && !touchLayout.matches && game.dataset.screen === "fight" && !state.killer) {
     drawPunchKeys(point, w, h, !charging && (!blast || age > 400));
   }
   impact.draw(ctx, effects, now, (lane, depth) => [...point(lane, depth), Math.min(h * .32, w * .16) * scale(depth)]);
@@ -1696,6 +1822,7 @@ function updateCameraHud(tracked) {
     setText("fight", complete ? "进入站台" : "跳过练习，开始战斗");
   } else {
     setText("hint", !tracked ? "追踪中断 · 战斗暂停，请回到取景框"
+      : state.boss ? "侧倾闪避，回正后再闪。也可按左右方向键。"
       : state.echo ? "保持脸部在画面内，放下双手。"
       : gesture.handCount === 0 ? "未检测到手 · 将手移回取景框"
       : state.energy === MAX_ENERGY ? "能量已满 · 张开一只手释放冲击波"
@@ -1721,7 +1848,9 @@ function startScare(now) {
   const soft = blur.getContext("2d");
   soft.filter = "blur(2px) brightness(.48)";
   soft.drawImage(scene, -6, -6, blur.width + 12, blur.height + 12);
-  const pose = type === "echo"
+  const pose = type === "inspector"
+    ? { closeup: inspector.naturalWidth ? inspector : scene, image: inspector, size: 1, cx: .5, cy: .14, feet: 1, span: .5 }
+    : type === "echo"
     ? { closeup: whiteShirt.naturalWidth ? whiteShirt : scene, image: whiteShirt, size: 1, cx: .5, cy: .25, feet: 1, span: .5 }
     : deathPose(type);
   scare = { start: now, pan, type, origin, scene, blur, pose, still: reducedMotion.matches };
@@ -1782,7 +1911,7 @@ function drawScare(now) {
     scare.hit = true;
     impact.crack(.2, .21, pan * .3, 1300);
     impact.play(132, 31, .65, .32, "sine");
-    impact.play({ walker: 480, crawler: 760, brute: 175, echo: 320 }[type], 65, .46, .09, "triangle", pan * .3);
+    impact.play({ walker: 480, crawler: 760, brute: 175, echo: 320, inspector: 220 }[type], 65, .46, .09, "triangle", pan * .3);
     impact.play(1920, 1740, 1.55, .018, "sine");
   }
   const fall = still ? 0 : phase(age, 430, blackout);
@@ -1819,10 +1948,10 @@ function drawScare(now) {
   }
   if (closeup) {
     const image = p.closeup;
-    const focus = w >= h ? .5 : { walker: .46, crawler: .5, brute: .675, echo: .5 }[type];
+    const focus = w >= h ? .5 : { walker: .46, crawler: .5, brute: .675, echo: .5, inspector: .5 }[type];
     const scale = Math.max(w / image.naturalWidth, h / image.naturalHeight) * (zoom + (still ? 0 : .045) + (type === "echo" ? .45 + travel * .65 : 0));
     const width = image.naturalWidth * scale, height = image.naturalHeight * scale;
-    ctx.drawImage(image, w / 2 - width * focus + dx, (h - height) * (type === "echo" ? .16 : .5) + dy, width, height);
+    ctx.drawImage(image, w / 2 - width * focus + dx, (h - height) * (type === "inspector" ? .09 : type === "echo" ? .16 : .5) + dy, width, height);
   }
   ctx.restore();
   // A brief impact occlusion masks the cut from sprite to portrait.
@@ -1885,6 +2014,10 @@ function frame(now) {
       if (sample) {
         lastSample = now;
         gesture = sample;
+        if (state.boss && mode === "camera") {
+          const side = lean.sample(sample.faceX, sample.faceSpan, now, state.boss.phase === "enter");
+          if (side) dodge(state, side);
+        }
         if (sample.frame) firstPersonHands.update(sample.frame, sample.hands, sample.faceSpan, now);
         if (sample.punches.length) {
           const names = [...new Set(sample.punches.map(({ kind }) => punchNames[kind]))];
@@ -1915,7 +2048,7 @@ function frame(now) {
           for (const { kind } of ordered) {
             if (strike(null, kind)) hit = true;
           }
-          state.feedback = hit ? "" : sample.punches.length ? "识别到出拳 · 范围内无目标" : state.feedback;
+          if (!hit && sample.punches.length && !state.boss) state.feedback = "识别到出拳 · 范围内无目标";
           if (sample.blast) {
             launchPalmShot(sample.blastHand, now);
             setText("attack-callout", "张掌 · 冲击波");
@@ -1940,7 +2073,9 @@ function frame(now) {
     const health = state.health;
     const runningTime = Math.min(dt, Math.max(0, (now - impact.freezeUntil) / 1000));
     const wasEcho = state.echo;
+    const wasBoss = state.boss;
     if (runningTime > 0 && !stageCue?.holdsCombat) tick(state, runningTime);
+    if (!wasBoss && state.boss) prepareInspector();
     if (state.echo) {
       const echo = state.echo;
       if (!wasEcho) {
@@ -2014,7 +2149,8 @@ function frame(now) {
   setText("combo", !mode ? "" : state.elapsed - state.feedbackAt < .32 && state.feedback ? state.feedback
     : state.chain > 1 && state.elapsed - state.chainAt < 1.55 ? `${state.chain} 连击` : "");
   if (now >= attackUntil) setText("attack-callout", "");
-  const hideGuide = mode !== "keyboard" || game.dataset.screen !== "fight" || touchLayout.matches;
+  updateInspector();
+  const hideGuide = Boolean(state.boss) || mode !== "keyboard" || game.dataset.screen !== "fight" || touchLayout.matches;
   if (laneGuide.hidden !== hideGuide) laneGuide.hidden = hideGuide;
   if (mode === "keyboard") {
     setText("hint", "");

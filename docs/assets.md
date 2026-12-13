@@ -1,5 +1,9 @@
 # 素材来源
 
+## 终章检票员
+
+2026-12-13 使用 OpenAI ImageGen 为本项目生成原创检票员透明全身图 `public/assets/inspector.png`。战斗登场、闪避、反击和死亡特写共用该图。
+
 普通拳、重拳和连锁碰撞采用 DavidW 的 [Punch SFX](https://opengameart.org/content/punch-sfx)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）第 3、4、7 段。裁切静音、调整速度与电平后转为 MP3，游戏按力度混入低频。
 
 13 段原创器乐循环使用合成琴音、弦乐铺底、金属敲击、低鼓和滤波噪声编制。菜单与选关使用 platform，练习使用 practice。剧情按场景使用 glass、rain、memory、reach，救援延续 reach。四关战斗分别使用 rails、storm、bells、depart。尾声、通关和失败分别使用 dawn、home、lost。文件名为 score-曲名.mp3。

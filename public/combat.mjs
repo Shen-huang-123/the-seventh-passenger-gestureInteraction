@@ -76,7 +76,7 @@ export function crawlerSurging(enemy, elapsed) {
 export function createCombat(level = 0, endless = false, difficulty = "standard") {
   const tuning = CAMPAIGN_DIFFICULTIES[endless ? "standard" : difficulty] ?? CAMPAIGN_DIFFICULTIES.standard;
   return {
-    level, endless, tuning, route: {}, clues: [], echo: null, echoDone: false,
+    level, endless, tuning, route: {}, clues: [], echo: null, echoDone: false, boss: null,
     evacuation: 0,
     health: tuning.health, energy: 0, wave: 0, enemies: [], elapsed: 0,
     spawnAt: level === 2 ? 1.25 : .55, spawned: 0, nextWave: null, result: null, total: 0,
@@ -133,8 +133,75 @@ function imitate(state, lane) {
   }
 }
 
+export function startInspection(state) {
+  state.wave = WAVE_COUNT - 1;
+  state.evacuation = 5;
+  state.enemies = [];
+  state.nextWave = null;
+  state.boss = { hp: 3, phase: "enter", left: 2.6, duration: 2.6, dodges: 0, safe: 0, turn: 0 };
+}
+
+function phase(boss, name, duration) {
+  boss.phase = name;
+  boss.duration = boss.left = duration;
+}
+
+export function dodge(state, side) {
+  const boss = state.boss;
+  if (state.result || boss?.phase !== "warn" || side !== boss.safe) return false;
+  boss.dodges++;
+  phase(boss, "slip", .64);
+  return true;
+}
+
+function inspect(state, dt) {
+  const boss = state.boss;
+  boss.left -= dt;
+  if (boss.left > 0) return;
+  if (boss.phase === "fall") {
+    state.result = "won";
+  } else if (boss.phase === "warn") {
+    state.health--;
+    state.hurtAt = state.elapsed;
+    if (!state.health) {
+      state.killer = { type: "inspector", lane: 2 - boss.safe };
+      state.result = "lost";
+    }
+    phase(boss, "hurt", 1.15);
+  } else if (boss.phase === "slip" && boss.dodges >= 4 - boss.hp) {
+    phase(boss, "open", 2.1 * state.tuning.interval);
+  } else if (boss.phase === "open") {
+    boss.dodges = 0;
+    phase(boss, "miss", 1);
+  } else {
+    // 闪避方向随回合变化；受伤保留本轮已成功的闪避。
+    boss.safe = [-1, 1, -1, -1, 1, 1, -1][boss.turn++ % 7];
+    phase(boss, "warn", (1.05 + boss.hp * .32) * state.tuning.interval);
+  }
+}
+
+function counter(state, kind, blast) {
+  const boss = state.boss;
+  if (boss.phase !== "open") return false;
+  boss.hp--;
+  boss.dodges = 0;
+  state.feedbackAt = state.elapsed;
+  state.feedback = "撕开票封";
+  if (blast) {
+    state.energy = 0;
+    state.impacts.push({ source: "blast", origin: blast, victims: [] });
+  } else {
+    state.energy = Math.min(MAX_ENERGY, state.energy + 2);
+    state.impacts.push({ source: "punch", lane: 2, depth: .04, kind, chain: 1 });
+  }
+  if (!boss.hp) state.total++;
+  phase(boss, boss.hp ? "recoil" : "fall", boss.hp ? 1.1 : 1.6);
+  return true;
+}
+
 export function punch(state, lane, kind = "straight") {
   if (state.result) return;
+  if (state.boss) return counter(state, kind);
   if (state.echo) {
     imitate(state, lane);
     return false;
@@ -144,6 +211,14 @@ export function punch(state, lane, kind = "straight") {
   state.feedbackAt = state.elapsed;
   state.feedback = target ? "" : "挥空";
   if (target) {
+    if (target.armored) {
+      target.armored = false;
+      target.depth = Math.min(.78, target.depth + .10);
+      target.staggerUntil = state.elapsed + .55;
+      state.feedback = "破防 · 再打一拳";
+      state.impacts.push({ source: "punch", lane: target.lane, depth: target.depth, kind, chain: 1 });
+      return true;
+    }
     defeat(state, target, "punch", kind);
   }
   return Boolean(target);
@@ -151,6 +226,7 @@ export function punch(state, lane, kind = "straight") {
 
 export function shockwave(state, origin) {
   if (state.result || state.energy < MAX_ENERGY) return false;
+  if (state.boss) return counter(state, "blast", origin ?? { x: .5, y: .82 });
   if (state.echo) {
     imitate(state, 2);
     return false;
@@ -175,6 +251,10 @@ export function trainDoorThreat(state) {
 export function tick(state, dt) {
   if (state.result) return;
   state.elapsed += dt;
+  if (state.boss) {
+    inspect(state, dt);
+    return;
+  }
   if (state.echo) {
     const echo = state.echo;
     echo.quiet += dt;
@@ -189,9 +269,12 @@ export function tick(state, dt) {
   const schedule = routes[state.level][pattern];
   if (state.spawned < schedule.length && state.elapsed >= state.spawnAt) {
     const index = state.spawned++;
+    const type = variants[pattern][index] ?? "walker";
+    const lane = schedule[index];
     state.enemies.push({
-      lane: schedule[index], depth: 1.15, flying: false,
-      type: variants[pattern][index] ?? "walker", born: state.elapsed,
+      lane, depth: 1.15, flying: false, type, born: state.elapsed,
+      armored: type === "brute" && state.level >= 2,
+      sidestep: type === "crawler" && state.level === 1 ? lane + (lane < 2 ? 1 : -1) : null,
     });
     state.spawnAt = state.elapsed + Math.max(.20, ([.37, .43, .33][pattern] - difficulty * .008) * state.tuning.interval);
     if (state.level === 1 && state.wave === 0 && state.route.window === "listen") state.spawnAt += .18;
@@ -212,6 +295,13 @@ export function tick(state, dt) {
   }
   for (const enemy of attackers) {
     if (enemy.flying) continue;
+    if (enemy.staggerUntil > state.elapsed) continue;
+    if (enemy.sidestep != null && enemy.depth < .97) {
+      enemy.fromLane = enemy.lane;
+      enemy.lane = enemy.sidestep;
+      enemy.sidestep = null;
+      enemy.shiftAt = state.elapsed;
+    }
     const pace = enemy.type === "brute" ? .68 : enemy.type === "crawler"
       ? crawlerSurging(enemy, state.elapsed) ? 1.88 : .34
       : 1;
@@ -243,7 +333,8 @@ export function tick(state, dt) {
     state.nextWave ??= state.elapsed + 1.25;
     if (state.elapsed < state.nextWave) return;
     if (!state.endless && state.wave === WAVE_COUNT - 1) {
-      state.result = "won";
+      if (state.level === 3) startInspection(state);
+      else state.result = "won";
     } else {
       state.wave++;
       state.spawned = 0;
