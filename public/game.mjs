@@ -2,7 +2,7 @@ import { createCombat, crawlerSurging, punch, punchTarget, shockwave, tick, trai
 import { GestureInput, RescueGesture } from "./gestures.mjs";
 import { ImpactFeedback } from "./impact.mjs";
 import { drawStationMist, stationBackdrop, stationHorizon } from "./station.mjs";
-import { deathPortrait, drawMonsterSprite } from "./monsters.mjs";
+import { deathPose, drawMonsterSprite } from "./monsters.mjs";
 import { FirstPersonHands } from "./hands.mjs";
 
 const $ = id => document.getElementById(id);
@@ -1084,6 +1084,10 @@ function draw(now) {
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   if (mode === "camera" || mode === "practice") firstPersonHands.draw(ctx, w, h, now);
   drawPalmShot(w, h, horizon, now);
+  if (state.killer) {
+    const [x, y] = point(state.killer.lane, 0);
+    return { x: x + shakeX, y: y + shakeY, size: Math.min(h * .32, w * .16), w, h };
+  }
   if (state.elapsed - state.hurtAt < .24) {
     ctx.fillStyle = "#b5353844";
     ctx.fillRect(0, 0, w, h);
@@ -1115,7 +1119,20 @@ let scare = null;
 function startScare(now) {
   const { type, lane } = state.killer;
   const pan = (lane - 2) * .35;
-  scare = { start: now, type, pan, portrait: deathPortrait(type), still: reducedMotion.matches };
+  // Combat has removed the attacker. Capture the remaining scene before hiding
+  // the touch controls, since their height determines where the lane ends.
+  const origin = draw(now);
+  const scene = document.createElement("canvas");
+  scene.width = canvas.width;
+  scene.height = canvas.height;
+  scene.getContext("2d").drawImage(canvas, 0, 0);
+  const blur = document.createElement("canvas");
+  blur.width = Math.ceil(origin.w / 5);
+  blur.height = Math.ceil(origin.h / 5);
+  const soft = blur.getContext("2d");
+  soft.filter = "blur(2px) brightness(.48)";
+  soft.drawImage(scene, -6, -6, blur.width + 12, blur.height + 12);
+  scare = { start: now, type, origin, scene, blur, pose: deathPose(type), still: reducedMotion.matches };
   game.dataset.screen = "scare";
   hud.hidden = preview.hidden = touchControls.hidden = battleControls.hidden = true;
   $("stage-cue").hidden = true;
@@ -1126,7 +1143,7 @@ function startScare(now) {
 }
 
 function drawScare(now) {
-  const { start, pan, portrait, still } = scare;
+  const { start, type, origin, scene, blur, pose: p, still } = scare;
   const age = now - start;
   const duration = still ? 480 : 850;
   if (age >= duration) {
@@ -1134,24 +1151,42 @@ function drawScare(now) {
     finish();
     return;
   }
-  const w = canvas.width, h = canvas.height;
-  const rush = still ? 1 : Math.min(1, age / 155);
-  const shake = still ? 0 : Math.exp(-Math.abs(age - 155) / 90);
+  const { w, h } = origin;
+  const rush = still ? 1 : Math.min(1, age / 235);
+  const travel = rush * rush * (3 - 2 * rush);
+  const shake = still ? 0 : Math.exp(-Math.abs(age - 235) / 86);
+  const zoom = 1 + .1 * shake;
   ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = "#030304";
-  ctx.fillRect(0, 0, w, h);
-  if (portrait) {
-    const p = portrait;
-    // In portrait, frame the screaming head instead of the gap between faces.
-    const focus = w >= h ? .5 : { walker: .46, crawler: .5, brute: .675 }[scare.type];
-    const scale = Math.max(w / p.w, h / p.h)
-      * (still ? 1 : .45 + .59 * rush * rush + .11 * shake);
-    ctx.translate(w * (.5 + pan * .49 * (1 - rush) + .016 * shake * Math.sin(age * .14)),
-      h * (.5 + .17 * (1 - rush) + .018 * shake * Math.cos(age * .11)));
-    ctx.drawImage(p.image, p.x, p.y, p.w, p.h, -p.w * scale * focus, -p.h * scale / 2, p.w * scale, p.h * scale);
+  ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
+  ctx.drawImage(scene, 0, 0, w, h);
+  ctx.globalAlpha = travel;
+  ctx.drawImage(blur, 0, 0, w, h);
+  ctx.globalAlpha = 1;
+
+  // Accelerate the original transparent body towards the lens, keeping its
+  // face on a continuous path from the lane to the centre of the screen.
+  const first = origin.size * p.size;
+  const x = origin.x + (p.cx - .5) * first;
+  const y = origin.y + (p.cy - p.feet) * first;
+  const side = first + (h * .88 / p.span - first) * rush ** 3;
+  const dx = w * .016 * shake * Math.sin(age * .14);
+  const dy = h * .018 * shake * Math.cos(age * .11);
+  // Cut on impact. Dissolving between different poses creates a second face.
+  const closeup = p.closeup && (rush >= .95 || !p.image.naturalWidth);
+  if (!closeup && p.image.naturalWidth) {
+    const extent = side * zoom;
+    ctx.drawImage(p.image, p.x, p.y, p.width, p.height,
+      x + (w / 2 - x) * travel + dx - p.cx * extent,
+      y + (h / 2 - y) * travel + dy - p.cy * extent, extent, extent);
   }
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (closeup) {
+    const image = p.closeup;
+    const focus = w >= h ? .5 : { walker: .46, crawler: .5, brute: .675 }[type];
+    const scale = Math.max(w / image.naturalWidth, h / image.naturalHeight) * (zoom + (still ? 0 : .045));
+    const width = image.naturalWidth * scale, height = image.naturalHeight * scale;
+    ctx.drawImage(image, w / 2 - width * focus + dx, (h - height) / 2 + dy, width, height);
+  }
+  ctx.fillStyle = "#030304";
   ctx.globalAlpha = Math.max(0, (age - duration + 185) / 185);
   ctx.fillRect(0, 0, w, h);
   ctx.restore();
