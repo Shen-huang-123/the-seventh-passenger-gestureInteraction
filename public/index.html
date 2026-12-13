@@ -144,6 +144,15 @@
       <button id="camera-leave" type="button">退出本局</button>
     </dialog>
   </main>
+  <dialog id="difficulty-menu" aria-labelledby="difficulty-title">
+    <h2 id="difficulty-title">选择剧情难度</h2>
+    <form method="dialog" id="difficulty-list">
+      <button value="story"><strong>剧情</strong><span>7 格生命 · 敌人来得更慢</span></button>
+      <button value="standard" autofocus><strong>标准</strong><span>5 格生命 · 推荐首次游玩</span></button>
+      <button value="nightmare"><strong>噩梦</strong><span>3 格生命 · 敌人逼近和出怪更快</span></button>
+      <button value="cancel">返回</button>
+    </form>
+  </dialog>
   <dialog id="chapter-menu" aria-labelledby="chapter-menu-title">
     <h2 id="chapter-menu-title">章节选择</h2>
     <p id="chapter-menu-note">打通的章节可重复游玩。进度保存在此浏览器。</p>

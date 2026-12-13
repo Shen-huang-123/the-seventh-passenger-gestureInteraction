@@ -1,4 +1,9 @@
 export const MAX_HEALTH = 5;
+export const CAMPAIGN_DIFFICULTIES = {
+  story: { label: "剧情", health: 7, speed: .82, interval: 1.18 },
+  standard: { label: "标准", health: MAX_HEALTH, speed: 1, interval: 1 },
+  nightmare: { label: "噩梦", health: 3, speed: 1.22, interval: .83 },
+};
 export const MAX_ENERGY = 8;
 export const WAVE_COUNT = 3;
 export const LANE_COUNT = 5;
@@ -45,11 +50,12 @@ export function crawlerSurging(enemy, elapsed) {
   return enemy.type === "crawler" && (elapsed - enemy.born) % 1.36 >= .52;
 }
 
-export function createCombat(level = 0, endless = false) {
+export function createCombat(level = 0, endless = false, difficulty = "standard") {
+  const tuning = CAMPAIGN_DIFFICULTIES[endless ? "standard" : difficulty] ?? CAMPAIGN_DIFFICULTIES.standard;
   return {
-    level, endless,
+    level, endless, tuning,
     evacuation: 0,
-    health: MAX_HEALTH, energy: 0, wave: 0, enemies: [], elapsed: 0,
+    health: tuning.health, energy: 0, wave: 0, enemies: [], elapsed: 0,
     spawnAt: level === 2 ? 1.25 : .55, spawned: 0, nextWave: null, result: null, total: 0,
     chain: 0, best: 0, chainAt: -10, feedback: "", feedbackAt: -10,
     hurtAt: -10, aim: 2, impacts: [],
@@ -117,7 +123,7 @@ export function tick(state, dt) {
       lane: schedule[index], depth: 1.15, flying: false,
       type: variants[pattern][index] ?? "walker", born: state.elapsed,
     });
-    state.spawnAt = state.elapsed + Math.max(.20, [.37, .43, .33][pattern] - difficulty * .008);
+    state.spawnAt = state.elapsed + Math.max(.20, ([.37, .43, .33][pattern] - difficulty * .008) * state.tuning.interval);
     if (state.level === 2 && index + 1 < schedule.length && doorForLane(schedule[index]) !== upcomingDoor(state)) {
       state.spawnAt = state.elapsed + 1.25;
     }
@@ -138,7 +144,7 @@ export function tick(state, dt) {
     const pace = enemy.type === "brute" ? .68 : enemy.type === "crawler"
       ? crawlerSurging(enemy, state.elapsed) ? 1.88 : .34
       : 1;
-    enemy.depth -= dt * (.135 + pattern * .018 + difficulty * .004) * pace;
+    enemy.depth -= dt * (.135 + pattern * .018 + difficulty * .004) * pace * state.tuning.speed;
     if (enemy.depth <= 0) {
       state.health = Math.max(0, state.health - (enemy.type === "brute" ? 2 : 1));
       state.hurtAt = state.elapsed;

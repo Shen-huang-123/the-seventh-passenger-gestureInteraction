@@ -53,6 +53,27 @@ function showStageCue(title, detail, duration, holdsCombat = false) {
 }
 let selectedChapter = null;
 let selectedEndless = false;
+let campaignDifficulty = "standard";
+const difficultyMenu = $("difficulty-menu");
+let startAfterDifficulty = null;
+difficultyMenu.addEventListener("close", () => {
+  const start = startAfterDifficulty;
+  startAfterDifficulty = null;
+  if (!["story", "standard", "nightmare"].includes(difficultyMenu.returnValue)) return;
+  campaignDifficulty = difficultyMenu.returnValue;
+  impact.unlock();
+  start?.();
+});
+
+function chooseDifficulty(start) {
+  if (selectedEndless) {
+    start();
+    return;
+  }
+  difficultyMenu.returnValue = "";
+  startAfterDifficulty = start;
+  difficultyMenu.showModal();
+}
 const clearedChapters = new Set();
 try {
   const saved = JSON.parse(localStorage.getItem("seventh-passenger-cleared") ?? "[]");
@@ -290,7 +311,9 @@ function begin(selected, level = 0, carry = false, endless = false) {
   $("calibration").hidden = true;
   nextAmbience = 0;
   const previous = state;
-  state = createCombat(level, endless);
+  state = createCombat(level, endless, campaignDifficulty);
+  $("health").max = state.tuning.health;
+  $("health").style.setProperty("--segments", state.tuning.health);
   if (carry) {
     state.energy = previous.energy;
     state.total = previous.total;
@@ -460,7 +483,7 @@ function finish(message = "") {
   $("hint").textContent = "";
   $("menu").hidden = false;
   title.textContent = result === "won" ? "七位乘客均已下车" : result === "lost" ? "留在" + chapters[state.level].name : "第七位乘客";
-  if (result) $("brief").textContent = (state.endless ? `无限模式 · 到达第 ${state.wave + 1} 波 · ` : "") + `击倒 ${state.total} 只 · 最高 ${state.best} 连击`;
+  if (result) $("brief").textContent = (state.endless ? `无限模式 · 到达第 ${state.wave + 1} 波 · ` : `${state.tuning.label}难度 · `) + `击倒 ${state.total} 只 · 最高 ${state.best} 连击`;
   else $("brief").innerHTML = initialBrief;
   $("status").textContent = message;
   $("retry-level").hidden = !retryMode;
@@ -648,7 +671,7 @@ async function openCamera(retryEntry = null) {
   }
 }
 
-$("start").onclick = () => {
+$("start").onclick = () => chooseDifficulty(() => {
   if (selectedChapter !== null) {
     openCamera();
     return;
@@ -662,9 +685,9 @@ $("start").onclick = () => {
     $("menu").hidden = false;
     openCamera();
   });
-};
+});
 $("fight").onclick = () => begin("camera");
-$("keyboard").onclick = () => {
+$("keyboard").onclick = () => chooseDifficulty(() => {
   if (selectedChapter !== null) {
     impact.unlock();
     begin("keyboard", selectedChapter, false, selectedEndless);
@@ -674,7 +697,7 @@ $("keyboard").onclick = () => {
     impact.unlock();
     begin("keyboard");
   });
-};
+});
 $("story-next").onclick = advanceStory;
 $("story-skip").onclick = closeStory;
 $("exit").onclick = () => finish();
@@ -1203,7 +1226,7 @@ function frame(now) {
   }
   const doorHint = state.level === 3 && !state.endless ? ` · 已下车 ${Math.floor(state.evacuation)} / 5${doorThreat ? " · 撤离暂停" : ""}`
     : announcedDoor === null ? "" : " · " + doorNames[announcedDoor];
-  setText("wave", state.endless ? `无限 · 第 ${state.wave + 1} 波${doorHint}` : `第 ${state.wave + 1} / ${WAVE_COUNT} 波${doorHint}`);
+  setText("wave", state.endless ? `无限 · 第 ${state.wave + 1} 波${doorHint}` : `${state.tuning.label} · 第 ${state.wave + 1} / ${WAVE_COUNT} 波${doorHint}`);
   $("health").value = state.health;
   $("energy").value = state.energy;
   setText("health-value", `${state.health} / ${$("health").max}`);
