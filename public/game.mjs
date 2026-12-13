@@ -267,6 +267,7 @@ function playStoryCue(current, sound) {
     const pitch = count === 3 ? 370 : 265;
     for (let i = 0; i < count; i++) {
       after(delay + i * 235, () => {
+        current.pulse = { at: performance.now(), pan };
         impact.crack(.065, .09, pan, pitch * 3);
         impact.play(pitch, pitch * .58, .14, .105, "sine", pan);
       });
@@ -277,7 +278,12 @@ function playStoryCue(current, sound) {
     case "echo": knock(2, 220, 0); knock(2, 1180, .78); break;
     case "impostor": knock(3, 180, -.78); knock(2, 960, .78); break;
     case "alone": knock(2, 1000, .78); break;
-    case "warning": after(120, () => impact.play(880, 880, .22, .075, "sine")); break;
+    case "warning":
+      after(120, () => {
+        current.pulse = { at: performance.now(), warning: true };
+        impact.play(880, 880, .22, .075, "sine");
+      });
+      break;
     case 2:
     case 3: knock(sound, 320, 0); break;
   }
@@ -286,6 +292,7 @@ function playStoryCue(current, sound) {
 function updateStory() {
   const { scene, lines, exitLabel, index } = dialogue;
   const [speaker, line, shot, sound] = lines[index];
+  dialogue.pulse = null;
   dialogue.shot = shot?.imageId ? { ...shot, still: storyImage(shot.imageId) } : shot ?? dialogue.chapter;
   const next = lines[index + 1]?.[2];
   if (next?.imageId && next.imageId !== shot?.imageId) storyImage(next.imageId);
@@ -1179,6 +1186,124 @@ function drawPlazaWater(w, horizon, near, point, effects, now) {
   ctx.restore();
 }
 
+// 用原画坐标约束雨痕，使它们随车窗移动，并止于窗框。
+function drawWindowDrops(sw, sh, elapsed) {
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  ctx.lineCap = "round";
+  const opacity = ctx.globalAlpha;
+  for (let i = 0; i < 32; i++) {
+    const x = sw * (.06 + ((i * 43) % 97) / 97 * .39);
+    const phase = (elapsed / (3400 + i % 7 * 590) + i * .618) % 1;
+    const y = sh * (.015 + .29 * phase ** 1.65);
+    const radius = sh * (.00085 + (i % 4) * .00024);
+    const length = sh * (.015 + .067 * phase);
+    const trail = ctx.createLinearGradient(x, y - length, x, y);
+    trail.addColorStop(0, "rgba(139,213,224,0)");
+    trail.addColorStop(1, "rgba(139,213,224,.19)");
+    ctx.globalAlpha = opacity * Math.min(1, phase * 6, (1 - phase) * 8);
+    ctx.strokeStyle = trail;
+    ctx.lineWidth = radius;
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y - length);
+    ctx.quadraticCurveTo(x - radius, y - length * .35, x, y);
+    ctx.stroke();
+    ctx.fillStyle = "rgba(203,241,248,.48)";
+    ctx.beginPath();
+    ctx.ellipse(x, y, radius, radius * 1.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// 只保留上一个实际画出的镜头。新图未解码时不切回章节封面。
+function drawStoryShot(now, w, h, ratio) {
+  const { shot, chapter } = dialogue;
+  const stillMode = reducedMotion.matches;
+  const ready = shot?.still?.naturalWidth;
+  const next = ready ? shot : dialogue.view?.shot ?? chapter;
+  if (!next?.still?.naturalWidth) {
+    drawLocation(chapter, w, h, ratio);
+    return;
+  }
+  if (dialogue.view?.shot.still !== next.still) {
+    dialogue.previous = dialogue.view;
+    dialogue.view = { shot: next, start: now };
+  }
+  const height = Math.min(h, w * 1.12);
+  const view = dialogue.view;
+  const age = now - view.start;
+  const id = view.shot.imageId;
+  const urgent = imageId => imageId === 23 || imageId === 51 || imageId === 71 || imageId === 82;
+  const memory = imageId => imageId >= 56 && imageId <= 70;
+  const blend = stillMode ? 1 : Math.min(1, age / (urgent(id) ? 110 : memory(id) ? 440 : 260));
+  function paint({ shot, start }, alpha) {
+    const { still, focus = .5, imageId } = shot;
+    const sw = still.naturalWidth;
+    const sh = still.naturalHeight * (shot.cropHeight ?? 1);
+    const elapsed = now - start;
+    const pullBack = imageId === 36 || imageId === 43 || imageId === 87 || imageId === 94;
+    const t = Math.min(1, elapsed / (memory(imageId) ? 8500 : 6200));
+    const glide = t * (2 - t);
+    const push = urgent(imageId) ? .055 * (1 - Math.exp(-elapsed / 440)) : .033 * glide;
+    const zoom = stillMode ? 1 : 1 + (pullBack ? .045 * (1 - glide) : push);
+    const scale = Math.max(w / sw, height / sh) * zoom;
+    const cw = w / scale, ch = height / scale;
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(still, (sw - cw) * focus, (sh - ch) * .45, cw, ch, 0, 0, w, height);
+    if (imageId === 18 && !stillMode) {
+      ctx.save();
+      ctx.scale(scale, scale);
+      ctx.translate(-(sw - cw) * focus, -(sh - ch) * .45);
+      drawWindowDrops(sw, sh, elapsed);
+      ctx.restore();
+    }
+  }
+  ctx.save();
+  ctx.imageSmoothingQuality = "high";
+  if (blend < 1 && dialogue.previous) {
+    paint(dialogue.previous, 1);
+    paint(view, blend * blend * (3 - 2 * blend));
+  } else {
+    dialogue.previous = null;
+    paint(view, 1);
+  }
+  ctx.globalAlpha = 1;
+  if (!stillMode && ready) {
+    // 黑雨衣出现前，车厢照明短暂掉电。
+    if (id === 18 && age < 500) {
+      ctx.fillStyle = `rgba(1,6,8,${.82 * Math.sin(Math.PI * age / 500) ** 2})`;
+      ctx.fillRect(0, 0, w, height);
+    }
+    const pulse = dialogue.pulse;
+    if (pulse) {
+      const t = Math.max(0, now - pulse.at) / (pulse.warning ? 650 : 220);
+      if (t < 1) {
+        const x = w * (pulse.warning ? .68 : .5 + pulse.pan * .54);
+        const y = height * (pulse.warning ? .04 : .44);
+        const light = ctx.createRadialGradient(x, y, 0, x, y, Math.min(w, height) * .78);
+        const warm = id === 93 || id === 94;
+        light.addColorStop(0, pulse.warning ? "#ff4720" : warm ? "#ffd296" : "#bfe5f0");
+        light.addColorStop(1, "transparent");
+        ctx.save();
+        ctx.globalCompositeOperation = "screen";
+        ctx.globalAlpha = (pulse.warning ? .42 : warm ? .055 : .14) * (1 - t) ** 2;
+        ctx.fillStyle = light;
+        ctx.fillRect(0, 0, w, height);
+        ctx.restore();
+      }
+    }
+  }
+  if (height < h) {
+    const shade = ctx.createLinearGradient(0, height * .75, 0, height);
+    shade.addColorStop(0, "transparent");
+    shade.addColorStop(1, "#090e0f");
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, height * .75, w, h - height * .75);
+  }
+  ctx.restore();
+}
+
 function draw(now) {
   if (game.dataset.screen === "result" && state.result === "lost") {
     if (canvas.width !== Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2)) ||
@@ -1211,30 +1336,7 @@ function draw(now) {
     return;
   }
   if (game.dataset.screen === "story") {
-    const chapter = dialogue.chapter;
-    const shot = dialogue.shot?.still?.naturalWidth ? dialogue.shot : chapter;
-    const still = shot?.still;
-    if (still?.naturalWidth) {
-      const sw = still.naturalWidth;
-      const sh = still.naturalHeight * (shot.cropHeight ?? 1);
-      const height = Math.min(h, w * 1.12);
-      const scale = Math.max(w / sw, height / sh);
-      const cw = w / scale;
-      const ch = height / scale;
-      ctx.save();
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(still, (sw - cw) * shot.focus, (sh - ch) * .45, cw, ch, 0, 0, w, height);
-      ctx.restore();
-      if (height < h) {
-        const shade = ctx.createLinearGradient(0, height * .75, 0, height);
-        shade.addColorStop(0, "transparent");
-        shade.addColorStop(1, "#090e0f");
-        ctx.fillStyle = shade;
-        ctx.fillRect(0, height * .75, w, h - height * .75);
-      }
-    } else {
-      drawLocation(chapter, w, h, ratio);
-    }
+    drawStoryShot(now, w, h, ratio);
     if (exitLightAt !== null) {
       const progress = reducedMotion.matches ? 1 : Math.min(1, (now - exitLightAt) / 1100);
       const coolLight = ctx.createLinearGradient(0, 0, w, 0);
