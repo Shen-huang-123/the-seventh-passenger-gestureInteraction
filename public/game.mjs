@@ -58,6 +58,13 @@ const stageTactics = [
   "重影贴近车门时会中断撤离，优先打退它。",
 ];
 
+const waveClues = [
+  ["车窗里有人在敲玻璃。", "广播里传出了你的声音。"],
+  ["长椅上亮起一点白光。", "铃声刚响一声就断了。"],
+  ["水里倒映着一排车窗。", "铁门后传来关门提示音。"],
+  ["同伴：两个人了。别往后退！", "同伴：还差那个抱头盔的！"],
+];
+
 function showStageCue(title, detail, duration, holdsCombat = false) {
   stageCue = { remaining: duration, holdsCombat };
   setText("stage-cue-title", title);
@@ -166,22 +173,40 @@ function artwork(filename) {
   return image;
 }
 
+// 每句依次为说话人、正文、可选的插图及敲击次数。
 const arrival = [
-  ["场景", "车门缓缓分开。冷风从站台灌进来，湿漉漉的地面映着车厢里最后一盏红灯。"],
-  ["我", "路线图上没有这一站。刚才车里……算上我，明明只有六个人。"],
-  ["站台广播", "第七位乘客，请留在车内。"],
-  ["我", "广播又喊了一遍。这一次，它念的是我的名字。"],
-  ["场景", "你跨下车门。站台深处传来脚步声，一开始只有一双，随后越来越多。"],
-];
-const departure = [
-  ["场景", "脚步声停了。站台上只剩滴水声。你转身看向列车，车门还开着。"],
-  ["我", "车窗里那个人……穿的是我的衣服。"],
-  ["场景", "你往后退了一步。玻璃里的人却贴得更近，抬手敲了三下。"],
-  ["车内的声音", "这次别替我下车。"],
-  ["场景", "车门合上，红灯灭了。你追到站台尽头，只看到一截通往地面的楼梯。"],
+  ["场景", "23:47。末班车在隧道里停了。你醒来的时候，手机还贴在耳朵上。"],
+  ["妈 · 语音留言", "快到站了给我响一声啊。我好把面下锅，早了该坨了。"],
+  ["我", "我按了回拨。没信号。车窗里映着六张脸，算上我，六个。"],
+  ["场景", "灯灭了一下。再亮起来时，对面多了个穿黑雨衣的男人。水顺着他的袖子往下淌。"],
+  ["黑雨衣", "你还记得咱俩说好的吗？隔着门，敲三下是问你在不在。"],
+  ["我", "回两下。"],
+  ["我", "话一出口，我自己都愣了。我在哪儿见过他？"],
+  ["场景", "车门分开了。线路图上，本站和下一站之间多亮了一盏小红灯，底下没有站名。"],
+  ["站台广播", "本次列车，载客七人。第七位乘客，请留在车内。"],
+  ["场景", "广播念出了你的名字。门外，一件湿透的白衬衫慢慢弯下腰，把脸伸进了车厢。"],
+  ["黑雨衣", "等一下！别下去——"],
+  ["我", "我把他往身后一拽，跨下了车。手机掉在座位上，还亮着。"],
 ];
 
+const departure = [
+  ["场景", "脚步声停了。你回过头，车窗里有个人也刚刚放下拳头。"],
+  ["我", "我往左走了一步。他还站在原地。"],
+  ["场景", "他穿着你的衣服，额头抵着玻璃。身后，五个人挤在车厢另一头。窗上方的计数器跳到 7。"],
+  ["我", "我抬起右手。他却用两只手死死拽着什么。"],
+  ["场景", "一截黑色的袖子从他手里滑出去。他扑到窗前，急急地敲了三下。", null, 3],
+  ["场景", "你在玻璃上回了两下。", null, 2],
+  ["黑雨衣", "听得见了？谢天谢地。上回我敲到手都破了。"],
+  ["我", "你在哪儿？窗户里这个人是谁？"],
+  ["黑雨衣", "你先别看他。听我说，这次别替我下车。"],
+  ["场景", "车窗里的人也在说话。隔着玻璃，你认出了自己的口型。"],
+  ["我", "走。别回来。"],
+  ["场景", "列车驶进隧道。站台尽头的楼梯上，一串湿脚印通往地面。旁边还有一串，朝下。"],
+];
+
+const reflection = { still: artwork("window-reflection.png"), cropHeight: .775, focus: .78 };
 const opening = { still: artwork("arrival.jpg"), focus: .5, from: 0 };
+const threshold = { still: artwork("guard.jpg"), focus: .76, from: 0 };
 const evacuation = { still: artwork("evacuation.jpg"), focus: .62, from: 0 };
 const ending = { still: artwork("ending.jpg"), focus: .5, from: 0 };
 const ticket = { still: artwork("ticket.jpg"), focus: .55 };
@@ -189,37 +214,70 @@ const people = artwork("people.png");
 
 const chapters = [
   { name: "末班地铁", scene: "第一章 · 车窗倒影", lines: departure,
-    still: artwork("window-reflection.png"), cropHeight: .775, focus: .78 },
+    ...reflection },
   { name: "雨夜广场", scene: "第二章 · 有人折返", map: artwork("rain-plaza.jpg"),
     still: artwork("phone-recording.jpg"), focus: .79, horizon: .54,
     origins: [.16, .23, .5, .75, .89], lines: [
-      ["场景", "最后一串脚步声停在喷泉后面。公交站的长椅上，有东西亮了一下。"],
-      ["我", "这是我的手机。可我记得，我把它落在车上了。"],
-      ["场景", "屏幕里，五个人跑过喷泉。最后那个人在台阶上站了一会儿，转身往地铁口走。"],
-      ["我", "我把视频往回拖。他经过长椅的时候低头说了句话。我把音量按到最大。"],
-      ["手机里的声音", "听钟。哪边先响，就看哪扇门。"],
-      ["场景", "录像已经播完。隔着广场，钟楼里传出了同样的一声响。"],
+      ["场景", "喷泉停了。你循着铃声找过去。长椅上，一部手机斜靠着扶手，镜头正对地铁口。"],
+      ["我", "我的手机？我明明把它落在车上了。"],
+      ["场景", "屏幕上有十几段录像，全都拍于今晚 23:47。最短的八秒，最长的四十一分钟。"],
+      ["我", "我点开最长的那段。镜头颠得厉害，拍到半截湿袖子。有人拿着我的手机往楼上跑。"],
+      ["场景", "穿风衣的女人扶着老人。后面是两个学生，还有个抱着头盔的外卖员。五个。"],
+      ["场景", "第六个是黑雨衣。他把手机靠在长椅上，低头数了一遍台阶上的人。"],
+      ["风衣女人 · 录像", "小伙子，车门口那个呢？他说他马上就来。"],
+      ["场景", "他没答话。你把进度条往后拖了三十七分钟。他还坐在那儿，望着地铁口。"],
+      ["黑雨衣 · 录像", "你这马上……可够久的。"],
+      ["场景", "他用拇指压着开线的袖口，蹲到镜头前。"],
+      ["黑雨衣 · 录像", "手机我给你搁这儿了。你要是能走到这儿，就去钟楼。听钟，哪边先响，就看哪扇门。"],
+      ["黑雨衣 · 录像", "还有，你妈来过电话。我没敢接。"],
+      ["场景", "他转身跑下台阶。画面一黑，传来列车到站声。紧接着，是你刚睡醒时那声哈欠。"],
+      ["我", "我又点开最短的那段。这次他连台阶都没上。"],
+      ["黑雨衣 · 录像", "不等了。直接回去接你。"],
+      ["场景", "广场对面，钟楼响了。手机上的时间还是 23:47。"],
     ] },
   { name: "沉没钟楼", scene: "第三章 · 门缝里的手", map: artwork("clock-hall.jpg"),
-    inserts: { 3: ticket }, still: artwork("gate-hand.jpg"), focus: .65, horizon: .62,
+    still: artwork("gate-hand.jpg"), focus: .65, horizon: .62,
     origins: [.14, .18, .5, .82, .86], lines: [
-      ["场景", "水面终于平了。左边的铁门慢慢合上，离门框还差一指宽的时候，停住了。"],
-      ["场景", "一只手从里面抵着门。袖口开了线。广场的录像里，那个人也一直用拇指压着这里。"],
-      ["门后的人", "你上次用车票给我划了道口子。你说，忘了我的脸也能认出我。"],
-      ["我", "我摸到衣袋里那张硬纸票。缺的那个角，还卡在他的袖缝里。"],
-      ["门后的人", "先过来。你听，车还在等。"],
-      ["场景", "门后响起列车关门的三声短鸣。他的手依旧抵在那里。"],
+      ["场景", "水面平了。左边的铁门合到只剩一条缝。有人在另一侧敲了三下。", null, 3],
+      ["场景", "你敲了两下。一只手立刻从门缝里伸出来，抵住了门。", null, 2],
+      ["门后的人", "这回挺快。上回我在水里站得两条腿都麻了。"],
+      ["我", "先别动。你袖子上那块白的……"],
+      ["场景", "你从衣袋里摸出半湿的硬纸车票。缺了一角。那一角嵌在他的袖缝里，红线刚好对上。", ticket],
+      ["门后的人", "上次你拿票边在我袖口划了道口子。你说，下回要是又忘了我的脸，就认这个。", ticket],
+      ["我", "我想起来了。第一次停车，是他先站起来的。", opening],
+      ["黑雨衣 · 回忆", "它们跟着声音走。我下去把它们引开。等人都出来，你就敲窗。", opening],
+      ["我", "我看见他扶着椅背，左腿一直在抖。我把他按回座位，自己下去了。", opening],
+      ["场景", "你一路敲着车窗，把那些东西引到车尾。六个人跑上了楼梯。你退进最后一节车厢，门关了。", reflection],
+      ["我", "隔着玻璃，我数了三遍。六个都出去了。我还挺高兴。"],
+      ["门后的人", "我也数了三遍。少一个。"],
+      ["我", "六个下了车。第七个还在车里……我数来数去，偏偏漏了我自己。"],
+      ["我", "所以你又下来了？"],
+      ["门后的人", "嗯。我一脚踏回车里，灯就灭了。再睁眼，你又坐在我对面，听你妈那条留言。"],
+      ["门后的人", "后来我试过等你，试过跑快点。每次回来找你，车就重新进站。只有我还记得。"],
+      ["我", "那你有一次……试过不回来吗？"],
+      ["场景", "门后安静了很久。"],
+      ["门后的人", "试过。走到地面上了。"],
+      ["门后的人", "有家面馆还开着。老板问我，几位。"],
+      ["门后的人", "我说，两位。"],
+      ["场景", "他把门推开。门后没有楼梯。你们正站在末班车里，手机还亮在座位上。", opening],
     ] },
+
   { name: "最后一班车", scene: "终章 · 两个人一起下车",
-    map: artwork("guard.jpg"), horizon: .48, still: artwork("companion.png"), focus: .52,
+    map: threshold.still, horizon: .48, still: artwork("companion.png"), focus: .52,
     lines: [
-      ["场景", "第五个人踏上站台。车厢里只剩下你们两个，门却开始合拢。"],
+      ["场景", "第五个人跨过黄线。门上的红灯亮了。你习惯性地往后退了一步。"],
+      ["同伴", "又想退到车尾去？"],
+      ["场景", "他一手撑着门，另一只手伸向你。那截开线的袖子，和车窗里的倒影一模一样。"],
+      ["我", "车窗里那次……我以为是我没拉住你。"],
+      ["同伴", "你是故意松手的。松手之前，你还把我往外推了一把。"],
+      ["站台广播", "第七位乘客，请留在车内。"],
+      ["我", "以前每一次，我都在等第六个人先出去。"],
       ["同伴", "这次别替我下车。把手给我。"],
     ] },
 ];
 
 function showStory(scene, lines, exitLabel, onDone, chapter = null) {
-  dialogue = { scene, lines, exitLabel, onDone, chapter, index: 0, fading: false, reflectionAt: null };
+  dialogue = { scene, lines, exitLabel, onDone, chapter, index: 0, cue: 0, fading: false, reflectionAt: null };
   game.dataset.screen = "story";
   $("menu").hidden = true;
   $("story").hidden = false;
@@ -229,7 +287,18 @@ function showStory(scene, lines, exitLabel, onDone, chapter = null) {
 
 function updateStory() {
   const { scene, lines, exitLabel, index } = dialogue;
-  const [speaker, line] = lines[index];
+  const [speaker, line, , knocks = 0] = lines[index];
+  $("story-back").disabled = index === 0;
+  const current = dialogue;
+  const cue = ++current.cue;
+  for (let i = 0; i < knocks; i++) {
+    setTimeout(() => {
+      if (dialogue !== current || current.cue !== cue || current.fading || document.hidden) return;
+      const pitch = knocks === 3 ? 370 : 265;
+      impact.crack(.065, .09, 0, pitch * 3);
+      impact.play(pitch, pitch * .58, .14, .105, "sine");
+    }, 320 + i * 235);
+  }
   setText("story-scene", scene);
   setText("story-count", `${index + 1} / ${lines.length}`);
   setText("story-speaker", speaker);
@@ -258,11 +327,11 @@ function closeStory() {
   onDone();
 }
 
-async function advanceStory() {
+async function advanceStory(step = 1) {
   const current = dialogue;
-  if (!current || current.fading) return;
+  if (!current || current.fading || current.index + step < 0) return;
   current.fading = true;
-  const last = current.index === current.lines.length - 1;
+  const last = current.index + step === current.lines.length;
   if (!reducedMotion.matches) {
     const target = last ? $("story") : dialogueText;
     const fade = target.animate([{ opacity: 1 }, { opacity: 0 }], {
@@ -275,7 +344,7 @@ async function advanceStory() {
     closeStory();
     return;
   }
-  current.index++;
+  current.index += step;
   current.fading = false;
   updateStory();
   if (!reducedMotion.matches) {
@@ -552,8 +621,13 @@ function clearChapter() {
   showStory(chapter.scene, chapter.lines, next ? "前往" + next.name : "走向车门", () => {
     if (next) {
       if (level === 2) showStory("终章 · 守住车门", [
-        ["同伴", "我挡着门。你守住这边，让他们先过去。"],
-        ["场景", "第一个乘客迈下车，站台深处也响起了脚步。"],
+        ["场景", "车厢里的五个人都在。外卖员抱着头盔，给老人腾了个位子。没人知道自己刚才跑过一场大雨。"],
+        ["我", "门一开我就把它们引……"],
+        ["同伴", "你看，又来了。"],
+        ["我", "……好。我守在门口。你扶他们下去。"],
+        ["同伴", "数到五就停。剩下两个，咱们一起走。"],
+        ["场景", "你把手机装进口袋。风衣女人第一个迈下车，站台深处响起了脚步声。"],
+
       ], "守住车门", () => begin(selected, level + 1, true), evacuation);
       else begin(selected, level + 1, true);
     } else {
@@ -576,9 +650,22 @@ function takeHand() {
   exitLightAt = performance.now();
   impact.play(320, 248, .25, .13, "sine");
   impact.play(720, 550, .52, .06, "sine");
-  showStory("终章 · 两个人一起下车", [
-    ["场景", "你拉住他的手。两个人一起跨过门槛，门在身后合上。"],
+  showStory("尾声 · 到站", [
+    ["场景", "你握紧他的手。第三声短鸣响起，两个人一齐跨过门槛。", threshold],
+    ["场景", "车门在身后合上。你们谁都没松手。", threshold],
+    ["站台广播", "本次列车……", threshold],
+    ["场景", "他攥得你指节发疼。你也一样。", threshold],
     ["站台广播", "七位乘客均已下车。"],
+    ["场景", "列车开走了。楼梯口，外卖员把头盔举过头顶，朝你们使劲挥了挥。"],
+    ["我", "我掏出手机。23:48。"],
+    ["场景", "你拨了家里的号码。只响了一声，电话就接通了。"],
+    ["妈", "到啦？水正好开了。"],
+    ["我", "妈，多下一碗。"],
+    ["同伴", "哎，我还没说要去你家呢。"],
+    ["场景", "走到楼梯前，他停下来喘气。你伸手扶他，他用指节在你手背上轻轻敲了三下。", null, 3],
+    ["场景", "你回了两下。", null, 2],
+    ["同伴", "……我那碗，少放点葱。"],
+
   ], "查看结算", finish, ending);
 }
 $("rescue-grab").onclick = takeHand;
@@ -739,7 +826,8 @@ $("keyboard").onclick = () => chooseDifficulty(() => {
     begin("keyboard");
   }, opening);
 });
-$("story-next").onclick = advanceStory;
+$("story-next").onclick = () => advanceStory();
+$("story-back").onclick = () => advanceStory(-1);
 $("story-skip").onclick = closeStory;
 $("exit").onclick = () => finish();
 touchControls.onclick = event => {
@@ -784,7 +872,12 @@ window.addEventListener("keydown", event => {
     }
   }
   if (pauseMenu.open) return;
-  if (dialogue && event.code === "Enter" && event.target !== $("story-skip")) {
+  if (dialogue && (event.code === "ArrowLeft" || event.code === "ArrowRight")) {
+    event.preventDefault();
+    if (!event.repeat) advanceStory(event.code === "ArrowLeft" ? -1 : 1);
+    return;
+  }
+  if (dialogue && event.code === "Enter" && event.target !== $("story-skip") && event.target !== $("story-back")) {
     event.preventDefault();
     if (!event.repeat) $("story-next").click();
     return;
@@ -974,7 +1067,7 @@ function draw(now) {
   }
   if (game.dataset.screen === "story") {
     const chapter = dialogue.chapter;
-    const shot = chapter?.inserts?.[dialogue.index] ?? chapter;
+    const shot = dialogue.lines[dialogue.index][2] ?? chapter;
     const still = shot?.still;
     if (dialogue.index >= (shot?.from ?? 1) && still?.naturalWidth) {
       const imageWidth = still.naturalWidth;
@@ -1413,7 +1506,9 @@ function frame(now) {
     if (runningTime > 0 && !stageCue?.holdsCombat) tick(state, runningTime);
     if (state.wave !== announcedWave) {
       announcedWave = state.wave;
-      showStageCue(`第 ${state.wave + 1} 波`, !state.endless && state.wave === WAVE_COUNT - 1 ? "最后一波" : "", .75);
+      const clue = state.endless ? "" : waveClues[state.level][state.wave - 1];
+      const last = !state.endless && state.wave === WAVE_COUNT - 1;
+      showStageCue(last ? "最后一波" : `第 ${state.wave + 1} 波`, clue, clue ? 1.65 : .75);
     }
     impact.receive(state.impacts.splice(0), now);
     if (state.health < health && !state.killer) impact.play(88, 35, .24, .21);

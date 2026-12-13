@@ -585,6 +585,13 @@ dialog button span:last-child { font: 400 .86rem/1.5 "Microsoft YaHei", sans-ser
   font-weight: 600;
 }
 #story-skip { color: #b6c2bf; font-weight: 450; }
+#story-back { margin-left: auto; margin-right: clamp(6px, 2vw, 24px); color: var(--muted); }
+#story-back:disabled { visibility: hidden; }
+@media (max-width: 390px) {
+  #story .story-actions { gap: 6px; }
+  #story .story-actions button { padding-inline: 0; font-size: .81rem; letter-spacing: 0; }
+  #story-back { margin-right: 6px; }
+}
 #story-next {
   gap: 10px;
   padding-inline: 12px;
