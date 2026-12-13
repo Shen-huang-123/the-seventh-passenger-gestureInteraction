@@ -37,7 +37,7 @@ function doorForLane(lane) {
 }
 
 export function upcomingDoor(state) {
-  const lane = routes[state.level][state.wave][state.spawned];
+  const lane = routes[state.level][state.wave % WAVE_COUNT][state.spawned];
   return state.level === 2 && lane !== undefined ? doorForLane(lane) : null;
 }
 
@@ -45,9 +45,9 @@ export function crawlerSurging(enemy, elapsed) {
   return enemy.type === "crawler" && (elapsed - enemy.born) % 1.36 >= .52;
 }
 
-export function createCombat(level = 0) {
+export function createCombat(level = 0, endless = false) {
   return {
-    level,
+    level, endless,
     evacuation: 0,
     health: MAX_HEALTH, energy: 0, wave: 0, enemies: [], elapsed: 0,
     spawnAt: level === 2 ? 1.25 : .55, spawned: 0, nextWave: null, result: null, total: 0,
@@ -102,20 +102,22 @@ export function shockwave(state) {
 }
 
 export function trainDoorThreat(state) {
-  return state.level === 3 && state.enemies.some(enemy => !enemy.flying && enemy.type === "brute" && enemy.depth < .30);
+  return !state.endless && state.level === 3 && state.enemies.some(enemy => !enemy.flying && enemy.type === "brute" && enemy.depth < .30);
 }
 
 export function tick(state, dt) {
   if (state.result) return;
   state.elapsed += dt;
-  const schedule = routes[state.level][state.wave];
+  const pattern = state.wave % WAVE_COUNT;
+  const difficulty = state.endless ? Math.min(state.wave, 18) : 0;
+  const schedule = routes[state.level][pattern];
   if (state.spawned < schedule.length && state.elapsed >= state.spawnAt) {
     const index = state.spawned++;
     state.enemies.push({
       lane: schedule[index], depth: 1.15, flying: false,
-      type: variants[state.wave][index] ?? "walker", born: state.elapsed,
+      type: variants[pattern][index] ?? "walker", born: state.elapsed,
     });
-    state.spawnAt = state.elapsed + [0.37, 0.43, 0.33][state.wave];
+    state.spawnAt = state.elapsed + Math.max(.20, [.37, .43, .33][pattern] - difficulty * .008);
     if (state.level === 2 && index + 1 < schedule.length && doorForLane(schedule[index]) !== upcomingDoor(state)) {
       state.spawnAt = state.elapsed + 1.25;
     }
@@ -136,7 +138,7 @@ export function tick(state, dt) {
     const pace = enemy.type === "brute" ? .68 : enemy.type === "crawler"
       ? crawlerSurging(enemy, state.elapsed) ? 1.88 : .34
       : 1;
-    enemy.depth -= dt * (0.135 + state.wave * 0.018) * pace;
+    enemy.depth -= dt * (.135 + pattern * .018 + difficulty * .004) * pace;
     if (enemy.depth <= 0) {
       state.health = Math.max(0, state.health - (enemy.type === "brute" ? 2 : 1));
       state.hurtAt = state.elapsed;
@@ -144,16 +146,16 @@ export function tick(state, dt) {
   }
   state.enemies = state.enemies.filter(e => e.flying ? e.flight < 0.72 && e.depth < 1.55 : e.depth > 0);
   const evacuationTarget = Math.min(5, (state.wave + 1) * 2);
-  if (state.level === 3 && state.spawned > 0 && !trainDoorThreat(state)) {
+  if (!state.endless && state.level === 3 && state.spawned > 0 && !trainDoorThreat(state)) {
     state.evacuation = Math.min(evacuationTarget, state.evacuation + dt / 2.8);
   }
   if (!state.health) {
     state.result = "lost";
   } else if (state.spawned === schedule.length && state.enemies.length === 0) {
-    if (state.level === 3 && state.evacuation < evacuationTarget) return;
+    if (!state.endless && state.level === 3 && state.evacuation < evacuationTarget) return;
     state.nextWave ??= state.elapsed + 1.25;
     if (state.elapsed < state.nextWave) return;
-    if (state.wave === WAVE_COUNT - 1) {
+    if (!state.endless && state.wave === WAVE_COUNT - 1) {
       state.result = "won";
     } else {
       state.wave++;

@@ -52,6 +52,7 @@ function showStageCue(title, detail, duration, holdsCombat = false) {
   $("stage-cue").hidden = false;
 }
 let selectedChapter = null;
+let selectedEndless = false;
 const clearedChapters = new Set();
 try {
   const saved = JSON.parse(localStorage.getItem("seventh-passenger-cleared") ?? "[]");
@@ -277,7 +278,7 @@ function strike(lane, kind) {
   return hit;
 }
 
-function begin(selected, level = 0, carry = false) {
+function begin(selected, level = 0, carry = false, endless = false) {
   if (selected === "keyboard" && input) {
     input.stop();
     input = null;
@@ -289,7 +290,7 @@ function begin(selected, level = 0, carry = false) {
   $("calibration").hidden = true;
   nextAmbience = 0;
   const previous = state;
-  state = createCombat(level);
+  state = createCombat(level, endless);
   if (carry) {
     state.energy = previous.energy;
     state.total = previous.total;
@@ -303,7 +304,7 @@ function begin(selected, level = 0, carry = false) {
   attackUntil = 0;
   game.dataset.screen = selected === "practice" ? "practice" : "fight";
   announcedWave = 0;
-  if (selected !== "practice") showStageCue(chapters[level].name, stageTactics[level], 1.35, true);
+  if (selected !== "practice") showStageCue(chapters[level].name, endless ? "无限模式 · 坚持尽可能多的波次" : stageTactics[level], 1.35, true);
   touchControls.hidden = selected !== "keyboard";
   touchBlast.setAttribute("aria-disabled", "true");
   hud.hidden = selected === "practice";
@@ -435,6 +436,7 @@ function finish(message = "") {
   interruptedMode = null;
   if (cameraRecovery.open) cameraRecovery.close();
   selectedChapter = null;
+  selectedEndless = false;
   rescue = null;
   $("rescue").hidden = true;
   const result = state.result;
@@ -458,7 +460,7 @@ function finish(message = "") {
   $("hint").textContent = "";
   $("menu").hidden = false;
   title.textContent = result === "won" ? "七位乘客均已下车" : result === "lost" ? "留在" + chapters[state.level].name : "第七位乘客";
-  if (result) $("brief").textContent = `击倒 ${state.total} 只 · 最高 ${state.best} 连击`;
+  if (result) $("brief").textContent = (state.endless ? `无限模式 · 到达第 ${state.wave + 1} 波 · ` : "") + `击倒 ${state.total} 只 · 最高 ${state.best} 连击`;
   else $("brief").innerHTML = initialBrief;
   $("status").textContent = message;
   $("retry-level").hidden = !retryMode;
@@ -470,11 +472,12 @@ $("retry-level").onclick = () => {
   const level = state.level;
   if (retryMode === "camera" && !input) {
     selectedChapter = level;
+    selectedEndless = state.endless;
     openCamera(chapterEntry);
     return;
   }
   Object.assign(state, chapterEntry);
-  begin(retryMode, level, true);
+  begin(retryMode, level, true, state.endless);
   gesture = null;
   lastSample = -Infinity;
 };
@@ -564,29 +567,35 @@ function recordClear(level) {
 const chapterMenu = $("chapter-menu");
 $("chapter-reset").onclick = () => {
   selectedChapter = null;
+  selectedEndless = false;
   setText("status", "已选择从序章开始。");
 };
-$("chapter-select").onclick = () => {
+function chooseMap(endless) {
+  setText("chapter-menu-title", endless ? "无限模式 · 选择地图" : "章节选择");
+  setText("chapter-menu-note", endless ? "所有地图可直接游玩。波次持续刷新，直到生命耗尽。" : "打通的章节可重复游玩。进度保存在此浏览器。");
   $("chapter-list").replaceChildren(...chapters.map((chapter, level) => {
     const entry = document.createElement("button");
-    const unlocked = clearedChapters.has(level);
+    const unlocked = endless || clearedChapters.has(level);
     entry.type = "button";
     entry.disabled = !unlocked;
     const title = document.createElement("span");
     const status = document.createElement("span");
     title.textContent = unlocked ? chapter.name : `第 ${level + 1} 关`;
-    status.textContent = unlocked ? "已通关" : "未解锁";
+    status.textContent = endless ? "无限生存" : unlocked ? "已通关" : "未解锁";
     entry.append(title, status);
     entry.onclick = () => {
       selectedChapter = level;
+      selectedEndless = endless;
       chapterMenu.close();
-      setText("status", "已选择「" + chapter.name + "」，请选择操作方式。");
+      setText("status", (endless ? "无限模式" : "章节重玩") + " · " + chapter.name + "。请选择操作方式。");
       $("keyboard").focus();
     };
     return entry;
   }));
   chapterMenu.showModal();
-};
+}
+$("chapter-select").onclick = () => chooseMap(false);
+$("endless-select").onclick = () => chooseMap(true);
 
 for (const [kind, card] of practiceCards) {
   const retry = document.createElement("button");
@@ -626,7 +635,7 @@ async function openCamera(retryEntry = null) {
     if (selectedChapter === null) begin("practice");
     else {
       if (retryEntry) Object.assign(state, retryEntry);
-      begin("camera", selectedChapter, Boolean(retryEntry));
+      begin("camera", selectedChapter, Boolean(retryEntry), selectedEndless);
     }
   } catch (error) {
     console.error(error);
@@ -658,7 +667,7 @@ $("fight").onclick = () => begin("camera");
 $("keyboard").onclick = () => {
   if (selectedChapter !== null) {
     impact.unlock();
-    begin("keyboard", selectedChapter);
+    begin("keyboard", selectedChapter, false, selectedEndless);
     return;
   }
   showStory("序章 · 末班车停站", arrival, "进入站台", () => {
@@ -1169,7 +1178,7 @@ function frame(now) {
     if (runningTime > 0 && !stageCue?.holdsCombat) tick(state, runningTime);
     if (state.wave !== announcedWave) {
       announcedWave = state.wave;
-      showStageCue(`第 ${state.wave + 1} 波`, state.wave === WAVE_COUNT - 1 ? "最后一波" : "", .75);
+      showStageCue(`第 ${state.wave + 1} 波`, !state.endless && state.wave === WAVE_COUNT - 1 ? "最后一波" : "", .75);
     }
     impact.receive(state.impacts.splice(0), now);
     if (state.health < health) impact.play(88, 35, .24, .21);
@@ -1192,9 +1201,9 @@ function frame(now) {
     if (state.result === "won") clearChapter();
     else if (state.result) finish();
   }
-  const doorHint = state.level === 3 ? ` · 已下车 ${Math.floor(state.evacuation)} / 5${doorThreat ? " · 撤离暂停" : ""}`
+  const doorHint = state.level === 3 && !state.endless ? ` · 已下车 ${Math.floor(state.evacuation)} / 5${doorThreat ? " · 撤离暂停" : ""}`
     : announcedDoor === null ? "" : " · " + doorNames[announcedDoor];
-  setText("wave", `第 ${state.wave + 1} / ${WAVE_COUNT} 波${doorHint}`);
+  setText("wave", state.endless ? `无限 · 第 ${state.wave + 1} 波${doorHint}` : `第 ${state.wave + 1} / ${WAVE_COUNT} 波${doorHint}`);
   $("health").value = state.health;
   $("energy").value = state.energy;
   setText("health-value", `${state.health} / ${$("health").max}`);

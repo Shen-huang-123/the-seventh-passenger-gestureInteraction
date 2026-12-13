@@ -173,7 +173,7 @@ button:hover { background-color: #282b26; border-color: #b4a58a; }
 button:enabled:active { background-color: #0f110f; }
 button:focus-visible { outline: 2px solid var(--control-warm); outline-offset: 3px; }
 button:disabled { opacity: .6; cursor: default; }
-#chapter-select {
+#chapter-select, #endless-select {
   padding-inline: 12px;
   border: 0;
   background: transparent;

@@ -74,6 +74,7 @@
           </button>
         </div>
         <button id="chapter-select" type="button" aria-haspopup="dialog">章节选择</button>
+        <button id="endless-select" type="button" aria-haspopup="dialog">无限模式</button>
         <p id="status" role="status"></p>
       </div>
       <div class="input-guide" aria-label="手势操作">
@@ -145,7 +146,7 @@
   </main>
   <dialog id="chapter-menu" aria-labelledby="chapter-menu-title">
     <h2 id="chapter-menu-title">章节选择</h2>
-    <p>打通的章节可重复游玩。进度保存在此浏览器。</p>
+    <p id="chapter-menu-note">打通的章节可重复游玩。进度保存在此浏览器。</p>
     <div id="chapter-list"></div>
     <form method="dialog"><button id="chapter-reset" value="reset">从序章开始</button> <button>返回</button></form>
   </dialog>
