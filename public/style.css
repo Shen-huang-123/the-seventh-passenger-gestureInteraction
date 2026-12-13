@@ -584,7 +584,7 @@ dialog button span:last-child { font: 400 .86rem/1.5 "Microsoft YaHei", sans-ser
   font-size: .88rem;
   font-weight: 600;
 }
-#story-skip { color: #b6c2bf; font-weight: 450; }
+#story-skip { margin-right: 10px; color: #b6c2bf; font-weight: 450; }
 #story-back { margin-left: auto; margin-right: clamp(6px, 2vw, 24px); color: var(--muted); }
 #story-back:disabled { visibility: hidden; }
 @media (max-width: 390px) {
@@ -750,3 +750,26 @@ dialog button span:last-child { font: 400 .86rem/1.5 "Microsoft YaHei", sans-ser
   .photo-credit { bottom: 12px; }
 }
 @media (pointer: coarse) { .input-guide { display: none; } }
+
+.menu-sound {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: var(--edge);
+  display: flex;
+  gap: 18px;
+}
+.menu-sound button, .story-actions [data-voice] {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #d2d9d6;
+  text-shadow: 0 1px 4px #000;
+  font-size: .82rem;
+  font-weight: 500;
+  min-height: 44px;
+}
+.menu-sound button[aria-pressed="false"], .story-actions [aria-pressed="false"] { color: var(--muted); }
+body:has(dialog[open]) .menu-sound { visibility: hidden; }
+@media (max-width: 680px) {
+  .menu-sound { top: auto; bottom: 6px; left: 10vw; right: auto; }
+}

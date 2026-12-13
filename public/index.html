@@ -83,10 +83,11 @@
         <p id="status" role="status"></p>
       </div>
       <div class="input-guide" aria-hidden="true"><span>↑ ↓　选择</span><span>Enter　确认</span></div>
+      <div class="menu-sound"><button id="menu-music" aria-pressed="true">音乐开</button><button data-voice aria-pressed="true">配音开</button></div>
       <details class="photo-credit">
         <summary>素材与配乐</summary>
         <ul>
-          <li>《Horror Suspense》· Rafael Krux · <a href="https://commons.wikimedia.org/wiki/File:Rafael_Krux_-_Horror_Suspense.ogg">CC0</a></li>
+          <li>原创场景配乐 · 角色语音由 Kokoro 合成</li>
           <li>地面纹理 · Rob Tuytel · <a href="https://polyhaven.com/a/concrete_floor_02">CC0</a></li>
           <li>列车锈蚀纹理 · Rob Tuytel · <a href="https://polyhaven.com/a/rusty_metal_02">CC0</a></li>
         </ul>
@@ -101,6 +102,7 @@
         </div>
         <div class="story-actions">
           <button id="story-skip">跳过剧情</button>
+          <button data-voice aria-pressed="true">配音开</button>
           <button id="story-back" aria-keyshortcuts="ArrowLeft">上一句</button>
           <button id="story-next" aria-keyshortcuts="Enter ArrowRight"><span id="story-next-label">继续</span><kbd aria-hidden="true">Enter</kbd></button>
         </div>
@@ -132,6 +134,7 @@
       <label for="music-volume">音乐音量 <output id="volume-value" for="music-volume"></output></label>
       <input id="music-volume" type="range" min="0" max="100" value="52">
       <button id="pause-music" type="button" aria-pressed="true">音乐开</button>
+      <button data-voice aria-pressed="true">配音开</button>
       <button id="resume" autofocus type="button">继续游戏</button>
       <button id="pause-manual" type="button">切换键盘／触屏</button>
       <button id="pause-exit" type="button">退出本局</button>
@@ -161,7 +164,6 @@
     <div id="chapter-list"></div>
     <form method="dialog"><button id="chapter-reset" value="reset">从序章开始</button> <button>返回</button></form>
   </dialog>
-  <audio id="score" src="./assets/horror-suspense.ogg" preload="metadata" loop></audio>
   <script type="module" src="./game.mjs"></script>
 </body>
 </html>

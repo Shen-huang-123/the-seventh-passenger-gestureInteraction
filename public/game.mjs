@@ -10,7 +10,6 @@ const canvas = $("station");
 const game = $("game");
 const hud = document.querySelector(".hud");
 const battleControls = document.querySelector(".battle-controls");
-const score = $("score");
 const storyLine = $("story-line");
 const dialogueText = storyLine.parentElement;
 const ctx = canvas.getContext("2d");
@@ -265,6 +264,8 @@ function updateStory() {
   if (next?.imageId && next.imageId !== shot?.imageId) storyImage(next.imageId);
   $("story-back").disabled = index === 0;
   const current = dialogue;
+  syncMusic();
+  speakStory();
   const cue = ++current.cue;
   for (let i = 0; i < knocks; i++) {
     setTimeout(() => {
@@ -296,6 +297,7 @@ function updateStory() {
 }
 
 function closeStory() {
+  soundtrack?.silence();
   const { onDone } = dialogue;
   dialogue = null;
   $("story").hidden = true;
@@ -306,6 +308,7 @@ async function advanceStory(step = 1) {
   const current = dialogue;
   if (!current || current.fading || current.index + step < 0) return;
   current.fading = true;
+  soundtrack?.silence();
   const last = current.index + step === current.lines.length;
   if (!reducedMotion.matches) {
     const target = last ? $("story") : dialogueText;
@@ -327,14 +330,47 @@ async function advanceStory(step = 1) {
   }
 }
 
+let soundModule;
+let soundtrack;
+let voiceEnabled = true;
+try {
+  musicEnabled = localStorage.getItem("seventh-music") !== "off";
+  voiceEnabled = localStorage.getItem("seventh-voice") !== "off";
+} catch {}
+
 function syncMusic() {
-  if (musicEnabled && !scare && !document.hidden && !pauseMenu.open && (mode === "keyboard" || mode === "camera")) {
-    score.play().catch(() => {});
-  } else {
-    score.pause();
-  }
+  if (!soundModule || !impact.sound) return;
+  soundtrack ??= new soundModule.Soundtrack(impact.sound);
+  const screen = game.dataset.screen;
+  const paused = document.hidden || pauseMenu.open || interruptedMode !== null;
+  const chapter = dialogue?.chapter;
+  const story = chapter === ending ? "dawn" : chapter === evacuation ? "reach"
+    : soundModule.stories[chapters.indexOf(chapter)] ?? "glass";
+  const track = soundModule.scoreFor(screen, state.level, state.result, story);
+  if (paused || scare || !voiceEnabled || !["fight", "story"].includes(screen)) soundtrack.silence();
+  soundtrack.play(musicEnabled && !scare ? track : null, Number(musicVolume.value) / 100, paused);
 }
 
+function speakStory() {
+  if (!dialogue || dialogue.fading || !voiceEnabled || document.hidden) return;
+  const { lines, index } = dialogue;
+  soundtrack?.say(lines[index][0], lines[index][1], lines[index + 1]);
+}
+
+function unlockAudio() {
+  if (impact.sound?.state === "running" && soundtrack) return;
+  impact.unlock();
+  syncMusic();
+}
+for (const event of ["pointerdown", "keydown", "click"]) {
+  document.addEventListener(event, unlockAudio, { capture: true });
+}
+// 旧版启动器未提供音频模块时仍可进入游戏。
+import("./audio.mjs").then(module => {
+  soundModule = module;
+  syncMusic();
+  speakStory();
+}).catch(() => setText("status", "音频未加载，请重启游戏服务后刷新。"));
 function setText(id, text) {
   const element = $(id);
   if (element.textContent !== text) element.textContent = text;
@@ -420,10 +456,9 @@ const cameraRecovery = $("camera-recovery");
 const pauseMenu = $("pause-menu");
 const musicVolume = $("music-volume");
 try { musicVolume.value = localStorage.getItem("seventh-passenger-volume") ?? "52"; } catch {}
-score.volume = Number(musicVolume.value) / 100;
 setText("volume-value", musicVolume.value + "%");
 musicVolume.oninput = () => {
-  score.volume = Number(musicVolume.value) / 100;
+  syncMusic();
   setText("volume-value", musicVolume.value + "%");
   try { localStorage.setItem("seventh-passenger-volume", musicVolume.value); } catch {}
 };
@@ -542,7 +577,6 @@ function finish(message = "") {
   impact.clear();
   firstPersonHands.reset();
   syncMusic();
-  score.currentTime = 0;
   if (retryMode !== "camera") {
     input?.stop();
     input = null;
@@ -595,7 +629,7 @@ function clearChapter() {
   setText("hint", "");
   setText("attack-callout", "");
   impact.clear();
-  syncMusic();
+  soundtrack?.silence();
   showStory(chapter.scene, chapter.lines, next ? "前往" + next.name : "走向车门", () => {
     if (next) {
       if (level === 2) showStory("终章 · 守住车门", [
@@ -612,6 +646,7 @@ function clearChapter() {
       rescue = new RescueGesture();
       reachBlend = 0;
       game.dataset.screen = "rescue";
+      syncMusic();
       $("rescue").hidden = false;
       setText("rescue-note", input ? "把张开的手伸到画面中央，再握拳拉住他。" : "伸手拉住他，一起下车。");
       $("rescue-grab").focus();
@@ -788,6 +823,7 @@ $("start").onclick = () => chooseDifficulty(() => {
   }
   showStory("序章 · 末班车停站", arrival, "开启摄像头", () => {
     game.dataset.screen = "menu";
+    syncMusic();
     $("menu").hidden = false;
     openCamera();
   }, opening);
@@ -817,16 +853,36 @@ touchControls.onclick = event => {
   }
   else strike(Number(button.dataset.lane));
 };
-$("music").onclick = () => {
-  musicEnabled = !musicEnabled;
-  for (const id of ["music", "pause-music"]) {
+const soundOptions = [...document.querySelectorAll("[data-voice]")];
+function updateSoundButtons() {
+  for (const id of ["music", "pause-music", "menu-music"]) {
     $(id).setAttribute("aria-pressed", String(musicEnabled));
     setText(id, musicEnabled ? "音乐开" : "音乐关");
   }
+  for (const button of soundOptions) {
+    button.setAttribute("aria-pressed", String(voiceEnabled));
+    button.textContent = voiceEnabled ? "配音开" : "配音关";
+  }
+}
+updateSoundButtons();
+$("menu-music").onclick = $("pause-music").onclick = $("music").onclick = () => {
+  musicEnabled = !musicEnabled;
+  try { localStorage.setItem("seventh-music", musicEnabled ? "on" : "off"); } catch {}
+  updateSoundButtons();
   syncMusic();
 };
-$("pause-music").onclick = $("music").onclick;
-document.addEventListener("visibilitychange", syncMusic);
+for (const button of soundOptions) button.onclick = () => {
+  voiceEnabled = !voiceEnabled;
+  try { localStorage.setItem("seventh-voice", voiceEnabled ? "on" : "off"); } catch {}
+  updateSoundButtons();
+  syncMusic();
+  speakStory();
+  if (dialogue) $("story-next").focus({ preventScroll: true });
+};
+document.addEventListener("visibilitychange", () => {
+  syncMusic();
+  speakStory();
+});
 window.addEventListener("pagehide", () => { input?.stop(); input = null; });
 window.addEventListener("keydown", event => {
   if (scare) return;
@@ -855,7 +911,7 @@ window.addEventListener("keydown", event => {
     if (!event.repeat) advanceStory(event.code === "ArrowLeft" ? -1 : 1);
     return;
   }
-  if (dialogue && event.code === "Enter" && event.target !== $("story-skip") && event.target !== $("story-back")) {
+  if (dialogue && event.code === "Enter" && event.target !== $("story-skip") && event.target !== $("story-back") && !event.target.matches("[data-voice]")) {
     event.preventDefault();
     if (!event.repeat) $("story-next").click();
     return;
@@ -1492,6 +1548,7 @@ function frame(now) {
     if (state.wave !== announcedWave) {
       announcedWave = state.wave;
       const clue = state.endless ? "" : waveClues[state.level][state.wave - 1];
+      if (voiceEnabled && clue?.startsWith("同伴：")) soundtrack?.say("同伴", clue.slice(3));
       const last = !state.endless && state.wave === WAVE_COUNT - 1;
       showStageCue(last ? "最后一波" : `第 ${state.wave + 1} 波`, clue, clue ? 1.65 : .75);
     }

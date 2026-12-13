@@ -35,7 +35,7 @@ const files = new Map([
   ["/station.mjs", ["station.mjs", "text/javascript; charset=utf-8"]],
   ["/monsters.mjs", ["monsters.mjs", "text/javascript; charset=utf-8"]],
   ["/hands.mjs", ["hands.mjs", "text/javascript; charset=utf-8"]],
-  ["/assets/horror-suspense.ogg", ["assets/horror-suspense.ogg", "audio/ogg"]],
+  ["/audio.mjs", ["audio.mjs", "text/javascript; charset=utf-8"]],
 ]);
 
 function streamAudio(request, response, filename) {
@@ -44,7 +44,7 @@ function streamAudio(request, response, filename) {
       response.writeHead(404).end();
       return;
     }
-    const headers = { "Content-Type": "audio/ogg", "Accept-Ranges": "bytes" };
+    const headers = { "Content-Type": "audio/mpeg", "Accept-Ranges": "bytes" };
     const range = request.headers.range;
     let start = 0;
     let end = stat.size - 1;
@@ -78,7 +78,8 @@ const server = http.createServer((request, response) => {
   const url = request.url.split("?")[0];
   // Resolve flat image names on each request so new artwork needs no restart.
   const image = /^\/assets\/[a-zA-Z0-9_-]+\.(png|jpg)$/.exec(url);
-  const file = image
+  const sound = /^\/assets\/(?:score-[a-z]+|voice-[a-f0-9]{8})\.mp3$/.test(url);
+  const file = sound ? [url.slice(1), "audio/mpeg"] : image
     ? [url.slice(1), image[1] === "png" ? "image/png" : "image/jpeg"]
     : files.get(url);
   if (!file) {
@@ -86,7 +87,7 @@ const server = http.createServer((request, response) => {
     return;
   }
   const filename = path.join(__dirname, "public", file[0]);
-  if (file[1] === "audio/ogg") {
+  if (file[1] === "audio/mpeg") {
     streamAudio(request, response, filename);
     return;
   }

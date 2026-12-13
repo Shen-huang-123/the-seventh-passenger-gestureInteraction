@@ -1,5 +1,9 @@
 # 素材来源
 
+13 段原创器乐循环使用合成琴音、弦乐铺底、金属敲击、低鼓和滤波噪声编制。菜单与选关使用 platform，练习使用 practice。剧情按场景使用 glass、rain、memory、reach，救援延续 reach。四关战斗分别使用 rails、storm、bells、depart。尾声、通关和失败分别使用 dawn、home、lost。文件名为 score-曲名.mp3。
+
+55 句角色对白和 2 句终章提醒由 [Kokoro v1.1 中文模型](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh)（Apache-2.0）通过 [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_1.html) 离线合成。主角、同伴、妈妈、风衣女人、站台广播分别使用音色 81、58、9、46、4。黑雨衣、门后的人和同伴使用同一音色。留言及录像收窄频带，门后和广播增加回声。仓库只分发成品音频。
+
 剧情使用 90 幅独立画面。ImageGen 生成的 `story-12.jpg` 至 `story-95.jpg` 共 84 幅，另 6 幅沿用车窗倒影、手机录像、门缝、车票、撤离和同伴原画。每幅 1672×941。旧分格图集已移除。
 
 首页题字 [title.png](../public/assets/title.png) 由 ImageGen 为《第七位乘客》生成。图片未加载时保留中文文字标题。
@@ -24,4 +28,3 @@ ImageGen 生成的剧情与终章战斗素材均在 `public/assets/`。序章开
 | --- | --- | --- | --- |
 | [Concrete Floor 02](https://polyhaven.com/a/concrete_floor_02) | Rob Tuytel | [CC0 1.0](https://polyhaven.com/license) | [项目内 1K 漫反射纹理](../public/assets/concrete-floor.jpg) 用于战斗站台的透视地面，游戏内叠加阴影和灯光。 |
 | [Rusty Metal 02](https://polyhaven.com/a/rusty_metal_02) | Rob Tuytel | [CC0 1.0](https://polyhaven.com/license) | [项目内 1K 纹理](../public/assets/rusted-metal.jpg)，混合在战斗中的列车外壳上。 |
-| [Horror Suspense](https://commons.wikimedia.org/wiki/File:Rafael_Krux_-_Horror_Suspense.ogg) | Rafael Krux | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [战斗配乐](../public/assets/horror-suspense.ogg)，游戏内循环播放。 |
