@@ -36,6 +36,21 @@ let lastFrame = performance.now();
 let attackUntil = 0;
 let musicEnabled = true;
 let dialogue = null;
+let stageCue = null;
+let announcedWave = 0;
+const stageTactics = [
+  "等怪物排成一列，打飞最前面那只。",
+  "两翼交替来怪，注意公交站和骑楼。",
+  "听钟声，看门前水纹，判断下一批怪从哪扇门来。",
+  "重影贴近车门时会中断撤离，优先打退它。",
+];
+
+function showStageCue(title, detail, duration, holdsCombat = false) {
+  stageCue = { remaining: duration, holdsCombat };
+  setText("stage-cue-title", title);
+  setText("stage-cue-detail", detail);
+  $("stage-cue").hidden = false;
+}
 let selectedChapter = null;
 const clearedChapters = new Set();
 try {
@@ -287,6 +302,8 @@ function begin(selected, level = 0, carry = false) {
   mode = selected;
   attackUntil = 0;
   game.dataset.screen = selected === "practice" ? "practice" : "fight";
+  announcedWave = 0;
+  if (selected !== "practice") showStageCue(chapters[level].name, stageTactics[level], 1.35, true);
   touchControls.hidden = selected !== "keyboard";
   touchBlast.setAttribute("aria-disabled", "true");
   hud.hidden = selected === "practice";
@@ -412,6 +429,8 @@ $("camera-copy").onclick = async () => {
 $("camera-leave").onclick = () => finish();
 
 function finish(message = "") {
+  stageCue = null;
+  $("stage-cue").hidden = true;
   if (pauseMenu.open) pauseMenu.close();
   interruptedMode = null;
   if (cameraRecovery.open) cameraRecovery.close();
@@ -461,6 +480,8 @@ $("retry-level").onclick = () => {
 };
 
 function clearChapter() {
+  stageCue = null;
+  $("stage-cue").hidden = true;
   const selected = mode;
   const level = state.level;
   const chapter = chapters[level];
@@ -1061,6 +1082,13 @@ function frame(now) {
     requestAnimationFrame(frame);
     return;
   }
+  if (stageCue && mode && !document.hidden) {
+    stageCue.remaining -= dt;
+    if (stageCue.remaining <= 0) {
+      stageCue = null;
+      $("stage-cue").hidden = true;
+    }
+  }
   if (rescue && input && !document.hidden) {
     try {
       const sample = input.sample(now, false, true);
@@ -1138,7 +1166,11 @@ function frame(now) {
     impact.receive(state.impacts.splice(0), now);
     const health = state.health;
     const runningTime = Math.min(dt, Math.max(0, (now - impact.freezeUntil) / 1000));
-    if (runningTime > 0) tick(state, runningTime);
+    if (runningTime > 0 && !stageCue?.holdsCombat) tick(state, runningTime);
+    if (state.wave !== announcedWave) {
+      announcedWave = state.wave;
+      showStageCue(`第 ${state.wave + 1} 波`, state.wave === WAVE_COUNT - 1 ? "最后一波" : "", .75);
+    }
     impact.receive(state.impacts.splice(0), now);
     if (state.health < health) impact.play(88, 35, .24, .21);
     const door = upcomingDoor(state);
