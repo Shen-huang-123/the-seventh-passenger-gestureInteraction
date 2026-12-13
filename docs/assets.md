@@ -1,5 +1,7 @@
 # 素材来源
 
+剧情图集 `story-01.jpg` 至 `story-13.jpg` 由 ImageGen 生成，使用项目同伴原画作为人物参考。前三张每张四格，第 4 至 11 张每张九格，第 12、13 张为车门回忆单幅。第 10 张第三格、第 11 张第一格未使用。共采用 84 幅新画面。
+
 首页题字 [title.png](../public/assets/title.png) 由 ImageGen 为《第七位乘客》生成。图片未加载时保留中文文字标题。
 
 死亡突脸近景由 ImageGen 参照本项目怪物生成。scare-walker.jpg、scare-crawler.jpg 和 scare-brute.jpg 依次对应游荡者、爬行者和重影。
