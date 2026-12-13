@@ -149,13 +149,13 @@ const arrival = [
   ["场景", "23:47，末班车在隧道里停了。你醒来的时候，手机还贴在耳朵上。", storyFrame(14)],
   ["妈 · 语音留言", "快到站了，给我响一声啊，我好把面下锅。早了，该坨了。", storyFrame(15)],
   ["我", "我按了回拨，没信号。车窗里映着六张脸。算上我……六个。", storyFrame(17)],
-  ["场景", "灯灭了一下。再亮起来时，对面多了个穿黑雨衣的男人。水顺着他的袖子往下淌。", storyFrame(18)],
+  ["场景", "灯灭了。对面的空座上，水一滴一滴落在地板上。灯再亮时，那里坐着个穿黑雨衣的男人。", storyFrame(18)],
   ["黑雨衣", "你还记得咱俩说好的吗？隔着门敲三下，是问你在不在。", storyFrame(16, .35)],
   ["我", "回两下。", storyFrame(19, .72)],
   ["我", "话一出口，我自己都愣了。我在哪儿见过他？", storyFrame(20)],
   ["场景", "车门分开了。线路图上，本站和下一站之间多亮了一盏小红灯，底下没有站名。", storyFrame(21)],
   ["站台广播", "本次列车载客七人。第七位乘客，请留在车内。", storyFrame(22)],
-  ["场景", "广播念出了你的名字。门外，一件湿透的白衬衫慢慢弯下腰，把脸伸进了车厢。", storyFrame(23)],
+  ["场景", "广播念出了你的名字。你刚要应声，门外先有人答了声“到”。白衬衫弯腰探进车厢。刚才那是你的声音。", storyFrame(23)],
   ["黑雨衣", "等一下！别下去——", storyFrame(24, .34)],
   ["我", "我把他往身后一拽，跨下了车。手机掉在座位上，还亮着。", storyFrame(25, .32)],
 ];
@@ -166,13 +166,13 @@ const departure = [
   ["场景", "他穿着你的衣服，额头抵着玻璃。身后，五个人挤在车厢另一头。窗上方的计数器跳到“7”。", storyFrame(27)],
   ["我", "我抬起右手，他却用两只手死死拽着什么。", storyFrame(28)],
   ["场景", "一截黑色的袖子从他手里滑出去。他扑到窗前，急急地敲了三下。", storyFrame(29), 3],
-  ["场景", "你在玻璃上回了两下。", storyFrame(30), 2],
+  ["场景", "你在玻璃上回了两下。手还贴在窗上，右边那扇窗也响了两下。轻重、间隔，分毫不差。", storyFrame(30), "echo"],
   ["黑雨衣", "听得见了？谢天谢地。上回我敲到手都破了。", storyFrame(31)],
   ["我", "你在哪儿？窗户里这个人是谁？", storyFrame(32)],
   ["黑雨衣", "你先别看他。听我说，这次别替我下车。", storyFrame(33)],
   ["场景", "车窗里的人也在说话。隔着玻璃，你认出了自己的口型。", storyFrame(34)],
   ["我", "走！别回来！", storyFrame(35)],
-  ["场景", "列车驶进隧道。站台尽头的楼梯上，一串湿脚印通往地面。旁边还有一串，朝下。", storyFrame(36)],
+  ["场景", "列车开走了。你踏上楼梯，身后多了一串脚步声。你抬起脚，悬着没落地。身后那一步也迟迟没落下。", storyFrame(36)],
 ];
 
 const reflection = { still: artwork("window-reflection.png"), cropHeight: .775, focus: .78 };
@@ -196,7 +196,7 @@ const chapters = [
       ["场景", "穿风衣的女人扶着老人，后面是两个学生，还有个抱着头盔的外卖员。五个。", storyFrame(40)],
       ["场景", "第六个是黑雨衣。他把手机靠在长椅上，低头数了一遍台阶上的人。", storyFrame(41, .43)],
       ["风衣女人 · 录像", "小伙子，车门口那个呢？他说他马上就来。", storyFrame(42)],
-      ["场景", "他没答话。你把进度条往后拖了三十七分钟，他还坐在那儿，望着地铁口。", storyFrame(43)],
+      ["场景", "你往后拖了三十七分钟。他还在等。地铁口那件白衬衫近了些。你往回拖了一点，它又近了一步。", storyFrame(43)],
       ["黑雨衣 · 录像", "你这“马上”……可够久的。", storyFrame(44)],
       ["场景", "他用拇指压着开线的袖口，蹲到镜头前。", storyFrame(45)],
       ["黑雨衣 · 录像", "手机我给你搁这儿了。你要是能走到这儿，就去钟楼。听钟。哪边先响，就看哪扇门。", storyFrame(46, .35)],
@@ -204,16 +204,16 @@ const chapters = [
       ["场景", "他转身跑下台阶。画面一黑，传来列车到站声。紧接着，是你刚睡醒时那声哈欠。", storyFrame(48)],
       ["我", "我又点开最短的那段。这次他连台阶都没上。", storyFrame(49)],
       ["黑雨衣 · 录像", "不等了，直接回去接你。", storyFrame(50)],
-      ["场景", "广场对面，钟楼响了。手机上的时间还是 23:47。", storyFrame(51)],
+      ["场景", "钟楼响了。你按下暂停，雨滴悬在半空。只有白衬衫还在走。它贴近镜头，朝你身后看了一眼。", storyFrame(51)],
     ] },
   { name: "沉没钟楼", scene: "第三章 · 门缝里的手", map: artwork("clock-hall.jpg"),
     still: artwork("gate-hand.jpg"), focus: .65, horizon: .62,
     origins: [.14, .18, .5, .82, .86], lines: [
-      ["场景", "水面平了。左边的铁门合到只剩一条缝。有人在另一侧敲了三下。", storyFrame(52, .76), 3],
-      ["场景", "你敲了两下，一只手立刻从门缝里伸出来，抵住了门。", null, 2],
+      ["场景", "左边铁门后响了三下。你还没抬手，右边的维修门就替你回了两下。", storyFrame(52, .76), "impostor"],
+      ["场景", "你扑到左边，抢着敲了两下。一只手伸出来抵住铁门。身后，维修门的插销慢慢滑开了。", null, 2],
       ["门后的人", "这回挺快。上回我在水里站得两条腿都麻了。", storyFrame(53, .68)],
       ["我", "先别动。你袖子上那块白的……", storyFrame(54)],
-      ["场景", "你从衣袋里摸出半湿的硬纸车票，缺了一角。那一角嵌在他的袖缝里，红线刚好对上。", ticket],
+      ["场景", "两扇门后同时响起他的声音。你摸出缺角的车票，往左边那只手的袖缝上一贴。断开的红线接上了。", ticket],
       ["门后的人", "上次，你拿票边在我袖口划了道口子。你说，下回要是又忘了我的脸，就认这个。", storyFrame(55)],
       ["我", "我想起来了。第一次停车，是他先站起来的。", storyFrame(56)],
       ["黑雨衣 · 回忆", "它们跟着声音走。我下去把它们引开。等人都出来，你就敲窗。", storyFrame(57)],
@@ -226,19 +226,19 @@ const chapters = [
       ["门后的人", "嗯。我一脚踏回车里，灯就灭了。再睁眼，你又坐在我对面，听你妈那条留言。", storyFrame(64)],
       ["门后的人", "后来，我试过等你，试过跑快点。每次回来找你，车就重新进站。只有我还记得。", storyFrame(65)],
       ["我", "那，你有一次……试过不回来吗？", storyFrame(66)],
-      ["场景", "门后安静了很久。", storyFrame(67)],
+      ["场景", "右边立刻答了声“没有”。左边那只手却慢慢攥紧了你的袖口。过了很久，他才开口。", storyFrame(67)],
       ["门后的人", "试过。走到地面上了。", storyFrame(68)],
       ["门后的人", "有家面馆还开着。老板问我：“几位？”", storyFrame(69)],
       ["门后的人", "我说：“两位。”", storyFrame(70, .31)],
-      ["场景", "他把门推开。门后没有楼梯。你们正站在末班车里，手机还亮在座位上。", storyFrame(71, .72)],
+      ["场景", "他猛地把你拽进门。白衬衫的指尖擦过你的后颈。门一合，你们又站在末班车里。座位上，手机还亮着。", storyFrame(71, .72)],
     ] },
 
   { name: "最后一班车", scene: "终章 · 两个人一起下车",
     map: threshold.still, horizon: .48, still: artwork("companion.png"), focus: .52,
     lines: [
-      ["场景", "第五个人跨过黄线。门上的红灯亮了。你习惯性地往后退了一步。", storyFrame(77)],
+      ["场景", "第五个人跨过黄线。车门响了第一声短鸣。车尾有人用你的声音催他快走。你习惯性地往后退了一步。", storyFrame(77), "warning"],
       ["同伴", "又想退到车尾去？", storyFrame(78)],
-      ["场景", "他一手撑着门，另一只手伸向你。那截开线的袖子，和车窗里的倒影一模一样。", storyFrame(79, .76)],
+      ["场景", "第二声短鸣。门夹住他的肩膀。他还朝你伸着手。袖口那一角车票，正一点点往下滑。", storyFrame(79, .76), "warning"],
       ["我", "车窗里那次……我以为是我没拉住你。", storyFrame(80)],
       ["同伴", "你是故意松手的。松手之前，你还把我往外推了一把。", push],
       ["站台广播", "第七位乘客，请留在车内。", storyFrame(81)],
@@ -256,9 +256,36 @@ function showStory(scene, lines, exitLabel, onDone, chapter = null) {
   $("story-next").focus();
 }
 
+function playStoryCue(current, sound) {
+  const cue = ++current.cue;
+  function after(ms, play) {
+    setTimeout(() => {
+      if (dialogue === current && current.cue === cue && !current.fading && !document.hidden) play();
+    }, ms);
+  }
+  function knock(count, delay, pan) {
+    const pitch = count === 3 ? 370 : 265;
+    for (let i = 0; i < count; i++) {
+      after(delay + i * 235, () => {
+        impact.crack(.065, .09, pan, pitch * 3);
+        impact.play(pitch, pitch * .58, .14, .105, "sine", pan);
+      });
+    }
+  }
+  // 右侧始终是模仿者。最后回到手背上的暗号时，声音重新居中。
+  switch (sound) {
+    case "echo": knock(2, 220, 0); knock(2, 1180, .78); break;
+    case "impostor": knock(3, 180, -.78); knock(2, 960, .78); break;
+    case "alone": knock(2, 1000, .78); break;
+    case "warning": after(120, () => impact.play(880, 880, .22, .075, "sine")); break;
+    case 2:
+    case 3: knock(sound, 320, 0); break;
+  }
+}
+
 function updateStory() {
   const { scene, lines, exitLabel, index } = dialogue;
-  const [speaker, line, shot, knocks = 0] = lines[index];
+  const [speaker, line, shot, sound] = lines[index];
   dialogue.shot = shot?.imageId ? { ...shot, still: storyImage(shot.imageId) } : shot ?? dialogue.chapter;
   const next = lines[index + 1]?.[2];
   if (next?.imageId && next.imageId !== shot?.imageId) storyImage(next.imageId);
@@ -267,15 +294,7 @@ function updateStory() {
   const current = dialogue;
   syncMusic();
   speakStory();
-  const cue = ++current.cue;
-  for (let i = 0; i < knocks; i++) {
-    setTimeout(() => {
-      if (dialogue !== current || current.cue !== cue || current.fading || document.hidden) return;
-      const pitch = knocks === 3 ? 370 : 265;
-      impact.crack(.065, .09, 0, pitch * 3);
-      impact.play(pitch, pitch * .58, .14, .105, "sine");
-    }, 320 + i * 235);
-  }
+  playStoryCue(current, sound);
   setText("story-scene", scene);
   setText("story-count", `${index + 1} / ${lines.length}`);
   setText("story-speaker", speaker);
@@ -661,7 +680,7 @@ function clearChapter() {
         ["同伴", "你看，又来了。", storyFrame(74)],
         ["我", "……好。我守在门口，你扶他们下去。", storyFrame(75)],
         ["同伴", "数到五就停。剩下两个，咱们一起走。", storyFrame(76)],
-        ["场景", "你把手机装进口袋。风衣女人第一个迈下车，站台深处响起了脚步声。", null],
+        ["场景", "你把手机揣进口袋。风衣女人第一个迈下车。这次你没动。黑暗里，几十双脚同时往前迈了一步。", null],
 
       ], "守住车门", () => begin(selected, level + 1, true), evacuation);
       else begin(selected, level + 1, true);
@@ -687,10 +706,10 @@ function takeHand() {
   impact.play(320, 248, .25, .13, "sine");
   impact.play(720, 550, .52, .06, "sine");
   showStory("尾声 · 到站", [
-    ["场景", "你握紧他的手。第三声短鸣响起，两个人一齐跨过门槛。", storyFrame(82)],
-    ["场景", "车门在身后合上。你们谁都没松手。", storyFrame(83)],
+    ["场景", "第三声短鸣。你握紧他的手，后脚猛蹬车厢地板。两个人一齐跌过门槛。", storyFrame(82), "warning"],
+    ["场景", "车门在身后合上。隔着玻璃，有人急急地敲了三下。你摸到掌心里那一角硬纸。你们谁都没松手。", storyFrame(83), 3],
     ["站台广播", "本次列车……", storyFrame(84)],
-    ["场景", "他攥得你指节发疼。你也一样。", storyFrame(85)],
+    ["场景", "你忍住没回。车窗里，那只手等了一会儿，自己又敲了两下。", storyFrame(85), "alone"],
     ["站台广播", "七位乘客均已下车。", storyFrame(86)],
     ["场景", "列车开走了。楼梯口，外卖员把头盔举过头顶，朝你们使劲挥了挥。", storyFrame(87)],
     ["我", "我掏出手机——23:48。", storyFrame(88)],
