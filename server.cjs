@@ -55,6 +55,9 @@ const files = new Map([
   ["/assets/walker-sheet.png", ["assets/walker-sheet.png", "image/png"]],
   ["/assets/crawler.png", ["assets/crawler.png", "image/png"]],
   ["/assets/brute.png", ["assets/brute.png", "image/png"]],
+  ["/assets/walker-run.png", ["assets/walker-run.png", "image/png"]],
+  ["/assets/crawler-run.png", ["assets/crawler-run.png", "image/png"]],
+  ["/assets/brute-run.png", ["assets/brute-run.png", "image/png"]],
   ["/assets/horror-suspense.ogg", ["assets/horror-suspense.ogg", "audio/ogg"]],
 ]);
 
