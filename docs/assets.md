@@ -4,7 +4,7 @@
 
 13 段原创器乐循环使用合成琴音、弦乐铺底、金属敲击、低鼓和滤波噪声编制。菜单与选关使用 platform，练习使用 practice。剧情按场景使用 glass、rain、memory、reach，救援延续 reach。四关战斗分别使用 rails、storm、bells、depart。尾声、通关和失败分别使用 dawn、home、lost。文件名为 score-曲名.mp3。
 
-55 句角色对白和 2 句终章提醒由 [Kokoro v1.1 中文模型](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh)（Apache-2.0）通过 [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_1.html) 离线合成。主角、同伴、妈妈、风衣女人、站台广播分别使用音色 92、60、18、46、4。黑雨衣、门后的人和同伴使用同一音色。留言及录像收窄频带，门后和广播增加回声。仓库只分发成品音频。
+51 句角色对白和 2 句终章提醒使用 [Qwen3-TTS-12Hz-1.7B-CustomVoice](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice) 离线合成。主角使用 Ryan，黑雨衣、门后的人和同伴使用 Aiden，妈妈使用 Serena，风衣女人使用 Vivian。4 句站台广播保留 [Kokoro v1.1 中文模型](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) 通过 [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_1.html) 合成的音色 4。电话及录像收窄频带，门后和广播增加回声。仓库只分发成品音频。
 
 击倒声使用 Ogrebane 的 [Monster Sound Pack, Volume 1](https://opengameart.org/content/monster-sound-pack-volume-1) 和 Exewin 的 [Death sounds](https://opengameart.org/content/death-sounds-0)，均为 [CC0](https://creativecommons.org/publicdomain/zero/1.0/)。按游荡者、爬行者、重影分别选取两组素材，变速、混合、加入落地声与空间反射，导出六段 fall 系列 MP3。
 
