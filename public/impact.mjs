@@ -5,6 +5,7 @@ export const falls = Object.fromEntries(["walker", "crawler", "brute"].map(type 
   [type, [1, 2].map(id => `fall-${type}-${id}.mp3`)]));
 
 export const strikes = { snap: "strike-snap.mp3", heavy: "strike-heavy.mp3", chain: "strike-chain.mp3" };
+export const knocks = { glass: "knock-glass.mp3", iron: "knock-iron.mp3", hand: "knock-hand.mp3" };
 
 export function contact(event) {
   if (event.source === "blast") return { freeze: 115, shake: 9, duration: 1300 };
@@ -43,7 +44,7 @@ export class ImpactFeedback {
 
   prepareCombatSounds() {
     if (!this.sound) return;
-    for (const file of [...Object.values(falls).flat(), ...Object.values(strikes)]) {
+    for (const file of [...Object.values(falls).flat(), ...Object.values(strikes), ...Object.values(knocks)]) {
       if (this.samples.has(file)) continue;
       this.samples.set(file, null);
       fetch("./assets/" + file).then(response => {
@@ -53,6 +54,22 @@ export class ImpactFeedback {
         .then(buffer => this.samples.set(file, buffer))
         .catch(() => this.samples.delete(file));
     }
+  }
+
+  knock(material, index, pan) {
+    if (this.sound?.state !== "running") return;
+    const buffer = this.samples.get(knocks[material]);
+    if (!buffer) return;
+    // 每个文件收录三次独立触碰，每段半秒。模仿者按原顺序复现。
+    const tap = this.sound.createBufferSource();
+    tap.buffer = buffer;
+    const gain = this.sound.createGain();
+    const level = { glass: .61, iron: .77, hand: .32 }[material];
+    gain.gain.value = level * [1, .76, .92][index];
+    const stereo = this.sound.createStereoPanner();
+    stereo.pan.value = pan;
+    tap.connect(gain).connect(stereo).connect(this.mix);
+    tap.start(this.sound.currentTime, index * .5, .5);
   }
 
   fall({ type, lane, depth }, delay, volume) {

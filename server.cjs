@@ -78,7 +78,7 @@ const server = http.createServer((request, response) => {
   const url = request.url.split("?")[0];
   // Resolve flat image names on each request so new artwork needs no restart.
   const image = /^\/assets\/[a-zA-Z0-9_-]+\.(png|jpg)$/.exec(url);
-  const sound = /^\/assets\/(?:(?:score|strike)-[a-z]+|voice-[a-f0-9]{8}|fall-[a-z]+-[12])\.mp3$/.test(url);
+  const sound = /^\/assets\/(?:(?:score|strike)-[a-z]+|knock-(?:glass|iron|hand)|voice-[a-f0-9]{8}|fall-[a-z]+-[12])\.mp3$/.test(url);
   const file = sound ? [url.slice(1), "audio/mpeg"] : image
     ? [url.slice(1), image[1] === "png" ? "image/png" : "image/jpeg"]
     : files.get(url);

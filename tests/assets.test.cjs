@@ -47,7 +47,8 @@ test("资源目录全量核对静态与动态引用，检查缺失及未采用�
   const root = path.resolve(__dirname, "../public");
   const source = readFileSync(path.join(root, "game.mjs"), "utf8");
   const files = new Set();
-  const { falls, strikes } = await import("../public/impact.mjs");
+  const { falls, strikes, knocks } = await import("../public/impact.mjs");
+  for (const file of Object.values(knocks)) files.add(file);
   for (const file of Object.values(strikes)) files.add(file);
   for (const file of Object.values(falls).flat()) files.add(file);
   for (const name of readdirSync(root)) {

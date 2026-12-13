@@ -210,7 +210,7 @@ const chapters = [
     still: artwork("gate-hand.jpg"), focus: .65, horizon: .62,
     origins: [.14, .18, .5, .82, .86], lines: [
       ["场景", "左边铁门后响了三下。你还没抬手，右边的维修门就替你回了两下。", storyFrame(52, .76), "impostor"],
-      ["场景", "你扑到左边，抢着敲了两下。一只手伸出来抵住铁门。身后，维修门的插销慢慢滑开了。", null, 2],
+      ["场景", "你扑到左边，抢着敲了两下。一只手伸出来抵住铁门。身后，维修门的插销慢慢滑开了。", null, "ironReply"],
       ["门后的人", "这回挺快。上回我在水里站得两条腿都麻了。", storyFrame(53, .68)],
       ["我", "先别动。你袖子上那块白的……", storyFrame(54)],
       ["场景", "两扇门后同时响起他的声音。你摸出缺角的车票，往左边那只手的袖缝上一贴。断开的红线接上了。", ticket],
@@ -263,29 +263,30 @@ function playStoryCue(current, sound) {
       if (dialogue === current && current.cue === cue && !current.fading && !document.hidden) play();
     }, ms);
   }
-  function knock(count, delay, pan) {
-    const pitch = count === 3 ? 370 : 265;
-    for (let i = 0; i < count; i++) {
-      after(delay + i * 235, () => {
+  function knock(material, beats, delay, pan) {
+    beats.forEach((beat, i) => {
+      after(delay + beat, () => {
         current.pulse = { at: performance.now(), pan };
-        impact.crack(.065, .09, pan, pitch * 3);
-        impact.play(pitch, pitch * .58, .14, .105, "sine", pan);
+        impact.knock(material, i, pan);
       });
-    }
+    });
   }
+  const reply = [0, 218];
   // 右侧始终是模仿者。最后回到手背上的暗号时，声音重新居中。
   switch (sound) {
-    case "echo": knock(2, 220, 0); knock(2, 1180, .78); break;
-    case "impostor": knock(3, 180, -.78); knock(2, 960, .78); break;
-    case "alone": knock(2, 1000, .78); break;
+    case "echo": knock("glass", reply, 220, 0); knock("glass", reply, 1180, .78); break;
+    case "impostor": knock("iron", [0, 192, 452], 180, -.78); knock("iron", reply, 960, .78); break;
+    case "ironReply": knock("iron", [0, 155], 240, -.78); break;
+    case "alone": knock("glass", reply, 1000, .78); break;
+    case "handAsk": knock("hand", [0, 254, 583], 520, 0); break;
+    case "handReply": knock("hand", [0, 292], 370, 0); break;
     case "warning":
       after(120, () => {
         current.pulse = { at: performance.now(), warning: true };
         impact.play(880, 880, .22, .075, "sine");
       });
       break;
-    case 2:
-    case 3: knock(sound, 320, 0); break;
+    case 3: knock("glass", [0, 148, 342], 320, 0); break;
   }
 }
 
@@ -729,8 +730,8 @@ function takeHand() {
     ["妈", "到啦？水正好开了。", storyFrame(90)],
     ["我", "妈，多下一碗。", storyFrame(91)],
     ["同伴", "哎，我还没说要去你家呢。", storyFrame(92, .3)],
-    ["场景", "走到楼梯前，他停下来喘气。你伸手扶他，他用指节在你手背上轻轻敲了三下。", storyFrame(94, .62), 3],
-    ["场景", "你回了两下。", storyFrame(93), 2],
+    ["场景", "走到楼梯前，他停下来喘气。你伸手扶他，他用指节在你手背上轻轻敲了三下。", storyFrame(94, .62), "handAsk"],
+    ["场景", "你回了两下。", storyFrame(93), "handReply"],
     ["同伴", "……我那碗，少放点葱。", storyFrame(95)],
 
   ], "查看结算", finish, ending);
