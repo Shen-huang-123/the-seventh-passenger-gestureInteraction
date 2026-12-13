@@ -16,7 +16,7 @@ export function contact(event) {
   const chain = event.source === "collision";
   return {
     side, lift, heavy, duration: chain ? 215 : 285,
-    freeze: chain ? 16 : (heavy ? 76 : 52) + 2 * combo,
+    freeze: event.riposte ? 110 : chain ? 16 : (heavy ? 76 : 52) + 2 * combo,
     shake: chain ? 3.4 : (heavy ? 9 : 5.5) + .4 * combo,
     sample: chain ? strikes.chain : heavy ? strikes.heavy : strikes.snap
   };

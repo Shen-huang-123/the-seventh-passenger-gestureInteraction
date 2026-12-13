@@ -31,7 +31,7 @@ export const MAX_ENERGY = 8;
 export const WAVE_COUNT = 3;
 export const LANE_COUNT = 5;
 const patterns = [
-  [2, 2, 2, 2, 2, 1, 1, 3, 3],
+  [2, 2, 0, 4, 1, 1, 3, 3, 2],
   [0, 0, 4, 4, 2, 2, 2, 1, 3, 1, 3],
   [1, 3, 1, 3, 2, 2, 0, 4, 2, 0, 4, 1, 3, 2],
 ];
@@ -87,6 +87,7 @@ export function createCombat(level = 0, endless = false, difficulty = "standard"
 }
 
 function defeat(state, enemy, source, kind) {
+  const riposte = source === "punch" && enemy.grabUntil > state.elapsed;
   enemy.flying = true;
   enemy.flight = 0;
   enemy.hitKind = kind;
@@ -95,8 +96,18 @@ function defeat(state, enemy, source, kind) {
   state.chain = state.elapsed - state.chainAt < 1.55 ? state.chain + 1 : 1;
   state.chainAt = state.elapsed;
   state.best = Math.max(state.chain, state.best);
-  state.energy = Math.min(MAX_ENERGY, state.energy + 1);
-  if (source !== "blast") state.impacts.push({ source, kind, type: enemy.type, lane: enemy.lane, depth: enemy.depth, chain: state.chain });
+  state.energy = Math.min(MAX_ENERGY, state.energy + (riposte ? 3 : 1));
+  if (source !== "blast") state.impacts.push({ source, kind, type: enemy.type, lane: enemy.lane, depth: enemy.depth, chain: state.chain, riposte });
+  if (riposte) {
+    state.counterAt = state.elapsed;
+    for (const other of state.enemies) {
+      if (other.flying || other.depth > .5 || Math.abs(enemy.lane - other.lane) !== 1) continue;
+      other.grabUntil = null;
+      other.repelAt = state.elapsed;
+      other.repelFrom = other.depth;
+      other.staggerUntil = state.elapsed + .65;
+    }
+  }
 }
 
 export function punchTarget(state, lane, kind = "straight") {
@@ -212,7 +223,13 @@ export function punch(state, lane, kind = "straight") {
   state.feedbackAt = state.elapsed;
   state.feedback = target ? "" : "挥空";
   if (target) {
+    if (target.grabUntil > state.elapsed) {
+      target.armored = false;
+      defeat(state, target, "punch", kind);
+      return true;
+    }
     if (target.trick === "return") {
+      target.grabUntil = null;
       target.trick = null;
       target.downAt = state.elapsed;
       target.depth = Math.min(.74, Math.max(.46, target.depth + .09));
@@ -221,6 +238,7 @@ export function punch(state, lane, kind = "straight") {
       return true;
     }
     if (target.armored) {
+      target.grabUntil = null;
       target.armored = false;
       target.depth = Math.min(.78, target.depth + .10);
       target.staggerUntil = state.elapsed + .55;
@@ -316,11 +334,15 @@ export function tick(state, dt) {
     const lane = schedule[index];
     state.enemies.push({
       lane, depth: 1.15, flying: false, type, born: state.elapsed,
+      stride: type === "walker" ? [1, .93, 1.12, .84, 1.04][(index + pattern) % 5] : 1,
       trick: type === "walker" ? trickFor(state, pattern, index) : null,
       armored: type === "brute" && state.level >= 2,
       sidestep: type === "crawler" && state.level === 1 ? lane + (lane < 2 ? 1 : -1) : null,
     });
     state.spawnAt = state.elapsed + Math.max(.20, ([.37, .43, .33][pattern] - difficulty * .008) * state.tuning.interval);
+    // 近身的一组之后留出观察下一侧入口的空隙。
+    if (index % 4 === 1) state.spawnAt += .71 * state.tuning.interval;
+    else if (index % 4 === 3) state.spawnAt += .38 * state.tuning.interval;
     if (state.level === 1 && state.wave === 0 && state.route.window === "listen") state.spawnAt += .18;
     if (state.level === 2 && index + 1 < schedule.length && doorForLane(schedule[index]) !== upcomingDoor(state)) {
       state.spawnAt = state.elapsed + 1.25;
@@ -339,6 +361,11 @@ export function tick(state, dt) {
   }
   for (const enemy of attackers) {
     if (enemy.flying) continue;
+    if (enemy.repelAt != null) {
+      const progress = Math.min(1, (state.elapsed - enemy.repelAt) / .32);
+      enemy.depth = enemy.repelFrom + .23 * (1 - (1 - progress) ** 3);
+      if (progress === 1) enemy.repelAt = null;
+    }
     if (enemy.staggerUntil > state.elapsed) continue;
     if (ambush(state, enemy, dt)) continue;
     if (enemy.sidestep != null && enemy.depth < .97) {
@@ -349,8 +376,20 @@ export function tick(state, dt) {
     }
     const pace = enemy.type === "brute" ? .68 : enemy.type === "crawler"
       ? crawlerSurging(enemy, state.elapsed) ? 1.88 : .34
-      : 1;
-    enemy.depth -= dt * (.135 + pattern * .018 + difficulty * .004) * pace * state.tuning.speed;
+      : enemy.stride ?? 1;
+    const before = enemy.depth;
+    if (enemy.grabUntil != null) {
+      if (state.elapsed < enemy.grabUntil) continue;
+      enemy.depth = .18 * (1 - (state.elapsed - enemy.grabUntil) / .30);
+    } else {
+      enemy.depth -= dt * (.135 + pattern * .018 + difficulty * .004) * pace * state.tuning.speed;
+      if (before > .18 && enemy.depth <= .18) {
+        enemy.depth = .18;
+        enemy.grabDuration = (enemy.type === "brute" ? 1.06 : enemy.type === "crawler" ? .66 : .84) * state.tuning.interval;
+        enemy.grabUntil = state.elapsed + enemy.grabDuration;
+        continue;
+      }
+    }
     if (enemy.depth <= 0) {
       state.health = Math.max(0, state.health - (enemy.type === "brute" ? 2 : 1));
       state.hurtAt = state.elapsed;

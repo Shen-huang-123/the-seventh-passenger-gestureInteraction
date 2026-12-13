@@ -45,7 +45,7 @@ export function drawMonsterSprite(ctx, enemy, size, elapsed, rushing, reducedMot
   if (!sheet?.image.naturalWidth) return false;
   const age = Math.max(0, elapsed - enemy.born);
   const attack = enemy.depth < .105 || rushing;
-  const step = Math.floor(age * sheet.fps) % sheet.walk.length;
+  const step = Math.floor(age * sheet.fps * (enemy.stride ?? 1)) % sheet.walk.length;
   const frame = reducedMotion ? 0 : attack ? sheet.reach : sheet.walk[step];
   const side = size * sheet.size * (rushing && !reducedMotion ? 1.14 : 1);
   if (enemy.flying && enemy.blastDepth === undefined && enemy.flight < .065) {
