@@ -1,5 +1,7 @@
 # 素材来源
 
+首页题字 [title.png](../public/assets/title.png) 由 ImageGen 为《第七位乘客》生成。图片未加载时保留中文文字标题。
+
 死亡突脸近景由 ImageGen 参照本项目怪物生成。scare-walker.jpg、scare-crawler.jpg 和 scare-brute.jpg 依次对应游荡者、爬行者和重影。
 
 当前三种怪物由 ImageGen 原创绘制。游荡者 walker-sheet.png 为三列两行，爬行者 crawler.png 和重影 brute.png 为两列两行。美术方向参考 [EA 的怪物设计访谈](https://www.ea.com/ea-studios/ea-sports/news/inside-dead-space-2-new-necromorph-nightmare) 与 [PlayStation 对民俗恐怖造型的介绍](https://blog.playstation.com/2025/09/22/four-ways-silent-hill-f-evolves-the-series-formula/)。保留[旧版低多边形模型](../models/README.md)与早期素材署名。

@@ -9,7 +9,7 @@
 </head>
 <body>
   <main id="game" data-screen="menu">
-    <canvas id="station" aria-label="第一人称地铁站台"></canvas>
+    <canvas tabindex="-1" id="station" aria-label="第一人称地铁站台"></canvas>
     <header class="hud" hidden>
       <div class="station-label"><b id="level-name">末班地铁</b><span id="wave"></span></div>
       <div class="gauges">
@@ -58,37 +58,38 @@
       <button id="fight" class="secondary" disabled>进入站台</button>
     </section>
     <footer id="hint"></footer>
+    <div id="lane-guide" hidden aria-label="从左到右出拳">
+      <kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>F</kbd><kbd>G</kbd>出拳
+      <kbd>空格</kbd>冲击波
+    </div>
     <section id="menu" class="menu">
       <div class="cover-atmosphere" aria-hidden="true"></div>
       <div class="menu-board">
-        <p class="chapter">序章<span>末班地铁</span></p>
+        <img id="title-art" hidden alt="" src="./assets/title.png">
         <h1>第七位乘客</h1>
         <p id="brief">列车停在了线路图上没有的一站。<br>广播叫出了你的名字。</p>
         <button id="retry-level" type="button" hidden>重试本关</button>
         <button id="loss-home" type="button" hidden>返回主菜单</button>
         <div class="controls" aria-label="选择操作方式">
           <button id="start" aria-describedby="camera-mode-note">
-            <span><strong>摄像头试玩</strong><small id="camera-mode-note">挥拳攻击，张掌放冲击波</small></span>
+            <span><strong>手势模式</strong><small id="camera-mode-note">摄像头捕捉双手</small></span>
           </button>
           <button id="keyboard" class="secondary" aria-describedby="keyboard-mode-note">
-            <span><strong id="manual-mode-label">键盘试玩</strong><small id="keyboard-mode-note">无需摄像头，用按键战斗</small></span>
+            <span><strong id="manual-mode-label">键盘模式</strong><small id="keyboard-mode-note">A S D F G 出拳</small></span>
           </button>
+          <button id="chapter-select" type="button" aria-haspopup="dialog">章节选择</button>
+          <button id="endless-select" type="button" aria-haspopup="dialog">无限模式</button>
         </div>
-        <button id="chapter-select" type="button" aria-haspopup="dialog">章节选择</button>
-        <button id="endless-select" type="button" aria-haspopup="dialog">无限模式</button>
         <p id="status" role="status"></p>
       </div>
-      <div class="input-guide" aria-label="手势操作">
-        <div><b>握拳出击</b><span>直拳打最近，摆拳打左右</span></div>
-        <div><b>单手张掌</b><span>能量满后释放冲击波</span></div>
-      </div>
+      <div class="input-guide" aria-hidden="true"><span>↑ ↓　选择</span><span>Enter　确认</span></div>
       <details class="photo-credit">
         <summary>素材与配乐</summary>
         <ul>
           <li>《Horror Suspense》· Rafael Krux · <a href="https://commons.wikimedia.org/wiki/File:Rafael_Krux_-_Horror_Suspense.ogg">CC0</a></li>
-          <li>《Shadow》· vwolfdog · <a href="https://opengameart.org/content/shadow">CC BY 3.0</a>（裁选与调色）</li>
-          <li>《Monochromatic Retro Creature》· dicocco · <a href="https://opengameart.org/content/200x200-monochromatic-retro-creature">CC BY 4.0</a>（去底与描光）</li>
-          <li>《Horror Monster》· moo · <a href="https://opengameart.org/content/horror-monster">CC BY 3.0</a>（裁切、镜像与调色）</li>
+          <li>旧版素材《Shadow》· vwolfdog · <a href="https://opengameart.org/content/shadow">CC BY 3.0</a>（裁选与调色）</li>
+          <li>旧版素材《Monochromatic Retro Creature》· dicocco · <a href="https://opengameart.org/content/200x200-monochromatic-retro-creature">CC BY 4.0</a>（去底与描光）</li>
+          <li>旧版素材《Horror Monster》· moo · <a href="https://opengameart.org/content/horror-monster">CC BY 3.0</a>（裁切、镜像与调色）</li>
           <li>地面纹理 · Rob Tuytel · <a href="https://polyhaven.com/a/concrete_floor_02">CC0</a></li>
           <li>列车锈蚀纹理 · Rob Tuytel · <a href="https://polyhaven.com/a/rusty_metal_02">CC0</a></li>
         </ul>
@@ -124,15 +125,16 @@
       <button id="touch-blast" aria-disabled="true">冲击波</button>
     </nav>
     <nav class="battle-controls" aria-label="战斗控制" hidden>
-      <button id="pause" class="secondary" type="button">暂停</button>
+      <button id="pause" aria-label="暂停" class="secondary" type="button">暂停</button>
       <button id="music" class="secondary" aria-pressed="true" title="切换背景音乐">音乐开</button>
       <button id="exit" class="secondary">退出本局</button>
     </nav>
     <dialog id="pause-menu" aria-labelledby="pause-title">
-      <h2 id="pause-title">游戏暂停</h2>
-      <label for="music-volume">音乐音量</label>
+      <h2 id="pause-title">暂停</h2>
+      <label for="music-volume">音乐音量 <output id="volume-value" for="music-volume"></output></label>
       <input id="music-volume" type="range" min="0" max="100" value="52">
-      <button id="resume" type="button">继续游戏</button>
+      <button id="pause-music" type="button" aria-pressed="true">音乐开</button>
+      <button id="resume" autofocus type="button">继续游戏</button>
       <button id="pause-manual" type="button">切换键盘／触屏</button>
       <button id="pause-exit" type="button">退出本局</button>
     </dialog>
@@ -155,6 +157,7 @@
     </form>
   </dialog>
   <dialog id="chapter-menu" aria-labelledby="chapter-menu-title">
+    <div class="route-view" aria-hidden="true"></div>
     <h2 id="chapter-menu-title">章节选择</h2>
     <p id="chapter-menu-note">打通的章节可重复游玩。进度保存在此浏览器。</p>
     <div id="chapter-list"></div>

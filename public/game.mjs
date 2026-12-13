@@ -20,9 +20,22 @@ const gauges = document.querySelector(".gauges");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const touchLayout = matchMedia("(pointer: coarse), (max-width: 680px)");
 const touchControls = $("touch-controls");
+const laneGuide = $("lane-guide");
 const touchBlast = $("touch-blast");
 const impact = new ImpactFeedback(reducedMotion);
 const firstPersonHands = new FirstPersonHands();
+const titleArt = $("title-art");
+function showTitleArt() {
+  titleArt.hidden = !titleArt.naturalWidth;
+}
+titleArt.onload = showTitleArt;
+showTitleArt();
+
+document.querySelectorAll(".controls button, dialog button:not(:disabled)").forEach(button => {
+  button.addEventListener("pointermove", event => {
+    if (event.pointerType === "mouse" && document.activeElement !== button) button.focus({ preventScroll: true });
+  });
+});
 const initialBrief = $("brief").innerHTML;
 const punchNames = { straight: "直拳", uppercut: "上勾拳", downcut: "下勾拳", leftHook: "左摆拳", rightHook: "右摆拳" };
 const practiceCards = new Map([...document.querySelectorAll("[data-gesture]")].map(card => [card.dataset.gesture, card]));
@@ -284,8 +297,8 @@ function setText(id, text) {
 }
 
 function updateManualLabel() {
-  setText("manual-mode-label", touchLayout.matches ? "触屏试玩" : "键盘试玩");
-  setText("keyboard-mode-note", touchLayout.matches ? "无需摄像头，点击屏幕出招" : "无需摄像头，用按键战斗");
+  setText("manual-mode-label", touchLayout.matches ? "触屏模式" : "键盘模式");
+  setText("keyboard-mode-note", touchLayout.matches ? "轻触路线出拳" : "A S D F G 出拳");
 }
 updateManualLabel();
 touchLayout.addEventListener("change", updateManualLabel);
@@ -355,7 +368,7 @@ function begin(selected, level = 0, carry = false, endless = false) {
   $("practice").hidden = selected !== "practice";
   preview.hidden = selected === "keyboard";
   preview.classList.toggle("calibrating", selected === "practice");
-  if (selected !== "practice") $("exit").focus();
+  if (selected !== "practice") $("station").focus({ preventScroll: true });
   syncMusic();
 }
 
@@ -364,8 +377,10 @@ const pauseMenu = $("pause-menu");
 const musicVolume = $("music-volume");
 try { musicVolume.value = localStorage.getItem("seventh-passenger-volume") ?? "52"; } catch {}
 score.volume = Number(musicVolume.value) / 100;
+setText("volume-value", musicVolume.value + "%");
 musicVolume.oninput = () => {
   score.volume = Number(musicVolume.value) / 100;
+  setText("volume-value", musicVolume.value + "%");
   try { localStorage.setItem("seventh-passenger-volume", musicVolume.value); } catch {}
 };
 let pausedAt = 0;
@@ -491,8 +506,10 @@ function finish(message = "") {
   $("hint").textContent = "";
   $("menu").hidden = false;
   title.textContent = result === "won" ? "七位乘客均已下车" : result === "lost" ? "留在" + chapters[state.level].name : "第七位乘客";
-  if (result) $("brief").textContent = (state.endless ? `无限模式 · 到达第 ${state.wave + 1} 波 · ` : `${state.tuning.label}难度 · `) + `击倒 ${state.total} 只 · 最高 ${state.best} 连击`;
-  else $("brief").innerHTML = initialBrief;
+  if (result) {
+    const progress = state.endless ? `无限模式 · 到达第 ${state.wave + 1} 波` : `${state.tuning.label}难度`;
+    $("brief").replaceChildren(progress, document.createElement("br"), `击倒 ${state.total} 只　最高 ${state.best} 连击`);
+  } else $("brief").innerHTML = initialBrief;
   $("status").textContent = message;
   $("retry-level").hidden = !retryMode;
   (retryMode ? $("retry-level") : $("start")).focus();
@@ -607,8 +624,10 @@ $("chapter-reset").onclick = () => {
   setText("status", "已选择从序章开始。");
 };
 function chooseMap(endless) {
-  setText("chapter-menu-title", endless ? "无限模式 · 选择地图" : "章节选择");
-  setText("chapter-menu-note", endless ? "所有地图可直接游玩。波次持续刷新，直到生命耗尽。" : "打通的章节可重复游玩。进度保存在此浏览器。");
+  setText("chapter-menu-title", endless ? "无限模式" : "章节选择");
+  setText("chapter-menu-note", endless ? "选择站点，守到最后一刻。" : "通关后解锁，进度保存在本机。");
+  const view = chapterMenu.querySelector(".route-view");
+  view.style.backgroundImage = "";
   $("chapter-list").replaceChildren(...chapters.map((chapter, level) => {
     const entry = document.createElement("button");
     const unlocked = endless || clearedChapters.has(level);
@@ -617,7 +636,15 @@ function chooseMap(endless) {
     const title = document.createElement("span");
     const status = document.createElement("span");
     title.textContent = unlocked ? chapter.name : `第 ${level + 1} 关`;
-    status.textContent = endless ? "无限生存" : unlocked ? "已通关" : "未解锁";
+    status.textContent = endless ? ["狭长站台", "两翼包夹", "听钟辨位", "车门防线"][level] : unlocked ? "已通关" : "未解锁";
+    const previewMap = () => {
+      if (!unlocked) return;
+      const url = chapter.map?.src ?? "./assets/abandoned-platform.png";
+      view.style.backgroundImage = 'url("' + url + '")';
+      for (const item of $("chapter-list").children) item.classList.toggle("current", item === entry);
+    };
+    entry.onpointermove = () => { if (unlocked && document.activeElement !== entry) entry.focus({ preventScroll: true }); };
+    entry.onfocus = previewMap;
     entry.append(title, status);
     entry.onclick = () => {
       selectedChapter = level;
@@ -628,6 +655,7 @@ function chooseMap(endless) {
     };
     return entry;
   }));
+  if (!clearedChapters.size && !endless) view.style.backgroundImage = 'url("./assets/arrival.jpg")';
   chapterMenu.showModal();
 }
 $("chapter-select").onclick = () => chooseMap(false);
@@ -725,14 +753,36 @@ touchControls.onclick = event => {
 };
 $("music").onclick = () => {
   musicEnabled = !musicEnabled;
-  $("music").setAttribute("aria-pressed", String(musicEnabled));
-  setText("music", musicEnabled ? "音乐开" : "音乐关");
+  for (const id of ["music", "pause-music"]) {
+    $(id).setAttribute("aria-pressed", String(musicEnabled));
+    setText(id, musicEnabled ? "音乐开" : "音乐关");
+  }
   syncMusic();
 };
+$("pause-music").onclick = $("music").onclick;
 document.addEventListener("visibilitychange", syncMusic);
 window.addEventListener("pagehide", () => { input?.stop(); input = null; });
 window.addEventListener("keydown", event => {
   if (scare) return;
+  const dialog = document.querySelector("dialog[open]");
+  const menu = dialog || (!$("menu").hidden && $("menu"));
+  if (menu && !event.target.closest("input, summary, a")) {
+    const items = [...menu.querySelectorAll("button:enabled")].filter(item => item.getClientRects().length);
+    if (items.length && ["ArrowDown", "ArrowUp"].includes(event.code)) {
+      event.preventDefault();
+      const current = items.indexOf(document.activeElement);
+      const index = current < 0 && !dialog ? 0 : current;
+      const delta = event.code === "ArrowDown" ? 1 : -1;
+      const next = index < 0 ? 0 : (index + delta + items.length) % items.length;
+      items[next].focus();
+      return;
+    }
+    if (items.length && event.code === "Enter" && !event.repeat && event.target === document.body) {
+      event.preventDefault();
+      items[0].click();
+      return;
+    }
+  }
   if (pauseMenu.open) return;
   if (dialogue && event.code === "Enter" && event.target !== $("story-skip")) {
     event.preventDefault();
@@ -1148,6 +1198,7 @@ function startScare(now) {
   soft.drawImage(scene, -6, -6, blur.width + 12, blur.height + 12);
   scare = { start: now, pan, type, origin, scene, blur, pose: deathPose(type), still: reducedMotion.matches };
   game.dataset.screen = "scare";
+  laneGuide.hidden = true;
   setText("hint", "");
   syncMusic();
   hud.hidden = preview.hidden = touchControls.hidden = battleControls.hidden = true;
@@ -1405,7 +1456,15 @@ function frame(now) {
   setText("combo", !mode ? "" : state.elapsed - state.feedbackAt < .32 && state.feedback ? state.feedback
     : state.chain > 1 && state.elapsed - state.chainAt < 1.55 ? `${state.chain} 连击` : "");
   if (now >= attackUntil) setText("attack-callout", "");
-  if (mode === "keyboard") setText("hint", touchLayout.matches ? "" : "A S D F G · 从左到右出拳　｜　空格 · 冲击波");
+  const hideGuide = mode !== "keyboard" || game.dataset.screen !== "fight" || touchLayout.matches;
+  if (laneGuide.hidden !== hideGuide) laneGuide.hidden = hideGuide;
+  if (mode === "keyboard") {
+    setText("hint", "");
+    if (laneGuide.dataset.lane !== String(state.aim)) {
+      laneGuide.dataset.lane = state.aim;
+      for (let i = 0; i < 5; i++) laneGuide.children[i].classList.toggle("aimed", i === state.aim);
+    }
+  }
   updateCameraHud(tracked);
   draw(now);
   requestAnimationFrame(frame);
