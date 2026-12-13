@@ -71,8 +71,13 @@
       <kbd>空格</kbd>冲击波
     </div>
     <section id="menu" class="menu">
-      <div class="cover-atmosphere" aria-hidden="true"></div>
+      <div class="cover-atmosphere" aria-hidden="true"><i class="platform-figure"></i></div>
       <div class="menu-board">
+        <div class="service-line" aria-hidden="true">
+          <time>23:47</time>
+          <span class="stops"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+          <span id="destination">终点不明</span>
+        </div>
         <img id="title-art" hidden alt="" src="./assets/title.png">
         <h1>第七位乘客</h1>
         <p id="brief">列车停在了线路图上没有的一站。<br>广播叫出了你的名字。</p>
@@ -108,7 +113,7 @@
     </section>
     <section id="story" class="story" aria-label="剧情对话" hidden>
       <div class="story-panel">
-        <div class="story-heading"><span id="story-scene"></span><span id="story-count"></span></div>
+        <div class="story-heading"><span id="story-scene"></span><span id="story-track" aria-hidden="true"></span><span id="story-count"></span></div>
         <div role="status" aria-atomic="true">
           <h2 id="story-speaker"></h2>
           <p id="story-line"></p>

@@ -30,6 +30,7 @@ try {
   for (const key of JSON.parse(localStorage.getItem("passenger-badges") || "[]")) badges.add(key);
 } catch { storageError = true; }
 const reducedMotion = { get matches() { return prefs.motion || systemMotion.matches; } };
+document.documentElement.classList.toggle("still", prefs.motion);
 const touchLayout = matchMedia("(pointer: coarse), (max-width: 680px)");
 const touchControls = $("touch-controls");
 const punchKeys = ["KeyA", "KeyS", "KeyD", "KeyF", "KeyG"];
@@ -568,6 +569,7 @@ function updateStory() {
   playStoryCue(current, sound);
   setText("story-scene", scene);
   setText("story-count", `${index + 1} / ${lines.length}`);
+  $("story-track").style.setProperty("--read", (index + 1) / lines.length * 100 + "%");
   setText("story-speaker", speaker);
   const spoken = document.createElement("span");
   spoken.className = "story-spoken";
@@ -669,6 +671,11 @@ for (const event of ["pointerdown", "keydown", "click"]) {
   document.addEventListener(event, unlockAudio, { capture: true });
 }
 // 鼠标、触屏、键盘确认共用 click，翻页与战斗动作由各自的处理函数发声。
+document.addEventListener("pointermove", event => {
+  if (event.pointerType !== "mouse" || event.buttons || !(event.movementX || event.movementY)) return;
+  const item = event.target.closest(".controls button:enabled, #difficulty-list button:enabled, #chapter-list button:enabled");
+  if (item && item !== document.activeElement) item.focus({ preventScroll: true });
+});
 document.addEventListener("click", event => {
   const control = event.target.closest("button, summary");
   if (!control || control.matches(":disabled, [aria-disabled=true], #story-next, #story-back, #rescue-grab")
@@ -966,6 +973,7 @@ function finish(message = "") {
   $("rescue").hidden = true;
   const result = state.result;
   $("menu").classList.toggle("loss", result === "lost");
+  setText("destination", ({ lost: "未能下车", won: "列车到站", loop: "循环运行", echo: "信号中断" })[result] ?? "终点不明");
   $("loss-home").hidden = result !== "lost";
   retryMode = result === "lost" ? mode : null;
   mode = null;
@@ -991,9 +999,20 @@ function finish(message = "") {
   if (result) {
     const progress = state.endless ? `无限模式 · 到达第 ${state.wave + 1} 波` : `${state.tuning.label}难度`;
     $("brief").replaceChildren(progress, document.createElement("br"), `击倒 ${state.total} 只　最高 ${state.best} 连击`);
-    const path = Object.entries(state.route).map(([key, value]) =>
-      decisions[key].find(([id]) => id === value)[1]);
-    if (path.length) $("brief").append(document.createElement("br"), path.join(" → "));
+    const labels = { photo: "拍照", record: "录音", answer: "回敲", listen: "静听",
+      ticket: "验票", decoy: "引开", together: "同行", stay: "留下" };
+    const path = Object.keys(decisions).filter(key => state.route[key]);
+    if (path.length) {
+      const route = document.createElement("span");
+      route.className = "result-route";
+      for (const key of path) {
+        const stop = document.createElement("span");
+        stop.title = decisions[key].find(([id]) => id === state.route[key])[1];
+        stop.textContent = labels[state.route[key]];
+        route.append(stop);
+      }
+      $("brief").append(route);
+    }
   } else $("brief").innerHTML = initialBrief;
   $("status").textContent = message;
   $("retry-level").hidden = !retryMode;
@@ -1257,6 +1276,7 @@ $("options").onclick = $("pause-options").onclick = () => {
 };
 $("prefs-back").onclick = () => options.close();
 function applyPrefs() {
+  document.documentElement.classList.toggle("still", prefs.motion);
   impact.effectsVolume = prefs.effects / 100;
   if (impact.output) impact.output.gain.value = impact.effectsVolume;
   if (soundtrack) soundtrack.voiceOutput.gain.value = prefs.voice / 100;
@@ -2479,6 +2499,8 @@ function frame(now) {
     : announcedDoor === null ? "" : " · " + doorNames[announcedDoor];
   setText("wave", state.endless ? `无限 · 第 ${state.wave + 1} 波${doorHint}` : `${state.tuning.label} · 第 ${state.wave + 1} / ${WAVE_COUNT} 波${doorHint}`);
   $("health").value = state.health;
+  const critical = state.health === 1 && game.dataset.screen === "fight";
+  if (game.classList.contains("critical") !== critical) game.classList.toggle("critical", critical);
   $("energy").value = state.energy;
   setText("health-value", `${state.health} / ${$("health").max}`);
   setText("energy-value", `${state.energy} / ${MAX_ENERGY}`);

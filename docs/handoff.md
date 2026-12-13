@@ -6,6 +6,8 @@
 
 ## 接手时先看
 
+界面以七站线路和 23:47 为主线。菜单远处残影复用 inspector.png，仅在宽高比至少 4:3 且未减少动态效果时出现。系统减弱动态及游戏内 .still 均需兼顾。结算路线用短标签，添加分支时同步维护 finish 中的标签和 decisions。菜单、章节和难度页以真实焦点为选择依据，鼠标移动后用方向键和回车应命中高亮项。
+
 第四阶段事件由 combat.mjs 的 trickFor 与 ambush 驱动。每次创建战斗重新抽取 hauntSeed，每组三波首波不分配突袭，第二、三波顺序互换。变更 variants 时同步检查游荡者槽位并运行 tests/ambush.test.mjs。诈死首拳不计死亡、连击或能量。game.mjs 的 signalAmbush 只负责声音和提示，drawOutage 在敌人之前合成。剧情已有任一结局时，开场的边缘残影只作氛围，不进入敌人数组。
 
 桌面试玩入口为 desktop.cjs，构建见部署说明。桌面与网页共用 public，进度按来源隔离。game.mjs 在章节入口及检票员登场保存 passenger-run，combat.mjs 的 readCheckpoint 校验版本、路线与范围。读档可重选输入方式。结局完成清除本轮进度，保留历史结局和通关章。passenger-badges 只记调查、击败检票员和无伤，其余成就从历史派生。passenger-prefs 保存音效、配音音量及减弱动态偏好。升级存档格式需兼容旧档并运行 tests/profile.test.mjs。未接 Steamworks。
