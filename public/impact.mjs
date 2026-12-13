@@ -4,17 +4,22 @@ export const PRESSURE_MS = 225;
 export const falls = Object.fromEntries(["walker", "crawler", "brute"].map(type =>
   [type, [1, 2].map(id => `fall-${type}-${id}.mp3`)]));
 
-const profiles = {
-  punch: { freeze: 44, shake: 6, duration: 230, color: "255,204,108", rays: 13 },
-  collision: { freeze: 0, shake: 2.8, duration: 190, color: "255,143,67", rays: 8 },
-  blast: { freeze: 115, shake: 9, duration: 1300, color: "211,194,153", rays: 0 },
-};
-const sweepTrails = {
-  uppercut: [-.55, 1.65, -.72, .62],
-  downcut: [-.45, -1.65, -.65, -.58],
-  leftHook: [1.9, .42, .74, -.42],
-  rightHook: [-1.9, .42, -.74, -.42],
-};
+export const strikes = { snap: "strike-snap.mp3", heavy: "strike-heavy.mp3", chain: "strike-chain.mp3" };
+
+export function contact(event) {
+  if (event.source === "blast") return { freeze: 115, shake: 9, duration: 1300 };
+  const side = event.kind === "leftHook" ? -1 : event.kind === "rightHook" ? 1 : 0;
+  const lift = event.kind === "uppercut" ? -1 : event.kind === "downcut" ? 1 : 0;
+  const combo = Math.min(5, (event.chain ?? 1) - 1);
+  const heavy = event.type === "brute" || event.depth < .23;
+  const chain = event.source === "collision";
+  return {
+    side, lift, heavy, duration: chain ? 215 : 285,
+    freeze: chain ? 16 : (heavy ? 76 : 52) + 2 * combo,
+    shake: chain ? 3.4 : (heavy ? 9 : 5.5) + .4 * combo,
+    sample: chain ? strikes.chain : heavy ? strikes.heavy : strikes.snap
+  };
+}
 
 export class ImpactFeedback {
   constructor(reducedMotion) {
@@ -36,9 +41,9 @@ export class ImpactFeedback {
     this.playing.clear();
   }
 
-  prepareFalls() {
+  prepareCombatSounds() {
     if (!this.sound) return;
-    for (const file of Object.values(falls).flat()) {
+    for (const file of [...Object.values(falls).flat(), ...Object.values(strikes)]) {
       if (this.samples.has(file)) continue;
       this.samples.set(file, null);
       fetch("./assets/" + file).then(response => {
@@ -163,21 +168,33 @@ export class ImpactFeedback {
     noise.stop(now + .36);
   }
 
+  hitSound(event, profile, pan) {
+    const chain = event.source === "collision";
+    const sample = this.samples.get(profile.sample);
+    if (sample && this.sound?.state === "running") {
+      const hit = this.sound.createBufferSource();
+      hit.buffer = sample;
+      hit.playbackRate.value = .96 + Math.random() * .075 + Math.min(5, (event.chain ?? 1) - 1) * .022;
+      const gain = this.sound.createGain();
+      gain.gain.value = chain ? .54 : .84;
+      const stereo = this.sound.createStereoPanner();
+      stereo.pan.value = pan;
+      hit.connect(gain).connect(stereo).connect(this.mix);
+      hit.start();
+    } else this.crack(.08, .26, pan, 1350);
+    this.play(chain ? 170 : 130, profile.heavy ? 36 : 50, chain ? .11 : .2,
+      chain ? .14 : profile.heavy ? .36 : .25, "sine", pan);
+  }
+
   receive(events, now) {
     for (const event of events) {
-      const profile = profiles[event.source];
+      const profile = contact(event);
       this.effects.push({ ...event, ...profile, time: now });
       if (!this.reducedMotion.matches) this.freezeUntil = Math.max(this.freezeUntil, now + profile.freeze);
       const pan = ((event.lane ?? 2) - 2) * .29;
-      if (event.source === "punch") {
-        if (event.type) this.fall(event, .045, .79);
-        this.play(142, 41, .19, .34, "triangle", pan);
-        this.crack(.095, .24, pan, 1040);
-      } else if (event.source === "collision") {
-        this.fall(event, .06, .56);
-        const pitch = 135 + Math.min(event.chain, 9) * 20;
-        this.play(pitch, pitch * .54, .105, .18, "triangle", pan);
-        this.crack(.055, .13, pan, 1550);
+      if (event.source !== "blast") {
+        this.hitSound(event, profile, pan);
+        if (event.type) this.fall(event, .075, event.source === "punch" ? .74 : .49);
       } else {
         const heard = new Set();
         for (const victim of [...(event.victims ?? [])].sort((a, b) => a.depth - b.depth)) {
@@ -202,56 +219,61 @@ export class ImpactFeedback {
   }
 
   offset(effects, now) {
-    let x = 0;
-    let y = 0;
-    if (this.reducedMotion.matches) return [x, y];
+    if (this.reducedMotion.matches) return [0, 0, 0];
+    let x = 0, y = 0, zoom = 0;
     for (const effect of effects) {
-      const age = now - effect.time;
-      const strength = effect.shake * Math.max(0, 1 - age / 145) ** 2;
-      x += Math.cos(age * .089) * strength * (effect.lane < 2 ? -1 : 1);
-      y += Math.sin(age * .102 + 1) * strength * .6;
+      const age = Math.max(0, now - effect.time);
+      const decay = Math.max(0, 1 - age / 195) ** 2;
+      const kick = effect.shake * decay * Math.cos(age * .053);
+      x += kick * (effect.side || (effect.lane < 2 ? -.48 : .48));
+      y += kick * (effect.lift || .67);
+      zoom = Math.max(zoom, effect.shake * .0037 * decay);
     }
-    return [Math.max(-12, Math.min(12, x)), Math.max(-8, Math.min(8, y))];
+    return [Math.max(-11, Math.min(11, x)), Math.max(-8, Math.min(8, y)), zoom];
   }
 
   draw(ctx, effects, now, project) {
     ctx.save();
     for (const effect of effects) {
-      const progress = (now - effect.time) / effect.duration;
-      const fade = (1 - progress) ** 2;
-      ctx.strokeStyle = `rgba(${effect.color},${fade})`;
       if (effect.source === "blast") continue;
+      const t = Math.max(0, (now - effect.time) / effect.duration);
       const [x, ground, size] = project(effect.lane, effect.depth);
-      const y = ground - size * .64;
-      const radius = Math.max(15, size * .78);
-      ctx.lineWidth = 2 + fade * 3;
-      ctx.beginPath();
-      const ring = this.reducedMotion.matches ? radius * .65 : radius * (.27 + progress * 1.15);
-      ctx.ellipse(x, y, ring, ring * .8, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      if (this.reducedMotion.matches) continue;
-      if (effect.source === "punch" && progress < .38) {
-        const side = effect.lane < 2 ? -1 : 1;
-        const [startX, startY, bendX, bendY] = sweepTrails[effect.kind] ?? [side * 1.8, 1.65, side * .72, .46];
-        ctx.lineWidth = Math.max(2, radius * .11);
-        ctx.lineCap = "round";
+      const y = ground - size * (effect.type === "crawler" ? .37 : .88);
+      const radius = Math.max(18, size * (effect.heavy ? .98 : .76));
+      const still = this.reducedMotion.matches;
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
+      glow.addColorStop(0, "#fff6da");
+      glow.addColorStop(.26, "#eec49088");
+      glow.addColorStop(1, "#9e6a4100");
+      ctx.globalAlpha = Math.max(0, 1 - t * 3.5) * (still ? .42 : .88);
+      ctx.fillStyle = glow;
+      ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+      if (still) continue;
+
+      // 沿拳路散开的水滴和碎屑。固定种子让同一粒碎屑在连续帧里保持方向。
+      const travel = 1 - (1 - t) ** 3;
+      const count = effect.source === "collision" ? 13 : effect.heavy ? 36 : 24;
+      ctx.lineCap = "round";
+      for (let i = 0; i < count; i++) {
+        const seed = i * 13 + effect.time;
+        const angle = hash(seed) * Math.PI * 2;
+        const span = radius * (.32 + hash(seed + 1) * 1.14);
+        const dx = (Math.cos(angle) + effect.side * .82) * span;
+        const dy = (Math.sin(angle) * .84 - .23 + effect.lift * .76) * span;
+        const head = travel + .12 + hash(seed + 4) * .2;
+        const length = .014 + .16 * hash(seed + 5) ** 2 * (1 - t) ** 2;
+        const tail = head - length;
+        ctx.globalAlpha = (1 - t) ** 1.55 * (.5 + hash(seed + 2) * .5);
+        const width = Math.max(.8, Math.min(2.3, radius * .013)) * (.45 + hash(seed + 3));
+        ctx.fillStyle = i % 3 ? "#eee8d9" : "#4c231c";
+        const fall = radius * t * t;
+        const edge = width / Math.max(1, Math.hypot(dx, dy));
         ctx.beginPath();
-        ctx.moveTo(x + startX * radius, y + startY * radius);
-        ctx.quadraticCurveTo(x + bendX * radius, y + bendY * radius, x, y);
-        ctx.stroke();
+        ctx.moveTo(x + dx * tail, y + dy * tail + fall);
+        ctx.lineTo(x + dx * head - dy * edge, y + dy * head + dx * edge + fall);
+        ctx.lineTo(x + dx * head + dy * edge, y + dy * head - dx * edge + fall);
+        ctx.fill();
       }
-      const travel = 1 - (1 - progress) ** 3;
-      ctx.beginPath();
-      for (let i = 0; i < effect.rays; i++) {
-        const angle = i * 2.39996 + effect.lane;
-        const length = radius * (.65 + (i % 4) * .22);
-        const dx = Math.cos(angle) * length;
-        const dy = Math.sin(angle) * length * .84;
-        const end = .35 + travel * 1.45;
-        ctx.moveTo(x + dx * end * .57, y + dy * end * .57);
-        ctx.lineTo(x + dx * end, y + dy * end);
-      }
-      ctx.stroke();
     }
     ctx.restore();
   }

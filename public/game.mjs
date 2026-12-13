@@ -413,12 +413,12 @@ function markPracticeMove(kind) {
 
 function strike(lane, kind) {
   const hit = punch(state, lane, kind);
-  if (!hit) impact.play(240, 110, .075, .035, "triangle", ((lane ?? 2) - 2) * .29);
+  if (!hit) impact.crack(.14, .14, ((lane ?? 2) - 2) * .29, 510);
   return hit;
 }
 
 function begin(selected, level = 0, carry = false, endless = false) {
-  impact.prepareFalls();
+  impact.prepareCombatSounds();
   if (selected === "keyboard" && input) {
     input.stop();
     input = null;
@@ -1012,8 +1012,9 @@ function drawEnemy(enemy, x, y, size, height, launch, targeted) {
   const body = !enemy.flying ? brute ? "#282522" : "#132021" : enemy.flight < .065 ? "#fff1bc" : "#d48053";
   ctx.save();
   const thrown = enemy.blastDepth !== undefined;
-  ctx.translate(x, y - (enemy.flying && !thrown ? Math.sin(Math.min(enemy.flight * 6, Math.PI)) * height * .16 : 0));
+  ctx.translate(x, y);
   if (thrown) ctx.globalAlpha = Math.max(0, .82 - launch * 6);
+  else if (enemy.flying) ctx.globalAlpha = Math.max(0, 1 - enemy.flight * 6);
   ctx.save();
   ctx.scale(size * (crawler || brute ? .78 : .48), size * .13);
   const shadow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
@@ -1031,7 +1032,17 @@ function drawEnemy(enemy, x, y, size, height, launch, targeted) {
     ctx.translate(direction * size * arc, -height * lift * 4 * arc * (1 - arc));
     ctx.rotate(direction * arc * (brute ? .85 : 1.65));
     ctx.globalAlpha = Math.min(1, (1 - arc) * 3);
-  } else if (!thrown && enemy.flying && !reducedMotion.matches) ctx.rotate(enemy.flight * 8);
+  } else if (!thrown && enemy.flying && !reducedMotion.matches) {
+    const arc = Math.min(1, enemy.flight / .52);
+    const side = enemy.hitKind === "leftHook" ? -1 : enemy.hitKind === "rightHook" ? 1 : 0;
+    const lift = enemy.hitKind === "uppercut" ? .24 : enemy.hitKind === "downcut" ? .032 : .13;
+    const mass = brute ? .73 : 1;
+    const kick = Math.min(1, enemy.flight * 12);
+    ctx.translate(side * size * .68 * kick, -height * mass * lift * 4 * arc * (1 - arc));
+    ctx.rotate((side || (enemy.lane < 2 ? -1 : 1)) * mass * (.16 + arc * (side ? 2.5 : 1.3)));
+    ctx.scale(1 + .09 * (1 - kick), 1 - .12 * (1 - kick));
+    ctx.globalAlpha = Math.min(1, (1 - arc) * 4);
+  }
   if (targeted && !rushing) ctx.filter = "brightness(1.24)";
   if (drawMonsterSprite(ctx, enemy, size, state.elapsed, rushing, reducedMotion.matches)) {
     ctx.restore();
@@ -1224,20 +1235,14 @@ function draw(now) {
     return [w * (origin + (closeX - origin) * approach), horizon + (near - horizon) * approach];
   };
   const effects = impact.active(now);
-  const [shakeX, shakeY] = impact.offset(effects, now);
+  const [shakeX, shakeY, zoom] = impact.offset(effects, now);
   const blast = effects.findLast(effect => effect.source === "blast");
   const age = blast ? Math.max(0, now - blast.time) : 0;
-  if (chapter.map) {
-    ctx.save();
-    if (blast && !reducedMotion.matches && age < 300) {
-      const recoil = .042 * (1 - age / 300) ** 3;
-      ctx.translate(shakeX - w * recoil / 2, shakeY - h * recoil / 2);
-      ctx.scale(1 + recoil, 1 + recoil);
-    }
-    drawLocation(chapter, w, h, ratio);
-    ctx.restore();
-  }
-  ctx.translate(shakeX, shakeY);
+  // 场景与敌人共用镜头，限制偏移避免小屏幕露出画布边缘。
+  const recoil = Math.max(zoom, Math.abs(shakeX) * 2 / w, Math.abs(shakeY) * 2 / h);
+  ctx.translate(shakeX - w * recoil / 2, shakeY - h * recoil / 2);
+  ctx.scale(1 + recoil, 1 + recoil);
+  if (chapter.map) drawLocation(chapter, w, h, ratio);
   if (!chapter.map) ctx.drawImage(stationBackdrop(w, h, ratio), -12, -8, w + 24, h + 16);
   if (state.level === 0) drawStationMist(ctx, w, h, state.elapsed, reducedMotion.matches);
   if (state.level === 1 && !reducedMotion.matches) drawPlazaWater(w, horizon, near, point, effects, now);

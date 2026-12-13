@@ -65,6 +65,7 @@ export function createCombat(level = 0, endless = false, difficulty = "standard"
 function defeat(state, enemy, source, kind) {
   enemy.flying = true;
   enemy.flight = 0;
+  enemy.hitKind = kind;
   if (source === "blast") enemy.blastDepth = enemy.depth;
   state.total++;
   state.chain = state.elapsed - state.chainAt < 1.55 ? state.chain + 1 : 1;
