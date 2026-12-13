@@ -262,6 +262,7 @@ function updateStory() {
   dialogue.shot = shot?.imageId ? { ...shot, still: storyImage(shot.imageId) } : shot ?? dialogue.chapter;
   const next = lines[index + 1]?.[2];
   if (next?.imageId && next.imageId !== shot?.imageId) storyImage(next.imageId);
+  if (index === 0 && document.activeElement === $("story-back")) $("story-next").focus();
   $("story-back").disabled = index === 0;
   const current = dialogue;
   syncMusic();
@@ -307,6 +308,7 @@ function closeStory() {
 async function advanceStory(step = 1) {
   const current = dialogue;
   if (!current || current.fading || current.index + step < 0) return;
+  impact.button(step < 0 ? "back" : "page");
   current.fading = true;
   soundtrack?.silence();
   const last = current.index + step === current.lines.length;
@@ -364,6 +366,22 @@ function unlockAudio() {
 }
 for (const event of ["pointerdown", "keydown", "click"]) {
   document.addEventListener(event, unlockAudio, { capture: true });
+}
+// 鼠标、触屏、键盘确认共用 click，翻页与战斗动作由各自的处理函数发声。
+document.addEventListener("click", event => {
+  const control = event.target.closest("button, summary");
+  if (!control || control.matches(":disabled, [aria-disabled=true], #story-next, #story-back, #rescue-grab")
+      || touchControls.contains(control)) return;
+  if (control.matches('[value="cancel"], #exit, #loss-home, #camera-leave, #pause-exit, #story-skip')) {
+    impact.button("back");
+  } else if (control.matches("[aria-pressed], summary")) {
+    impact.button("move");
+  } else {
+    impact.button();
+  }
+}, true);
+for (const dialog of document.querySelectorAll("dialog:not(#camera-recovery)")) {
+  dialog.addEventListener("cancel", () => impact.button("back"));
 }
 // 旧版启动器未提供音频模块时仍可进入游戏。
 import("./audio.mjs").then(module => {
@@ -896,6 +914,7 @@ window.addEventListener("keydown", event => {
       const index = current < 0 && !dialog ? 0 : current;
       const delta = event.code === "ArrowDown" ? 1 : -1;
       const next = index < 0 ? 0 : (index + delta + items.length) % items.length;
+      if (items[next] !== document.activeElement) impact.button("move");
       items[next].focus();
       return;
     }
@@ -918,6 +937,7 @@ window.addEventListener("keydown", event => {
   }
   if (dialogue && !event.repeat && event.code === "Escape") {
     event.preventDefault();
+    impact.button("back");
     dialogue = null;
     $("story").hidden = true;
     state = createCombat();

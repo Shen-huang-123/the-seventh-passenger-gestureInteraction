@@ -37,6 +37,27 @@ export class ImpactFeedback {
     this.sound.resume().catch(() => {});
   }
 
+  // 短促的金属触点声，首击可在音频上下文恢复前排入播放队列。
+  button(kind = "confirm") {
+    if (!this.sound || this.sound.state === "closed") return;
+    const [pitch, duration, level] = {
+      confirm: [570, .115, .14],
+      back: [315, .13, .12],
+      page: [440, .075, .085],
+      move: [760, .046, .06],
+    }[kind];
+    const tap = this.sound.createBufferSource();
+    tap.buffer = this.noise;
+    const filter = this.sound.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = pitch * 4;
+    this.envelope(tap, .036, level * 1.6, 0, filter);
+    const tone = this.sound.createOscillator();
+    tone.frequency.setValueAtTime(pitch, this.sound.currentTime);
+    tone.frequency.exponentialRampToValueAtTime(pitch * .52, this.sound.currentTime + duration);
+    this.envelope(tone, duration, level, 0);
+  }
+
   play(from, to, seconds, volume, type = "triangle", pan = 0) {
     if (this.sound?.state !== "running") return;
     const osc = this.sound.createOscillator();
