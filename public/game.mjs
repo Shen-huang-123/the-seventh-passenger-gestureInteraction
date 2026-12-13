@@ -809,8 +809,7 @@ function drawLocation(chapter, w, h, ratio) {
   }
   const image = chapter.map;
   if (!image.naturalWidth) {
-    ctx.fillStyle = "#0c1315";
-    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(stationBackdrop(w, h, ratio), 0, 0, w, h);
     return;
   }
   const sceneHeight = Math.min(h, w * .75);
