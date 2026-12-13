@@ -225,6 +225,11 @@ dialog button span:last-child { font: 400 .86rem/1.5 "Microsoft YaHei", sans-ser
 }
 #chapter-menu form { display: flex; gap: 42px; }
 #chapter-menu p { margin-top: -10px; }
+#ending-archive { width: min(100%, 455px); margin-top: 14px; }
+#ending-progress { padding: 12px 0; cursor: pointer; color: #e0bd83; letter-spacing: .08em; }
+#ending-list { margin: 0; padding-left: 2em; font-size: .88rem; line-height: 1.65; color: #bdc9c6; }
+#ending-list li { padding: 5px 0; }
+#ending-list .found { color: #f6e6c8; }
 #chapter-list { position: relative; }
 #chapter-list::before { content: ""; position: absolute; inset: 12.5% auto 12.5% -21px; width: 1px; background: #799192; }
 #chapter-list button::before { opacity: 1; background: #3b5052; box-shadow: 0 0 0 1px #92a4a6; }

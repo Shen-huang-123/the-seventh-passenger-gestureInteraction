@@ -1,4 +1,4 @@
-import { createCombat, crawlerSurging, punch, punchTarget, shockwave, tick, trainDoorThreat, upcomingDoor, MAX_ENERGY, WAVE_COUNT } from "./combat.mjs";
+import { createCombat, crawlerSurging, punch, punchTarget, shockwave, tick, trainDoorThreat, upcomingDoor, MAX_ENERGY, WAVE_COUNT, endings, resolveEnding } from "./combat.mjs";
 import { GestureInput, RescueGesture } from "./gestures.mjs";
 import { ImpactFeedback, drawPressure, PRESSURE_MS, CHARGE_MS } from "./impact.mjs";
 import { drawStationMist, stationBackdrop, stationHorizon } from "./station.mjs";
@@ -95,6 +95,11 @@ function chooseDifficulty(start) {
   difficultyMenu.showModal();
 }
 const clearedChapters = new Set();
+const discovered = new Set();
+try {
+  const ids = JSON.parse(localStorage.getItem("seventh-endings") ?? "[]");
+  if (Array.isArray(ids)) for (const id of ids) if (Object.hasOwn(endings, id)) discovered.add(id);
+} catch {}
 try {
   const saved = JSON.parse(localStorage.getItem("seventh-passenger-cleared") ?? "[]");
   if (Array.isArray(saved)) for (const level of saved) if (Number.isInteger(level) && level >= 0 && level < 4) clearedChapters.add(level);
@@ -186,6 +191,7 @@ const threshold = { still: artwork("guard.jpg"), focus: .76 };
 const evacuation = { still: artwork("evacuation.jpg"), focus: .62 };
 const ending = { still: artwork("ending.jpg"), focus: .5 };
 const ticket = { still: artwork("ticket.jpg"), focus: .55 };
+const noodleShot = storyFrame(69);
 const people = artwork("people.png");
 
 const chapters = [
@@ -233,7 +239,7 @@ const chapters = [
       ["我", "那，你有一次……试过不回来吗？", storyFrame(66)],
       ["场景", "右边立刻答了声“没有”。左边那只手却慢慢攥紧了你的袖口。过了很久，他才开口。", storyFrame(67)],
       ["门后的人", "试过。走到地面上了。", storyFrame(68)],
-      ["门后的人", "有家面馆还开着。老板问我：“几位？”", storyFrame(69)],
+      ["门后的人", "有家面馆还开着。老板问我：“几位？”", noodleShot],
       ["门后的人", "我说：“两位。”", storyFrame(70, .31)],
       ["场景", "他猛地把你拽进门。白衬衫的指尖擦过你的后颈。门一合，你们又站在末班车里。座位上，手机还亮着。", storyFrame(71, .72)],
     ] },
@@ -278,7 +284,9 @@ function chooseStory(index) {
   } else if (key === "gate") {
     dialogue.lines[next] = value === "ticket"
       ? chapters[2].lines[next]
-      : ["场景", "石子在右门上弹了两下。水里一片脚步声追过去。你趁机拉开左门，一只手猛地抵住门板。", null, "decoy"];
+      : ["场景", state.route.evidence === "record"
+        ? "你按下录音键。石子在右门弹了两下，水里的脚步声追了过去。你拉开左门，一只手抵住了门板。"
+        : "石子在右门上弹了两下。水里一片脚步声追过去。你趁机拉开左门，一只手猛地抵住门板。", null, "decoy"];
   }
   advanceStory();
 }
@@ -295,6 +303,20 @@ function showStory(scene, lines, exitLabel, onDone, chapter = null) {
   }
   if (chapter === chapters[2] && state.route.window === "listen") {
     dialogue.lines[0] = ["场景", "左门敲了三下，右门抢着回了两下。你认得这个间隔。那晚你明明没敲，车窗却也是这么回答的。", lines[0][2], "impostor", "gate"];
+  }
+  if (chapter === evacuation) {
+    const { evidence, window, gate } = state.route;
+    if (evidence === "photo" && gate === "ticket") {
+      const detail = window === "listen"
+        ? "你没有回敲。照片里，玻璃上那只等着回应的手还没放下。你把拼好的车票贴在它掌心，背面浮出了字。"
+        : "你把拼好的车票递给他。照片里，你们交换了位置。刚才回敲的那只手，袖口正往下滴水。";
+      if (window) dialogue.lines.splice(1, 0, ["场景", detail, ticket]);
+    } else if (evidence === "record" && gate === "decoy" && window) {
+      const detail = window === "listen"
+        ? "你把石子弹在铁门上的声音倒回去。每重放一次，车尾那排脑袋就齐刷刷地朝手机转一次。"
+        : "录音快结束时，多了一段你回敲的暗号。紧接着，你听见妈妈在厨房里拧开了水龙头。";
+      dialogue.lines.splice(1, 0, ["场景", detail, wakeShot]);
+    }
   }
   game.dataset.screen = "story";
   $("menu").hidden = true;
@@ -325,6 +347,7 @@ function playStoryCue(current, sound) {
     case "impostor": knock("iron", [0, 192, 452], 180, -.78); knock("iron", reply, 960, .78); break;
     case "ironReply": knock("iron", [0, 155], 240, -.78); break;
     case "decoy": knock("iron", [0, 118], 240, .78); break;
+    case "exchange": knock("glass", [0, 148, 342], 220, 0); knock("glass", reply, 940, 0); break;
     case "alone": knock("glass", reply, 1000, .78); break;
     case "handAsk": knock("hand", [0, 254, 583], 520, 0); break;
     case "handReply": knock("hand", [0, 292], 370, 0); break;
@@ -718,6 +741,7 @@ function finish(message = "") {
   $("menu").hidden = false;
   title.textContent = result === "won" ? "七位乘客均已下车" : result === "lost" ? "留在" + chapters[state.level].name : "第七位乘客";
   if (result === "loop") title.textContent = "又是 23:47";
+  if (state.ending && endings[state.ending].hint) title.textContent = endings[state.ending].name;
   if (result) {
     const progress = state.endless ? `无限模式 · 到达第 ${state.wave + 1} 波` : `${state.tuning.label}难度`;
     $("brief").replaceChildren(progress, document.createElement("br"), `击倒 ${state.total} 只　最高 ${state.best} 连击`);
@@ -777,7 +801,7 @@ function clearChapter() {
       ], "守住车门", () => begin(selected, level + 1, true), evacuation);
       else begin(selected, level + 1, true);
     } else if (state.route.exit === "stay") {
-      state.result = "loop";
+      if (showHiddenEnding()) return;
       showStory("尾声 · 回程", [
         ["场景", "你把他推过黄线。第三声短鸣。门缝里只剩下他攥紧的拳头。", push, "warning"],
         ["场景", "站台上，六个人往楼梯跑。你数到六，终于松了一口气。", countShot],
@@ -787,7 +811,7 @@ function clearChapter() {
         ["场景", "灯灭了。手机贴在耳边。屏幕上的时间又变回了 23:47。", wakeShot],
         arrival[1],
         ["场景", "这回你记得。对面的座位还空着，水已经滴到了你的鞋面上。", raincoatShot],
-      ], "查看结局", () => finish("回程结局 · 六个人下了车。这一次，换你记得。"), opening);
+      ], "查看结局", () => completeEnding("loop"), opening);
     } else {
       rescue = new RescueGesture();
       reachBlend = 0;
@@ -801,14 +825,69 @@ function clearChapter() {
   }, chapter);
 }
 
+function completeEnding(id) {
+  const outcome = endings[id];
+  state.result = outcome.result;
+  state.ending = id;
+  if (outcome.result === "won") recordClear(state.level);
+  discovered.add(id);
+  try { localStorage.setItem("seventh-endings", JSON.stringify([...discovered])); } catch {}
+  const label = outcome.hint ? "隐藏结局" : "结局";
+  finish(`${label} · ${outcome.name}　已发现 ${discovered.size} / ${Object.keys(endings).length}`);
+}
+
+function showHiddenEnding() {
+  const id = resolveEnding(state.route);
+  if (!endings[id].hint) return false;
+  const scenes = {
+    lostFound: [
+      ["场景", "你们一起滚到站台上。票背那行小字终于看清了。失物招领，站台尽头，凭票领取。", ticket, "warning"],
+      ["场景", "你举起手机。照片里那盏没有站名的红灯，此刻正亮在一扇小窗上方。", wakeShot],
+      ["场景", "你把整张车票递进去。窗口里推出来一摞照片。每一张里，你都留在车上，他都在往回跑。", replyShot],
+      ["场景", "每翻一张，你就多记起一次他回来找你的夜晚。翻到最后，他一个人坐在面馆里。桌上放着两碗面。", noodleShot],
+      ["场景", "这一次，你记得那家店怎么走。你拉着他穿过两条街，推开那扇油腻腻的玻璃门。", ending],
+      ["场景", "老板抬头看了看你们，伸手揭开扣在第二只碗上的盘子。面还冒着热气。", noodleShot],
+    ],
+    borrowed: [
+      ["场景", "第三声短鸣。你们跌到站台上。手机里的录音还在走，白衬衫却没跟出来。", ending, "warning"],
+      ["场景", "录音里多了一通打给家里的电话。通话时长，四十一分钟。", wakeShot],
+      arrival[1],
+      ["场景", "那是四十一分钟前的留言。你听见自己的声音答应了一声，接着是石子落地的两声轻响。", replyShot, "decoy"],
+      ["场景", "电话那头，厨房的水停了。有人在你家门外敲了三下。", knockShot, 3],
+      ["场景", "你拨通家里的电话，已经晚了。妈妈隔着防盗门，回了两下。", opening, "alone"],
+      ["场景", "门锁响了。你听见自己在玄关换鞋。", wakeShot],
+    ],
+    exchange: [
+      ["场景", "你把他推出去。关门前，他伸手往你衣袋里塞了一样东西。", push, "warning"],
+      ["场景", "是那张照片。照片里，被推出去的人穿着你的衣服。你低下头，黑雨衣的袖口正在滴水。", raincoatShot],
+      ["场景", "站台上的人攥着整张车票，茫然地摸着空荡荡的袖口。", ticket],
+      ["场景", "你敲了三下。他想都没想就回了两下。", replyShot, "exchange"],
+      ["场景", "灯灭了。再亮起来，他坐在你对面，手机贴在耳边。他已经不认识你了。", wakeShot],
+      ["场景", "你把湿袖子拧干。这一次，轮到你想办法让他记起来。", raincoatShot],
+    ],
+    empty: [
+      ["场景", "你把他推下车，自己退到车尾。白衬衫跟着你，一步，两步。你一直没出声。", push],
+      ["场景", "你把录音倒回钟楼，按下循环播放，把手机滑进最后一排座椅底下。", wakeShot],
+      ["场景", "石子撞响铁门。几十只手同时伸向座椅底下。白衬衫也弯下了腰。", knockShot, "decoy"],
+      ["场景", "车门还留着一道缝。缝里卡着一只湿透的鞋。他在外面，光着一只脚等你。", threshold],
+      ["场景", "你侧身挤出去。第三声短鸣。车门咬住了他的鞋。你们都没回头。", replyShot, "warning"],
+      ["场景", "值班室的监控上，七个人走出了车站。空车一路驶向隧道深处。", ending],
+      ["场景", "第二天，失物招领处收到一部手机。电量只剩百分之一。录音已经循环了九千多遍。", wakeShot],
+    ],
+  };
+  showStory("尾声 · " + endings[id].name, scenes[id], "查看结局", () => completeEnding(id),
+    endings[id].result === "won" ? ending : opening);
+  return true;
+}
+
 function takeHand() {
   if (!rescue) return;
-  recordClear(state.level);
   rescue = null;
   $("rescue").hidden = true;
   exitLightAt = performance.now();
   impact.play(320, 248, .25, .13, "sine");
   impact.play(720, 550, .52, .06, "sine");
+  if (showHiddenEnding()) return;
   showStory("尾声 · 到站", [
     ["场景", "第三声短鸣。你握紧他的手，后脚猛蹬车厢地板。两个人一齐跌过门槛。", storyFrame(82), "warning"],
     ["场景", "车门在身后合上。隔着玻璃，有人急急地敲了三下。你摸到掌心里那一角硬纸。你们谁都没松手。", storyFrame(83), 3],
@@ -825,7 +904,7 @@ function takeHand() {
     ["场景", "你回了两下。", storyFrame(93), "handReply"],
     ["同伴", "……我那碗，少放点葱。", storyFrame(95)],
 
-  ], "查看结算", finish, ending);
+  ], "查看结算", () => completeEnding("arrival"), ending);
 }
 $("rescue-grab").onclick = takeHand;
 
@@ -870,6 +949,18 @@ $("chapter-reset").onclick = () => {
   setText("status", "已选择从序章开始。");
 };
 function chooseMap(endless) {
+  const archive = $("ending-archive");
+  archive.hidden = endless;
+  archive.open = false;
+  setText("ending-progress", `结局记录　${discovered.size} / ${Object.keys(endings).length}`);
+  $("ending-list").replaceChildren(...Object.entries(endings).map(([id, outcome]) => {
+    const row = document.createElement("li");
+    row.textContent = discovered.has(id)
+      ? "已发现　" + outcome.name
+      : outcome.hint ?? (id === "arrival" ? "有人还在等你吃面。" : "如果你又松开手呢？");
+    row.classList.toggle("found", discovered.has(id));
+    return row;
+  }));
   setText("chapter-menu-title", endless ? "无限模式" : "章节选择");
   setText("chapter-menu-note", endless ? "选择站点，守到最后一刻。" : "通关后解锁，进度保存在本机。");
   const view = chapterMenu.querySelector(".route-view");

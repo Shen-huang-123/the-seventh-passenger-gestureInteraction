@@ -1,4 +1,27 @@
 export const MAX_HEALTH = 5;
+
+// 只有亲自做过四次选择才能进入隐藏路线。跳章和跳过沿用原结局。
+export const endings = {
+  arrival: { name: "到站", result: "won" },
+  loop: { name: "回程", result: "loop" },
+  lostFound: { name: "失物招领", result: "won", hint: "照片里，有人一直指着袖口。" },
+  borrowed: { name: "借声", result: "echo", hint: "它听过你的回答，还听过谁的声音？" },
+  exchange: { name: "换班", result: "loop", hint: "两个人都记得暗号，谁拿着整张票？" },
+  empty: { name: "空车", result: "won", hint: "你不出声，什么能替你把它引走？" },
+};
+
+export function resolveEnding({ evidence, window, gate, exit }) {
+  if (exit === "together") {
+    if (evidence === "photo" && window === "listen" && gate === "ticket") return "lostFound";
+    if (evidence === "record" && window === "answer" && gate === "decoy") return "borrowed";
+  }
+  if (exit === "stay") {
+    if (evidence === "photo" && window === "answer" && gate === "ticket") return "exchange";
+    if (evidence === "record" && window === "listen" && gate === "decoy") return "empty";
+    return "loop";
+  }
+  return "arrival";
+}
 export const CAMPAIGN_DIFFICULTIES = {
   story: { label: "剧情", health: 7, speed: .82, interval: 1.18 },
   standard: { label: "标准", health: MAX_HEALTH, speed: 1, interval: 1 },

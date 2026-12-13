@@ -65,7 +65,7 @@ test("资源目录全量核对静态与动态引用，检查缺失及未采用�
     files.add(sheet + ".png");
     files.add("scare-" + type + ".jpg");
   }
-  const lines = source.matchAll(/^\s*\["([^"]+)", "([^"]+)", (?:storyFrame|\w+Shot|ticket|push|null)/gm);
+  const lines = source.matchAll(/^\s*\["([^"]+)", "([^"]+)", (?:storyFrame|\w+Shot|ticket|push|threshold|opening|ending|null)/gm);
   for (const [, speaker, line] of lines) {
     const file = voiceFile(speaker, line);
     if (file) files.add(file);
