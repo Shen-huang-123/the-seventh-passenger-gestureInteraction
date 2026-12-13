@@ -2,7 +2,7 @@ import { createCombat, crawlerSurging, punch, punchTarget, shockwave, tick, trai
 import { GestureInput, RescueGesture } from "./gestures.mjs";
 import { ImpactFeedback } from "./impact.mjs";
 import { drawStationMist, stationBackdrop, stationHorizon } from "./station.mjs";
-import { drawMonsterSprite } from "./monsters.mjs";
+import { deathPortrait, drawMonsterSprite } from "./monsters.mjs";
 import { FirstPersonHands } from "./hands.mjs";
 
 const $ = id => document.getElementById(id);
@@ -725,6 +725,7 @@ $("music").onclick = () => {
 document.addEventListener("visibilitychange", syncMusic);
 window.addEventListener("pagehide", () => { input?.stop(); input = null; });
 window.addEventListener("keydown", event => {
+  if (scare) return;
   if (pauseMenu.open) return;
   if (dialogue && event.code === "Enter" && event.target !== $("story-skip")) {
     event.preventDefault();
@@ -1109,9 +1110,61 @@ function updateCameraHud(tracked) {
   }
 }
 
+let scare = null;
+
+function startScare(now) {
+  const { type, lane } = state.killer;
+  const pan = (lane - 2) * .35;
+  scare = { start: now, type, pan, portrait: deathPortrait(type), still: reducedMotion.matches };
+  game.dataset.screen = "scare";
+  hud.hidden = preview.hidden = touchControls.hidden = battleControls.hidden = true;
+  $("stage-cue").hidden = true;
+  if (!scare.still) {
+    impact.crack(.42, .2, pan, 1650);
+    impact.play({ walker: 710, crawler: 940, brute: 245 }[type], 55, .52, .11, "sawtooth", pan);
+  }
+}
+
+function drawScare(now) {
+  const { start, pan, portrait, still } = scare;
+  const age = now - start;
+  const duration = still ? 480 : 850;
+  if (age >= duration) {
+    scare = null;
+    finish();
+    return;
+  }
+  const w = canvas.width, h = canvas.height;
+  const rush = still ? 1 : Math.min(1, age / 155);
+  const shake = still ? 0 : Math.exp(-Math.abs(age - 155) / 90);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = "#030304";
+  ctx.fillRect(0, 0, w, h);
+  if (portrait) {
+    const p = portrait;
+    // In portrait, frame the screaming head instead of the gap between faces.
+    const focus = w >= h ? .5 : { walker: .46, crawler: .5, brute: .675 }[scare.type];
+    const scale = Math.max(w / p.w, h / p.h)
+      * (still ? 1 : .45 + .59 * rush * rush + .11 * shake);
+    ctx.translate(w * (.5 + pan * .49 * (1 - rush) + .016 * shake * Math.sin(age * .14)),
+      h * (.5 + .17 * (1 - rush) + .018 * shake * Math.cos(age * .11)));
+    ctx.drawImage(p.image, p.x, p.y, p.w, p.h, -p.w * scale * focus, -p.h * scale / 2, p.w * scale, p.h * scale);
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = Math.max(0, (age - duration + 185) / 185);
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+}
+
 function frame(now) {
   const dt = Math.min(.05, (now - lastFrame) / 1000);
   lastFrame = now;
+  if (scare) {
+    drawScare(now);
+    requestAnimationFrame(frame);
+    return;
+  }
   if (pauseMenu.open) {
     requestAnimationFrame(frame);
     return;
@@ -1224,7 +1277,12 @@ function frame(now) {
       else impact.crack(level === 2 ? .55 : .42, .038, 0, [370, 0, 230, 560][level]);
     }
     if (state.result === "won") clearChapter();
-    else if (state.result) finish();
+    else if (state.result === "lost" && state.killer) {
+      startScare(now);
+      drawScare(now);
+      requestAnimationFrame(frame);
+      return;
+    } else if (state.result) finish();
   }
   const doorHint = state.level === 3 && !state.endless ? ` · 已下车 ${Math.floor(state.evacuation)} / 5${doorThreat ? " · 撤离暂停" : ""}`
     : announcedDoor === null ? "" : " · " + doorNames[announcedDoor];

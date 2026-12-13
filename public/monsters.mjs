@@ -22,6 +22,26 @@ for (const sheet of Object.values(creatures)) {
   sheet.image.src = `./assets/${sheet.file}.png?v=night-1`;
 }
 
+for (const [type, sheet] of Object.entries(creatures)) {
+  sheet.closeup = new Image();
+  sheet.closeup.src = `./assets/scare-${type}.jpg`;
+}
+
+// The attack pose also works on older servers without the close-up artwork.
+export function deathPortrait(type) {
+  const { closeup, image, width, height, reach, columns } = creatures[type];
+  if (closeup.naturalWidth) {
+    return { image: closeup, x: 0, y: 0, w: closeup.naturalWidth, h: closeup.naturalHeight };
+  }
+  if (!image.naturalWidth) return null;
+  const [cx, cy, span] = {
+    walker: [.48, .119, .23], crawler: [.52, .476, .33], brute: [.52, .15, .29]
+  }[type];
+  return { image, x: (reach % columns + cx - span) * width,
+    y: (Math.floor(reach / columns) + cy - span / 2) * height,
+    w: span * width * 2, h: span * height };
+}
+
 export function drawMonsterSprite(ctx, enemy, size, elapsed, rushing, reducedMotion) {
   const sheet = creatures[enemy.type];
   if (!sheet?.image.naturalWidth) return false;

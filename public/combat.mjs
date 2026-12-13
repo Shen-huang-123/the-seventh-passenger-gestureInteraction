@@ -58,7 +58,7 @@ export function createCombat(level = 0, endless = false, difficulty = "standard"
     health: tuning.health, energy: 0, wave: 0, enemies: [], elapsed: 0,
     spawnAt: level === 2 ? 1.25 : .55, spawned: 0, nextWave: null, result: null, total: 0,
     chain: 0, best: 0, chainAt: -10, feedback: "", feedbackAt: -10,
-    hurtAt: -10, aim: 2, impacts: [],
+    hurtAt: -10, killer: null, aim: 2, impacts: [],
   };
 }
 
@@ -148,6 +148,10 @@ export function tick(state, dt) {
     if (enemy.depth <= 0) {
       state.health = Math.max(0, state.health - (enemy.type === "brute" ? 2 : 1));
       state.hurtAt = state.elapsed;
+      if (!state.health) {
+        state.killer = { type: enemy.type, lane: enemy.lane };
+        break;
+      }
     }
   }
   state.enemies = state.enemies.filter(e => e.flying ? e.flight < 0.72 && e.depth < 1.55 : e.depth > 0);
