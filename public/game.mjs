@@ -379,7 +379,12 @@ function syncMusic() {
 function speakStory() {
   if (!dialogue || dialogue.fading || !voiceEnabled || document.hidden) return;
   const { lines, index } = dialogue;
-  soundtrack?.say(lines[index][0], lines[index][1], lines[index + 1]);
+  const [speaker, line] = lines[index];
+  let position;
+  if (speaker === "门后的人") position = "door";
+  else if (speaker === "黑雨衣" && lines === departure) position = "glass";
+  else if (speaker === "同伴") position = "near";
+  soundtrack?.say(speaker, line, lines[index + 1], { position });
 }
 
 function unlockAudio() {
@@ -1597,7 +1602,11 @@ function frame(now) {
     if (state.wave !== announcedWave) {
       announcedWave = state.wave;
       const clue = state.endless ? "" : waveClues[state.level][state.wave - 1];
-      if (voiceEnabled && clue?.startsWith("同伴：")) soundtrack?.say("同伴", clue.slice(3));
+      if (voiceEnabled && clue?.startsWith("同伴：")) {
+        // 两段原声的响度相差约 3 dB，保留第一声略强的紧迫感。
+        const trimDb = state.wave === 1 ? -1.8 : .6;
+        soundtrack?.say("同伴", clue.slice(3), null, { position: "near", trimDb });
+      }
       const last = !state.endless && state.wave === WAVE_COUNT - 1;
       showStageCue(last ? "最后一波" : `第 ${state.wave + 1} 波`, clue, clue ? 1.65 : .75);
     }

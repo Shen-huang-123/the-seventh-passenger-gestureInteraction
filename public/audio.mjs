@@ -21,6 +21,13 @@ export function voiceFile(speaker, line) {
   return "voice-" + hash.toString(16).padStart(8, "0") + ".mp3";
 }
 
+// 电话、录像和广播的频带已在成品中处理。这里只处理现场对白。
+const locations = {
+  glass: { pan: 0, treble: -3 },
+  door: { pan: -.36, treble: -4 },
+  near: { pan: -.12, treble: 0 },
+};
+
 export class Soundtrack {
   constructor(context) {
     this.ctx = context;
@@ -115,7 +122,7 @@ export class Soundtrack {
     }
   }
 
-  async say(speaker, line, next) {
+  async say(speaker, line, next, { position, trimDb = 0 } = {}) {
     this.silence();
     const file = voiceFile(speaker, line);
     const request = this.pending = {};
@@ -128,14 +135,30 @@ export class Soundtrack {
     const source = this.ctx.createBufferSource();
     source.buffer = data;
     const gain = this.ctx.createGain();
-    gain.gain.value = .86;
-    source.connect(gain).connect(this.ctx.destination);
+    const location = locations[position];
+    const chain = [source];
+    if (location?.treble) {
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = "highshelf";
+      filter.frequency.value = 2600;
+      filter.gain.value = location.treble;
+      chain.push(filter);
+    }
+    if (location) {
+      const pan = this.ctx.createStereoPanner();
+      pan.pan.value = location.pan;
+      chain.push(pan);
+    }
+    // 单声道经过等功率声像分配后，补偿左右声道各自的电平下降。
+    const compensate = location && data.numberOfChannels === 1 ? 1.32 : 1;
+    gain.gain.value = .86 * compensate * 10 ** (trimDb / 20);
+    chain.push(gain);
+    chain.reduce((node, nextNode) => node.connect(nextNode)).connect(this.ctx.destination);
     const start = this.ctx.currentTime + .065;
     this.speaking = { source, gain, endsAt: start + data.duration };
     this.duckMusic(true);
     source.onended = () => {
-      source.disconnect();
-      gain.disconnect();
+      for (const node of chain) node.disconnect();
       if (this.speaking?.source === source) {
         this.speaking = null;
         this.duckMusic(false);
