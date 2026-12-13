@@ -31,6 +31,8 @@ const locations = {
 export class Soundtrack {
   constructor(context) {
     this.ctx = context;
+    this.voiceOutput = context.createGain();
+    this.voiceOutput.connect(context.destination);
     this.music = context.createGain();
     this.duck = context.createGain();
     this.music.connect(this.duck).connect(context.destination);
@@ -153,7 +155,7 @@ export class Soundtrack {
     const compensate = location && data.numberOfChannels === 1 ? 1.32 : 1;
     gain.gain.value = .86 * compensate * 10 ** (trimDb / 20);
     chain.push(gain);
-    chain.reduce((node, nextNode) => node.connect(nextNode)).connect(this.ctx.destination);
+    chain.reduce((node, nextNode) => node.connect(nextNode)).connect(this.voiceOutput);
     const start = this.ctx.currentTime + .065;
     this.speaking = { source, gain, endsAt: start + data.duration };
     this.duckMusic(true);

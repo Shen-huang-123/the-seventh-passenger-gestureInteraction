@@ -6,6 +6,8 @@
 
 ## 接手时先看
 
+桌面试玩入口为 desktop.cjs，构建见部署说明。桌面与网页共用 public，进度按来源隔离。game.mjs 在章节入口及检票员登场保存 passenger-run，combat.mjs 的 readCheckpoint 校验版本、路线与范围。读档可重选输入方式。结局完成清除本轮进度，保留历史结局和通关章。passenger-badges 只记调查、击败检票员和无伤，其余成就从历史派生。passenger-prefs 保存音效、配音音量及减弱动态偏好。升级存档格式需兼容旧档并运行 tests/profile.test.mjs。未接 Steamworks。
+
 《第七位乘客》是第一人称手势战斗网页游戏，支持电脑摄像头与键盘，以及手机触屏。用户先确定了完整故事的走向，然后决定先做地铁站台可玩原型。当前已有本地开发版，项目发布形态是服务器网页。Windows 启动器用于本地试玩。
 
 - 先读 [AGENTS.md](../AGENTS.md) 和本页，再按任务查看[版本记录](changelog.md)与[部署说明](deployment.md)。

@@ -1,4 +1,4 @@
-import { createCombat, crawlerSurging, punch, punchTarget, shockwave, tick, trainDoorThreat, upcomingDoor, MAX_ENERGY, WAVE_COUNT, endings, resolveEnding, startInspection, dodge } from "./combat.mjs";
+import { readCheckpoint, achievements, CAMPAIGN_DIFFICULTIES, createCombat, crawlerSurging, punch, punchTarget, shockwave, tick, trainDoorThreat, upcomingDoor, MAX_ENERGY, WAVE_COUNT, endings, resolveEnding, startInspection, dodge } from "./combat.mjs";
 import { GestureInput, RescueGesture, LeanTracker } from "./gestures.mjs";
 import { ImpactFeedback, drawPressure, PRESSURE_MS, CHARGE_MS } from "./impact.mjs";
 import { drawStationMist, stationBackdrop, stationHorizon } from "./station.mjs";
@@ -17,13 +17,27 @@ const ctx = canvas.getContext("2d");
 const preview = $("camera").parentElement;
 const title = $("menu").querySelector("h1");
 const gauges = document.querySelector(".gauges");
-const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const systemMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const prefs = { motion: false, voice: 100, effects: 100 };
+let save = null, storageError = false;
+const badges = new Set();
+try {
+  save = readCheckpoint(localStorage.getItem("passenger-run"));
+  const settings = JSON.parse(localStorage.getItem("passenger-prefs") || "{}");
+  prefs.motion = settings.motion === true;
+  for (const key of ["voice", "effects"]) {
+    if (Number.isFinite(settings[key])) prefs[key] = Math.min(100, Math.max(0, settings[key]));
+  }
+  for (const key of JSON.parse(localStorage.getItem("passenger-badges") || "[]")) badges.add(key);
+} catch { storageError = true; }
+const reducedMotion = { get matches() { return prefs.motion || systemMotion.matches; } };
 const touchLayout = matchMedia("(pointer: coarse), (max-width: 680px)");
 const touchControls = $("touch-controls");
 const punchKeys = ["KeyA", "KeyS", "KeyD", "KeyF", "KeyG"];
 const laneGuide = $("lane-guide");
 const touchBlast = $("touch-blast");
 const impact = new ImpactFeedback(reducedMotion);
+impact.effectsVolume = prefs.effects / 100;
 const firstPersonHands = new FirstPersonHands();
 const titleArt = $("title-art");
 function showTitleArt() {
@@ -93,6 +107,7 @@ function chooseDifficulty(start) {
     return;
   }
   difficultyMenu.returnValue = "";
+  $("replace-note").hidden = !save;
   startAfterDifficulty = start;
   difficultyMenu.showModal();
 }
@@ -485,6 +500,7 @@ function syncMusic() {
   if (document.hidden || pauseMenu.open || interruptedMode !== null || scare) impact.stopFalls();
   if (!soundModule || !impact.sound) return;
   soundtrack ??= new soundModule.Soundtrack(impact.sound);
+  soundtrack.voiceOutput.gain.value = prefs.voice / 100;
   const screen = game.dataset.screen;
   const paused = document.hidden || pauseMenu.open || interruptedMode !== null;
   const chapter = dialogue?.chapter;
@@ -565,8 +581,10 @@ function strike(lane, kind) {
 }
 
 function prepareInspector() {
+  state.boss.entryHealth = state.health;
   lean = new LeanTracker();
   chapterEntry = { ...chapterEntry, checkpoint: true, energy: state.energy, total: state.total, best: state.best };
+  saveJourney();
   setText("retry-level", "重试检票员");
   stageCue = null;
   $("stage-cue").hidden = true;
@@ -663,9 +681,10 @@ function begin(selected, level = 0, carry = false, endless = false, evidence = n
   announcedWave = 0;
   if (selected !== "practice") showStageCue(chapters[level].name, endless ? "无限模式 · 坚持尽可能多的波次" : consequence ?? stageTactics[level], consequence ? 2.8 : 1.35, true);
   if (carry && previous.checkpoint && level === 3 && !endless) {
+    state.energy = previous.energy;
     startInspection(state);
     prepareInspector();
-  }
+  } else if (selected !== "practice" && !endless) saveJourney();
   touchControls.hidden = selected !== "keyboard";
   touchBlast.setAttribute("aria-disabled", "true");
   hud.hidden = selected === "practice";
@@ -861,6 +880,10 @@ $("retry-level").onclick = () => {
 };
 
 function clearChapter() {
+  if (state.boss?.hp === 0) {
+    earn("boss");
+    if (state.health === state.boss.entryHealth) earn("perfect");
+  }
   stageCue = null;
   $("stage-cue").hidden = true;
   const selected = mode;
@@ -912,6 +935,9 @@ function clearChapter() {
 }
 
 function completeEnding(id) {
+  save = null;
+  $("continue").hidden = true;
+  try { localStorage.removeItem("passenger-run"); } catch { storageError = true; }
   const outcome = endings[id];
   state.result = outcome.result;
   state.ending = id;
@@ -1029,6 +1055,98 @@ function recordClear(level) {
 }
 
 const chapterMenu = $("chapter-menu");
+function store(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { storageError = true; }
+}
+function earn(id) {
+  badges.add(id);
+  store("passenger-badges", [...badges]);
+}
+function saveJourney() {
+  save = { version: 1, level: state.level, difficulty: campaignDifficulty, ...chapterEntry };
+  store("passenger-run", save);
+  $("continue").hidden = false;
+  if (new Set(save.clues).size === 3) earn("clues");
+}
+$("continue").hidden = !save;
+$("continue").onclick = () => {
+  if (!save) return;
+  setText("save-name", save.checkpoint ? "终章 · 检票员" : chapters[save.level].name);
+  setText("save-detail", CAMPAIGN_DIFFICULTIES[save.difficulty].label + "难度　线索 " + save.clues.length + " / 3　击退 " + save.total);
+  $("journey").showModal();
+};
+function loadJourney(camera) {
+  $("journey").close();
+  campaignDifficulty = save.difficulty;
+  selectedChapter = save.level;
+  selectedEndless = false;
+  if (camera) return openCamera(save);
+  impact.unlock();
+  state = { ...save };
+  begin("keyboard", save.level, true);
+}
+$("load-manual").onclick = () => loadJourney(false);
+$("load-camera").onclick = () => loadJourney(true);
+$("journey-back").onclick = () => $("journey").close();
+
+const options = $("preferences");
+function renderSettings() {
+  for (const [id, value] of [["score", musicVolume.value], ["voice", prefs.voice], ["effects", prefs.effects]]) {
+    const slider = $(id + "-level");
+    slider.value = value;
+    slider.previousElementSibling.value = value + "%";
+  }
+  setText("motion", "减少动态效果　" + (prefs.motion ? "开启" : "跟随系统"));
+  setText("fullscreen", document.fullscreenElement ? "退出全屏" : "进入全屏");
+  $("fullscreen").hidden = !document.fullscreenEnabled;
+}
+$("options").onclick = $("pause-options").onclick = () => {
+  renderSettings();
+  const list = achievements(clearedChapters, discovered, badges);
+  setText("badge-count", "本地成就　" + list.filter(item => item[2]).length + " / " + list.length);
+  $("badges").replaceChildren(...list.map(([name, hint, unlocked]) => {
+    const li = document.createElement("li");
+    li.classList.toggle("earned", unlocked);
+    li.textContent = (unlocked ? "◆ " : "◇ ") + name + "　" + hint;
+    return li;
+  }));
+  setText("save-note", storageError ? "本地记录无法正常读写，关闭后可能丢失进度。" :
+    "进入章节或检票员战时自动保存。开始其他剧情章节会覆盖进度，练习与无限模式不影响存档。");
+  options.showModal();
+};
+$("prefs-back").onclick = () => options.close();
+function applyPrefs() {
+  impact.effectsVolume = prefs.effects / 100;
+  if (impact.output) impact.output.gain.value = impact.effectsVolume;
+  if (soundtrack) soundtrack.voiceOutput.gain.value = prefs.voice / 100;
+  store("passenger-prefs", prefs);
+  renderSettings();
+}
+$("motion").onclick = () => { prefs.motion = !prefs.motion; applyPrefs(); };
+document.addEventListener("fullscreenchange", renderSettings);
+$("fullscreen").onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch { setText("fullscreen", "当前设备无法全屏"); }
+};
+for (const key of ["voice", "effects"]) $(key + "-level").oninput = event => {
+  prefs[key] = Number(event.target.value);
+  applyPrefs();
+};
+$("score-level").oninput = event => {
+  musicVolume.value = event.target.value;
+  musicVolume.oninput();
+  renderSettings();
+};
+$("defaults").onclick = () => {
+  Object.assign(prefs, { motion: false, voice: 100, effects: 100 });
+  if (!musicEnabled) $("prefs-music").click();
+  if (!voiceEnabled) options.querySelector("[data-voice]").click();
+  musicVolume.value = 52;
+  musicVolume.oninput();
+  applyPrefs();
+};
 $("chapter-reset").onclick = () => {
   selectedChapter = null;
   selectedEndless = false;
@@ -1180,7 +1298,7 @@ touchControls.onclick = event => {
 };
 const soundOptions = [...document.querySelectorAll("[data-voice]")];
 function updateSoundButtons() {
-  for (const id of ["music", "pause-music", "menu-music"]) {
+  for (const id of ["music", "pause-music", "menu-music", "prefs-music"]) {
     $(id).setAttribute("aria-pressed", String(musicEnabled));
     setText(id, musicEnabled ? "音乐开" : "音乐关");
   }
@@ -1190,7 +1308,7 @@ function updateSoundButtons() {
   }
 }
 updateSoundButtons();
-$("menu-music").onclick = $("pause-music").onclick = $("music").onclick = () => {
+$("prefs-music").onclick = $("menu-music").onclick = $("pause-music").onclick = $("music").onclick = () => {
   musicEnabled = !musicEnabled;
   try { localStorage.setItem("seventh-music", musicEnabled ? "on" : "off"); } catch {}
   updateSoundButtons();
@@ -1211,7 +1329,7 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("pagehide", () => { input?.stop(); input = null; });
 window.addEventListener("keydown", event => {
   if (scare || $("investigation").open || event.defaultPrevented) return;
-  const dialog = document.querySelector("dialog[open]");
+  const dialog = options.open ? options : document.querySelector("dialog[open]");
   const menu = dialog || (!$("menu").hidden && $("menu"));
   if (menu && !event.target.closest("input, summary, a")) {
     const items = [...menu.querySelectorAll("button:enabled")].filter(item => item.getClientRects().length);

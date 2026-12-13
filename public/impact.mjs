@@ -96,7 +96,9 @@ export class ImpactFeedback {
     if (!this.sound) {
       this.sound = new AudioContext();
       this.mix = this.sound.createDynamicsCompressor();
-      this.mix.connect(this.sound.destination);
+      this.output = this.sound.createGain();
+      this.output.gain.value = this.effectsVolume ?? 1;
+      this.mix.connect(this.output).connect(this.sound.destination);
       this.noise = this.sound.createBuffer(1, this.sound.sampleRate * .22, this.sound.sampleRate);
       const samples = this.noise.getChannelData(0);
       for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;

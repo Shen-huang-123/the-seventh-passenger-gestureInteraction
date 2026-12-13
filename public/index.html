@@ -91,7 +91,11 @@
         <p id="status" role="status"></p>
       </div>
       <div class="input-guide" aria-hidden="true"><span>↑ ↓　选择</span><span>Enter　确认</span></div>
-      <div class="menu-sound"><button id="menu-music" aria-pressed="true">音乐开</button><button data-voice aria-pressed="true">配音开</button></div>
+      <div class="menu-sound">
+        <button id="continue" hidden>继续旅程</button>
+        <button id="options">设置与成就</button>
+        <button id="menu-music" aria-pressed="true">音乐开</button><button data-voice aria-pressed="true">配音开</button>
+      </div>
       <details class="photo-credit">
         <summary>素材与配乐</summary>
         <ul>
@@ -142,6 +146,34 @@
       <button id="music" class="secondary" aria-pressed="true" title="切换背景音乐">音乐开</button>
       <button id="exit" class="secondary">退出本局</button>
     </nav>
+    <dialog id="journey" aria-labelledby="save-name">
+      <h2 id="save-name"></h2>
+      <p id="save-detail"></p>
+      <button id="load-manual">键盘／触屏继续</button>
+      <button id="load-camera">手势继续</button>
+      <button id="journey-back">返回</button>
+    </dialog>
+    <dialog id="preferences" aria-labelledby="prefs-name">
+      <h2 id="prefs-name">设置与成就</h2>
+      <div class="pref-columns">
+        <section>
+          <label>背景音乐 <output></output><input id="score-level" type="range" min="0" max="100"></label>
+          <label>角色配音 <output></output><input id="voice-level" type="range" min="0" max="100"></label>
+          <label>战斗与界面音效 <output></output><input id="effects-level" type="range" min="0" max="100"></label>
+          <button id="prefs-music"></button>
+          <button data-voice></button>
+          <button id="motion"></button>
+          <button id="fullscreen"></button>
+          <button id="defaults">恢复默认设置</button>
+        </section>
+        <section>
+          <h3 id="badge-count"></h3>
+          <ul id="badges"></ul>
+          <p id="save-note"></p>
+        </section>
+      </div>
+      <button id="prefs-back">返回</button>
+    </dialog>
     <dialog id="pause-menu" aria-labelledby="pause-title">
       <h2 id="pause-title">暂停</h2>
       <label for="music-volume">音乐音量 <output id="volume-value" for="music-volume"></output></label>
@@ -149,6 +181,7 @@
       <button id="pause-music" type="button" aria-pressed="true">音乐开</button>
       <button data-voice aria-pressed="true">配音开</button>
       <button id="resume" autofocus type="button">继续游戏</button>
+      <button id="pause-options">设置与成就</button>
       <button id="pause-manual" type="button">切换键盘／触屏</button>
       <button id="pause-exit" type="button">退出本局</button>
     </dialog>
@@ -163,6 +196,7 @@
   </main>
   <dialog id="difficulty-menu" aria-labelledby="difficulty-title">
     <h2 id="difficulty-title">选择剧情难度</h2>
+      <p id="replace-note" hidden>进入战斗后将覆盖当前旅程。返回主菜单可继续原进度。</p>
     <form method="dialog" id="difficulty-list">
       <button value="story"><strong>剧情</strong><span>7 格生命 · 敌人来得更慢</span></button>
       <button value="standard" autofocus><strong>标准</strong><span>5 格生命 · 推荐首次游玩</span></button>

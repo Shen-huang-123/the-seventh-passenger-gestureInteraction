@@ -1,0 +1,12 @@
+{
+  "name": "seventh-passenger",
+  "private": true,
+  "version": "0.0.0",
+  "main": "desktop.cjs",
+  "scripts": {
+    "desktop": "electron .",
+    "package:win": "node tools/package-win.cjs",
+    "test": "node --test"
+  },
+  "devDependencies": { "electron": "45.7.0" }
+}

@@ -343,3 +343,32 @@ export function tick(state, dt) {
     }
   }
 }
+
+export function readCheckpoint(raw) {
+  try {
+    const s = JSON.parse(raw);
+    const valid = (v, max) => Number.isSafeInteger(v) && v >= 0 && v <= max;
+    if (s.version !== 1 || !valid(s.level, 3) || typeof s.difficulty !== "string" ||
+        !Object.hasOwn(CAMPAIGN_DIFFICULTIES, s.difficulty) ||
+        !valid(s.energy, MAX_ENERGY) || !valid(s.total, 10000) || !valid(s.best, 10000) ||
+        !Array.isArray(s.clues) || !s.clues.every(n => valid(n, s.level) && n > 0) ||
+        !s.route || typeof s.route !== "object" || Array.isArray(s.route) ||
+        (s.checkpoint !== undefined && (s.checkpoint !== true || s.level !== 3))) return null;
+    const choices = { evidence: ["photo","record"], window: ["listen","answer"], gate: ["ticket","decoy"] };
+    for (const [key, value] of Object.entries(s.route))
+      if (!Object.hasOwn(choices, key) || !choices[key].includes(value)) return null;
+    const { level, difficulty, energy, total, best, route, clues, checkpoint } = s;
+    return { level, difficulty, energy, total, best, route, clues, checkpoint };
+  } catch { return null; }
+}
+
+export function achievements(cleared, discovered, badges) {
+  return [
+    ["末班车", "守住地铁站台", cleared.has(0)],
+    ["目击者", "同一周目完成三次调查", badges.has("clues")],
+    ["免票通行", "击败检票员", badges.has("boss")],
+    ["毫发无伤", "检票员战中没有受伤", badges.has("perfect")],
+    ["另一条路", "发现一个隐藏结局", [...discovered].some(id => endings[id]?.hint)],
+    ["六张车票", "收集全部六个结局", discovered.size === Object.keys(endings).length],
+  ];
+}
