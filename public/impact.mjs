@@ -256,8 +256,9 @@ export class ImpactFeedback {
     for (const effect of effects) {
       if (effect.source === "blast") continue;
       const t = Math.max(0, (now - effect.time) / effect.duration);
-      const [x, ground, size] = project(effect.lane, effect.depth);
-      const y = ground - size * (effect.type === "crawler" ? .37 : .88);
+      const [center, ground, size] = project(effect.lane, effect.depth);
+      const x = effect.contactPoint?.x ?? center;
+      const y = effect.contactPoint?.y ?? ground - size * (effect.type === "crawler" ? .37 : .88);
       const radius = Math.max(18, size * (effect.heavy ? .98 : .76));
       const still = this.reducedMotion.matches;
       const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);

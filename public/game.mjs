@@ -1,5 +1,6 @@
 import { readCheckpoint, achievements, CAMPAIGN_DIFFICULTIES, createCombat, crawlerSurging, punch, punchTarget, shockwave, tick, trainDoorThreat, upcomingDoor, MAX_ENERGY, WAVE_COUNT, endings, resolveEnding, startInspection, dodge } from "./combat.mjs";
 import { GestureInput, RescueGesture, LeanTracker } from "./gestures.mjs";
+import { STEP_RECOVERY } from "./combat.mjs";
 import { ImpactFeedback, drawPressure, PRESSURE_MS, CHARGE_MS } from "./impact.mjs";
 import { drawStationMist, stationBackdrop, stationHorizon } from "./station.mjs";
 import { deathPose, drawMonsterSprite } from "./monsters.mjs";
@@ -67,7 +68,7 @@ let dialogue = null;
 let stageCue = null;
 let announcedWave = 0;
 const stageTactics = [
-  "击飞前排撞倒后排。泛红时截击可震退两侧。",
+  "泛红时出拳截击，或等它扑来再侧闪反击。",
   "爬行者会横扑换道，等它落地再打。",
   "听钟辨门。肩上带两道红痕的重影要连打两拳。",
   "重影贴近车门时会中断撤离，优先打退它。",
@@ -168,6 +169,7 @@ function storyFrame(imageId, focus = .5) {
 const storyImages = new Map();
 const whiteShirt = artwork("story-23.jpg");
 const inspector = artwork("inspector.png");
+const guardArt = artwork("guard.png");
 function storyImage(imageId) {
   if (imageId === 23) return whiteShirt;
   const image = storyImages.get(imageId) ?? artwork("story-" + imageId + ".jpg");
@@ -718,9 +720,19 @@ function markPracticeMove(kind) {
   setText("practice-count", `${practiced.size} / ${practiceCards.size}`);
 }
 
-function strike(lane, kind) {
+function strike(lane, kind, point, aimed) {
   if (state.echo) return punch(state, lane, kind);
-  const hit = punch(state, lane, kind);
+  const target = aimed === undefined ? punchTarget(state, lane, kind) : aimed;
+  const spot = point ?? hitAreas.find(area => area.enemy === target);
+  const hit = punch(state, lane, kind, aimed);
+  if (mode === "keyboard" && (!state.boss || hit)) {
+    const x = spot?.x ?? canvas.clientWidth * (.5 + (lane - 2) * .16);
+    const y = spot?.y ?? canvas.clientHeight * .48;
+    const side = Math.abs(x / canvas.clientWidth - .5) < .09 ? -(state.swing?.side ?? -1) : x < canvas.clientWidth / 2 ? -1 : 1;
+    state.swing = { x, y, side, start: performance.now(), hit };
+    const effect = state.impacts.at(-1);
+    if (hit && spot && effect?.source === "punch") effect.contactPoint = { x, y };
+  }
   if (!hit) impact.crack(.14, .14, ((lane ?? 2) - 2) * .29, 510);
   return hit;
 }
@@ -779,6 +791,8 @@ function updateInspector() {
 }
 
 function begin(selected, level = 0, carry = false, endless = false, evidence = null) {
+  lean = new LeanTracker();
+  finger = null;
   directAim = false;
   mousePosition = null;
   canvas.classList.remove("in-reach");
@@ -876,6 +890,7 @@ let pausedAt = 0;
 $("pause").onclick = () => {
   if (!mode || pauseMenu.open) return;
   pausedAt = performance.now();
+  finger = null;
   $("pause-manual").hidden = mode === "keyboard";
   pauseMenu.showModal();
   syncMusic();
@@ -883,6 +898,7 @@ $("pause").onclick = () => {
 pauseMenu.onclose = () => {
   const delay = performance.now() - pausedAt;
   if (palmShot) palmShot.start += delay;
+  if (state.swing && state.swing.start <= pausedAt) state.swing.start += delay;
   for (const effect of impact.effects) effect.time += delay;
   if (impact.freezeUntil > pausedAt) impact.freezeUntil += delay;
   syncMusic();
@@ -1452,39 +1468,79 @@ $("story-next").onclick = () => advanceStory();
 $("story-back").onclick = () => advanceStory(-1);
 $("story-skip").onclick = closeStory;
 $("exit").onclick = () => finish();
-// 使用当前画面中的投影位置。重叠时只响应各方向最前方可命中的敌人。
+// 按绘制顺序从前往后检查真实轮廓，透明处可以打到后排。
 const hitAreas = [];
 let directAim = false;
 let mousePosition = null;
-function aimedEnemy({ x, y }) {
+let finger = null;
+function aimedEnemy({ x, y }, touch = false) {
   if (mode !== "keyboard" || game.dataset.screen !== "fight" || pauseMenu.open || state.result) return;
-  let best = Infinity, target;
-  for (const area of hitAreas) {
-    if (y < area.top || y > area.bottom || Math.abs(area.x - x) > area.radius) continue;
-    const distance = Math.abs(area.x - x) / area.radius + area.enemy.depth * .45;
-    if (distance < best && area.enemy === punchTarget(state, area.enemy.lane)) {
-      best = distance;
-      target = area.enemy;
-    }
+  const visible = (px, py) => hitAreas.findLast(a => !a.enemy.flying && a.contains(px, py))?.enemy;
+  const exact = visible(x, y);
+  if (exact || !touch) return exact;
+  for (const [dx, dy] of [[0,-10],[0,10],[-10,0],[10,0]]) {
+    const nearby = visible(x + dx, y + dy);
+    if (nearby) return nearby;
   }
-  return target;
 }
-canvas.addEventListener("pointermove", event => {
-  if (event.pointerType === "mouse" && mode === "keyboard") mousePosition = { x: event.offsetX, y: event.offsetY };
-});
-canvas.addEventListener("pointerleave", () => { mousePosition = null; });
-canvas.addEventListener("pointerdown", event => {
-  if (event.button !== 0 || mode !== "keyboard" || game.dataset.screen !== "fight" ||
-      pauseMenu.open || state.result || stageCue?.holdsCombat) return;
+function evade(side) {
+  if (!mode || game.dataset.screen !== "fight" || pauseMenu.open || stageCue?.holdsCombat) return;
+  if (dodge(state, side)) impact.crack(.19, .14, side * .72, 620);
+}
+function updateFootwork() {
+  const ui = $("footwork");
+  const hidden = !mode || game.dataset.screen !== "fight" || !!(state.boss || state.echo || state.result);
+  if (hidden !== ui.hidden) ui.hidden = hidden;
+  if (hidden) return;
+  const age = state.step ? state.elapsed - state.step.at : Infinity;
+  const ready = age >= STEP_RECOVERY;
+  const danger = ready && state.enemies.some(e => !e.flying && e.grabUntil != null &&
+    e.grabUntil - state.elapsed <= .42 && e.grabUntil - state.elapsed > -.24);
+  const control = mode === "camera" ? "侧倾" : touchLayout.matches ? "横滑" : "←  →";
+  setText("footwork", danger ? control + "  现在闪" : !ready
+    ? (state.step.evaded && age < .84 && !(state.elapsed - state.counterAt < .76) ? "闪开了 · 反击" : "回身中") : control + "  闪避");
+  ui.classList.toggle("timing", danger);
+  ui.style.setProperty("--ready", Math.min(1, age / STEP_RECOVERY) * 100 + "%");
+}
+function freePunch(point, touch) {
+  if (mode !== "keyboard" || game.dataset.screen !== "fight" || pauseMenu.open || state.result) return;
   if (state.boss) {
     if (state.boss.phase === "open") strike(2);
     return;
   }
   if (state.echo) return strike(2);
-  const enemy = aimedEnemy({ x: event.offsetX, y: event.offsetY });
-  if (!enemy) return;
   directAim = true;
-  strike(enemy.lane);
+  const enemy = aimedEnemy(point, touch);
+  strike(enemy?.lane ?? 2, "straight", point, enemy ?? null);
+}
+canvas.addEventListener("pointermove", event => {
+  if (event.pointerType === "mouse" && mode === "keyboard") mousePosition = { x: event.offsetX, y: event.offsetY };
+  if (finger?.id === event.pointerId) {
+    const dx = event.offsetX - finger.x;
+    if (Math.abs(dx) > Math.max(32, canvas.clientWidth * .065) && Math.abs(dx) > Math.abs(event.offsetY - finger.y)) {
+      finger = null;
+      evade(Math.sign(dx));
+    }
+  }
+});
+canvas.addEventListener("pointerleave", () => { mousePosition = null; });
+canvas.addEventListener("pointerdown", event => {
+  if (event.button !== 0 || mode !== "keyboard" || game.dataset.screen !== "fight" ||
+      pauseMenu.open || state.result || stageCue?.holdsCombat) return;
+  const point = { x: event.offsetX, y: event.offsetY };
+  if (event.pointerType === "mouse") freePunch(point, false);
+  else if (event.isPrimary) {
+    finger = { ...point, id: event.pointerId };
+    canvas.setPointerCapture(event.pointerId);
+  }
+});
+canvas.addEventListener("pointerup", event => {
+  if (finger?.id !== event.pointerId) return;
+  finger = null;
+  freePunch({ x: event.offsetX, y: event.offsetY }, true);
+});
+canvas.addEventListener("lostpointercapture", event => {
+  if (finger?.id === event.pointerId) finger = null;
 });
 canvas.addEventListener("contextmenu", event => {
   if (mode !== "keyboard" || game.dataset.screen !== "fight" || pauseMenu.open || state.result) return;
@@ -1591,9 +1647,9 @@ window.addEventListener("keydown", event => {
     return;
   }
   if (!mode || event.repeat) return;
-  if (state.boss && ["ArrowLeft", "ArrowRight"].includes(event.code)) {
+  if (["ArrowLeft", "ArrowRight"].includes(event.code) && game.dataset.screen === "fight") {
     event.preventDefault();
-    dodge(state, event.code === "ArrowLeft" ? -1 : 1);
+    evade(event.code === "ArrowLeft" ? -1 : 1);
     return;
   }
 
@@ -1716,7 +1772,12 @@ function drawEnemy(enemy, x, y, size, height, launch, targeted) {
     ctx.scale(1 + .09 * (1 - kick), 1 - .12 * (1 - kick));
     ctx.globalAlpha = Math.min(1, (1 - arc) * 4);
   }
-  if (enemy.staggerUntil > state.elapsed) ctx.rotate(.13);
+  if (enemy.exposedUntil > state.elapsed && !enemy.flying) {
+    const lean = reducedMotion.matches ? .13 : .34 * Math.sin(Math.PI * (state.elapsed - enemy.slippedAt) / .95);
+    ctx.rotate(enemy.slipSide * lean);
+    ctx.shadowColor = "#f3b574";
+    ctx.shadowBlur = 12;
+  } else if (enemy.staggerUntil > state.elapsed) ctx.rotate(.13);
   if (!enemy.flying && enemy.downAt != null) {
     const age = state.elapsed - enemy.downAt;
     const folded = reducedMotion.matches ? .5 : phase(age, 0, .18) * (1 - phase(age, 1.08, 1.55));
@@ -1744,7 +1805,8 @@ function drawEnemy(enemy, x, y, size, height, launch, targeted) {
     ctx.shadowBlur = 8;
   }
   if (!enemy.flying && enemy.depth > .55) ctx.globalAlpha = Math.max(.35, 1 - (enemy.depth - .55) * .95);
-  if (drawMonsterSprite(ctx, enemy, size, state.elapsed, rushing, reducedMotion.matches)) {
+  const masks = mode === "keyboard" && !enemy.flying && enemy.depth <= .78 ? hitAreas : null;
+  if (drawMonsterSprite(ctx, enemy, size, state.elapsed, rushing, reducedMotion.matches, masks)) {
     if (enemy.armored && !enemy.flying) {
       ctx.strokeStyle = "#fc8765";
       ctx.lineWidth = Math.max(2, size * .024);
@@ -2090,6 +2152,46 @@ function drawInspector(w, h, near) {
   ctx.restore();
 }
 
+function drawGuard(w, h, now, step) {
+  const still = reducedMotion.matches;
+  const unit = Math.min(h, w * .94);
+  const swing = state.swing;
+  const age = swing ? now - swing.start : Infinity;
+  const reach = still ? 0 : phase(age, 0, 80) * (1 - phase(age, 110, 320));
+  if (guardArt.naturalWidth) for (const side of [-1, 1]) {
+    const extension = side === swing?.side ? reach : 0;
+    const breath = still ? 0 : Math.sin(state.elapsed * 2.6 + side * .55) * unit * .006;
+    const restX = w * (.5 + side * .36) + step * unit * .08;
+    const restY = h - unit * .13 + breath - (touchLayout.matches ? 58 : 0);
+    const x = restX + ((swing?.x ?? restX) - restX) * extension;
+    const y = restY + (Math.max(h * .22, swing?.y ?? restY) - restY) * extension;
+    const extended = extension > .39;
+    const width = unit * (extended ? .36 : .24);
+    const angle = Math.atan2(x - w * (.5 + side * .45), h + unit * .13 - y);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.scale(side, 1);
+    const length = Math.max(width * 2.1, Math.hypot(x - w * (.5 + side * .45), h - y) * 1.36);
+    ctx.globalAlpha = .92;
+    ctx.drawImage(guardArt, extended ? 594 : 0, 0, extended ? 660 : 570, 1254,
+      -width * .5, -width * (extended ? .21 : .38), width, length);
+    ctx.restore();
+  }
+  if (directAim && mousePosition && !state.boss) {
+    const { x, y } = mousePosition;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = canvas.classList.contains("in-reach") ? "#ff9874" : "#fff3db";
+    ctx.strokeStyle = "#090a0ad9";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
 function draw(now) {
   if (game.dataset.screen === "result" && state.result === "lost") {
     if (canvas.width !== Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2)) ||
@@ -2154,7 +2256,11 @@ function draw(now) {
     return [w * (origin + (closeX - origin) * approach), horizon + (near - horizon) * approach];
   };
   const effects = impact.active(now);
-  const [shakeX, shakeY, zoom] = impact.offset(effects, now);
+  const [kickX, shakeY, zoom] = impact.offset(effects, now);
+  const stepAge = state.elapsed - state.step?.at;
+  const step = !state.boss && !state.echo && !reducedMotion.matches && stepAge < .75
+    ? state.step.side * phase(stepAge, 0, .15) * (1 - phase(stepAge, .29, .75)) : 0;
+  const shakeX = kickX - step * Math.min(w * .05, 48);
   const blast = effects.findLast(effect => effect.source === "blast");
   const age = blast ? Math.max(0, now - blast.time) : 0;
   // 场景与敌人共用镜头，限制偏移避免小屏幕露出画布边缘。
@@ -2191,6 +2297,7 @@ function draw(now) {
   }
   const hovered = mousePosition && aimedEnemy(mousePosition);
   canvas.classList.toggle("in-reach", Boolean(hovered || state.boss?.phase === "open"));
+  canvas.classList.toggle("free-aim", !!(directAim && mousePosition && !state.boss && !state.echo));
   hitAreas.length = 0;
   for (const enemy of [...state.enemies].sort((a, b) => b.depth - a.depth)) {
     const thrown = enemy.blastDepth !== undefined && !reducedMotion.matches;
@@ -2199,13 +2306,6 @@ function draw(now) {
     const lane = approachLane(enemy);
     const [x, y] = point(lane, depth);
     const size = bodySize * scale(depth) * (enemy.type === "brute" ? .86 : 1 + (1 - (enemy.stride ?? 1)) * .48);
-    if (mode === "keyboard" && !enemy.flying && depth <= .78) {
-      const crouching = enemy.type === "crawler" || enemy.downAt != null;
-      const foot = y * (1 + recoil) + shakeY - h * recoil / 2;
-      hitAreas.push({ enemy, x: x * (1 + recoil) + shakeX - w * recoil / 2,
-        radius: Math.max(22, size * (crouching || enemy.type === "brute" ? .72 : .39)),
-        top: foot - size * (crouching ? 1 : 1.65), bottom: foot + 8 });
-    }
     drawEnemy(enemy, x, y, size, h, launch, enemy === target || enemy === hovered);
   }
   if (state.level === 3 && game.dataset.screen === "fight") {
@@ -2249,6 +2349,7 @@ function draw(now) {
   }
   impact.draw(ctx, effects, now, (lane, depth) => [...point(lane, depth), bodySize * scale(depth)]);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  if (mode === "keyboard" && !state.echo && !state.killer && game.dataset.screen === "fight") drawGuard(w, h, now, step);
   if (mode === "camera" || mode === "practice") firstPersonHands.draw(ctx, w, h, now);
 
   if (state.killer) {
@@ -2467,9 +2568,9 @@ function frame(now) {
       if (sample) {
         lastSample = now;
         gesture = sample;
-        if (state.boss && mode === "camera") {
-          const side = lean.sample(sample.faceX, sample.faceSpan, now, state.boss.phase === "enter");
-          if (side) dodge(state, side);
+        if (mode === "camera") {
+          const side = lean.sample(sample.faceX, sample.faceSpan, now, state.boss ? state.boss.phase === "enter" : state.elapsed < .65);
+          if (side) evade(side);
         }
         if (sample.frame) firstPersonHands.update(sample.frame, sample.hands, sample.faceSpan, now);
         if (sample.punches.length) {
@@ -2615,6 +2716,7 @@ function frame(now) {
     : state.chain > 1 && state.elapsed - state.chainAt < 1.55 ? `${state.chain} 连击` : "");
   if (now >= attackUntil) setText("attack-callout", "");
   updateInspector();
+  updateFootwork();
   const hideGuide = Boolean(state.boss) || mode !== "keyboard" || game.dataset.screen !== "fight" || touchLayout.matches;
   if (laneGuide.hidden !== hideGuide) laneGuide.hidden = hideGuide;
   if (!hideGuide) laneGuide.classList.toggle("mouse", directAim);

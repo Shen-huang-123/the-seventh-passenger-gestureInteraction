@@ -1,5 +1,9 @@
 # 素材来源
 
+## 第一人称拳臂
+
+2026-12-13 使用 OpenAI ImageGen 生成 `public/assets/guard.png` 透明双姿势图集。左侧防守，右侧直拳，左右手镜像共用。仅键鼠和触屏模式绘制，体感保留真实双手。
+
 ## 终章检票员
 
 2026-12-13 使用 OpenAI ImageGen 为本项目生成原创检票员透明全身图 `public/assets/inspector.png`。战斗登场、闪避、反击和死亡特写共用该图。

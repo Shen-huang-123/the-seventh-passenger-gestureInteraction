@@ -87,7 +87,7 @@ export function createCombat(level = 0, endless = false, difficulty = "standard"
 }
 
 function defeat(state, enemy, source, kind) {
-  const riposte = source === "punch" && enemy.grabUntil > state.elapsed;
+  const riposte = source === "punch" && (enemy.grabUntil > state.elapsed || enemy.exposedUntil > state.elapsed);
   enemy.flying = true;
   enemy.flight = 0;
   enemy.hitKind = kind;
@@ -158,9 +158,16 @@ function phase(boss, name, duration) {
   boss.duration = boss.left = duration;
 }
 
+export const STEP_RECOVERY = 1.25;
 export function dodge(state, side) {
   const boss = state.boss;
-  if (state.result || boss?.phase !== "warn" || side !== boss.safe) return false;
+  if (state.result || state.echo || Math.abs(side) !== 1) return false;
+  if (!boss) {
+    if (state.elapsed - state.step?.at < STEP_RECOVERY) return false;
+    state.step = { at: state.elapsed, side };
+    return true;
+  }
+  if (boss.phase !== "warn" || side !== boss.safe) return false;
   boss.dodges++;
   phase(boss, "slip", .64);
   return true;
@@ -211,19 +218,21 @@ function counter(state, kind, blast) {
   return true;
 }
 
-export function punch(state, lane, kind = "straight") {
+export function punch(state, lane, kind = "straight", aimed) {
   if (state.result) return;
   if (state.boss) return counter(state, kind);
   if (state.echo) {
     imitate(state, lane);
     return false;
   }
-  const target = punchTarget(state, lane, kind);
+  // Explicit null is a missed free-aim strike. Only directional controls auto-select.
+  const target = aimed === undefined ? punchTarget(state, lane, kind)
+    : aimed && state.enemies.includes(aimed) && !aimed.flying && aimed.depth <= .78 ? aimed : null;
   state.aim = target?.lane ?? lane ?? state.aim;
   state.feedbackAt = state.elapsed;
   state.feedback = target ? "" : "挥空";
   if (target) {
-    if (target.grabUntil > state.elapsed) {
+    if (target.grabUntil > state.elapsed || target.exposedUntil > state.elapsed) {
       target.armored = false;
       defeat(state, target, "punch", kind);
       return true;
@@ -379,6 +388,17 @@ export function tick(state, dt) {
       : enemy.stride ?? 1;
     const before = enemy.depth;
     if (enemy.grabUntil != null) {
+      if (state.elapsed >= enemy.grabUntil - .2 && state.elapsed - state.step?.at < .48) {
+        enemy.grabUntil = null;
+        enemy.depth = .23;
+        enemy.slippedAt = state.elapsed;
+        enemy.slipSide = -state.step.side;
+        enemy.exposedUntil = enemy.staggerUntil = state.elapsed + .95;
+        state.step.evaded = true;
+        state.feedback = "闪开了 · 反击";
+        state.feedbackAt = state.elapsed;
+        continue;
+      }
       if (state.elapsed < enemy.grabUntil) continue;
       enemy.depth = .18 * (1 - (state.elapsed - enemy.grabUntil) / .30);
     } else {
