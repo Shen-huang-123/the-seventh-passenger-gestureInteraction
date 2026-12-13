@@ -1,6 +1,9 @@
 export const CHARGE_MS = 360;
 export const PRESSURE_MS = 225;
 
+export const falls = Object.fromEntries(["walker", "crawler", "brute"].map(type =>
+  [type, [1, 2].map(id => `fall-${type}-${id}.mp3`)]));
+
 const profiles = {
   punch: { freeze: 44, shake: 6, duration: 230, color: "255,204,108", rays: 13 },
   collision: { freeze: 0, shake: 2.8, duration: 190, color: "255,143,67", rays: 8 },
@@ -16,12 +19,54 @@ const sweepTrails = {
 export class ImpactFeedback {
   constructor(reducedMotion) {
     this.reducedMotion = reducedMotion;
+    this.samples = new Map();
+    this.nextFall = {};
+    this.playing = new Set();
     this.clear();
   }
 
   clear() {
+    this.stopFalls();
     this.effects = [];
     this.freezeUntil = 0;
+  }
+
+  stopFalls() {
+    for (const source of this.playing) source.stop();
+    this.playing.clear();
+  }
+
+  prepareFalls() {
+    if (!this.sound) return;
+    for (const file of Object.values(falls).flat()) {
+      if (this.samples.has(file)) continue;
+      this.samples.set(file, null);
+      fetch("./assets/" + file).then(response => {
+        if (!response.ok) throw Error(file);
+        return response.arrayBuffer();
+      }).then(bytes => this.sound.decodeAudioData(bytes))
+        .then(buffer => this.samples.set(file, buffer))
+        .catch(() => this.samples.delete(file));
+    }
+  }
+
+  fall({ type, lane, depth }, delay, volume) {
+    if (!falls[type] || this.sound?.state !== "running") return;
+    const index = this.nextFall[type] ?? 0;
+    const buffer = this.samples.get(falls[type][index]) || this.samples.get(falls[type][1 - index]);
+    if (!buffer) return;
+    this.nextFall[type] = 1 - index;
+    const source = this.sound.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = .96 + Math.random() * .08;
+    const gain = this.sound.createGain();
+    gain.gain.value = volume / ((1 + depth * .75) * Math.sqrt(1 + this.playing.size * .55));
+    const pan = this.sound.createStereoPanner();
+    pan.pan.value = (lane - 2) * .3;
+    source.connect(gain).connect(pan).connect(this.mix);
+    this.playing.add(source);
+    source.onended = () => this.playing.delete(source);
+    source.start(this.sound.currentTime + delay);
   }
 
   unlock() {
@@ -52,10 +97,14 @@ export class ImpactFeedback {
     filter.type = "bandpass";
     filter.frequency.value = pitch * 4;
     this.envelope(tap, .036, level * 1.6, 0, filter);
-    const tone = this.sound.createOscillator();
-    tone.frequency.setValueAtTime(pitch, this.sound.currentTime);
-    tone.frequency.exponentialRampToValueAtTime(pitch * .52, this.sound.currentTime + duration);
-    this.envelope(tone, duration, level, 0);
+    const body = this.sound.createBufferSource();
+    body.buffer = this.noise;
+    body.playbackRate.value = .86 + Math.random() * .18;
+    const resonance = this.sound.createBiquadFilter();
+    resonance.type = "bandpass";
+    resonance.frequency.value = pitch;
+    resonance.Q.value = 2.4;
+    this.envelope(body, duration, level * 3.2, 0, resonance);
   }
 
   play(from, to, seconds, volume, type = "triangle", pan = 0) {
@@ -121,13 +170,21 @@ export class ImpactFeedback {
       if (!this.reducedMotion.matches) this.freezeUntil = Math.max(this.freezeUntil, now + profile.freeze);
       const pan = ((event.lane ?? 2) - 2) * .29;
       if (event.source === "punch") {
+        if (event.type) this.fall(event, .045, .79);
         this.play(142, 41, .19, .34, "triangle", pan);
         this.crack(.095, .24, pan, 1040);
       } else if (event.source === "collision") {
+        this.fall(event, .06, .56);
         const pitch = 135 + Math.min(event.chain, 9) * 20;
         this.play(pitch, pitch * .54, .105, .18, "triangle", pan);
         this.crack(.055, .13, pan, 1550);
       } else {
+        const heard = new Set();
+        for (const victim of [...(event.victims ?? [])].sort((a, b) => a.depth - b.depth)) {
+          if (heard.has(victim.type)) continue;
+          this.fall(victim, .07 + victim.depth * PRESSURE_MS / 1000 + heard.size * .055, .64);
+          heard.add(victim.type);
+        }
         this.play(122, 29, .95, .45, "sine");
         this.play(174, 48, .44, .15);
         this.crack(.16, .29, 0, 630);

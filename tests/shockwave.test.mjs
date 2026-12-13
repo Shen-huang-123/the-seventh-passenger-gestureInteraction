@@ -15,7 +15,9 @@ test("冲击波只击倒未飞行的怪物，保留起始路线和深度并一�
   assert.equal(shockwave(state, origin), false);
   assert.equal(state.total, 2);
   assert.equal(state.energy, 0);
-  assert.deepEqual(state.impacts, [{ source: "blast", origin }]);
+  assert.deepEqual(state.impacts, [{ source: "blast", origin, victims: [
+    { type: "walker", lane: 0, depth: .2 }, { type: "brute", lane: 1, depth: .5 }
+  ] }]);
   tick(state, .04);
   assert.deepEqual(state.enemies.map(e => [e.lane, e.blastDepth]), [[0, .2], [1, .5], [2, undefined]]);
   assert.ok(state.enemies.every(e => e.flying));

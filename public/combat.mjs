@@ -71,7 +71,7 @@ function defeat(state, enemy, source, kind) {
   state.chainAt = state.elapsed;
   state.best = Math.max(state.chain, state.best);
   state.energy = Math.min(MAX_ENERGY, state.energy + 1);
-  if (source !== "blast") state.impacts.push({ source, kind, lane: enemy.lane, depth: enemy.depth, chain: state.chain });
+  if (source !== "blast") state.impacts.push({ source, kind, type: enemy.type, lane: enemy.lane, depth: enemy.depth, chain: state.chain });
 }
 
 export function punchTarget(state, lane, kind = "straight") {
@@ -98,11 +98,14 @@ export function punch(state, lane, kind = "straight") {
 
 export function shockwave(state, origin) {
   if (state.result || state.energy < MAX_ENERGY) return false;
+  const victims = [];
   for (const enemy of state.enemies) {
-    if (!enemy.flying) defeat(state, enemy, "blast");
+    if (enemy.flying) continue;
+    victims.push({ type: enemy.type, lane: enemy.lane, depth: enemy.depth });
+    defeat(state, enemy, "blast");
   }
   state.energy = 0;
-  state.impacts.push({ source: "blast", origin });
+  state.impacts.push({ source: "blast", origin, victims });
   state.feedbackAt = state.elapsed;
   state.feedback = "冲击波";
   return true;

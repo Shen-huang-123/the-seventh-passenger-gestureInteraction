@@ -341,6 +341,7 @@ try {
 } catch {}
 
 function syncMusic() {
+  if (document.hidden || pauseMenu.open || interruptedMode !== null || scare) impact.stopFalls();
   if (!soundModule || !impact.sound) return;
   soundtrack ??= new soundModule.Soundtrack(impact.sound);
   const screen = game.dataset.screen;
@@ -417,6 +418,7 @@ function strike(lane, kind) {
 }
 
 function begin(selected, level = 0, carry = false, endless = false) {
+  impact.prepareFalls();
   if (selected === "keyboard" && input) {
     input.stop();
     input = null;
