@@ -42,10 +42,25 @@ test("游戏服务返回场景、人物图片并支持音频分段读取", { tim
   }
 });
 
-test("剧情与战斗语音、各场景配乐均有对应文件，未使用的音视频需清理", async () => {
+test("资源目录全量核对静态与动态引用，检查缺失及未采用文件", async () => {
   const { voiceFile, stories, scoreFor } = await import("../public/audio.mjs");
-  const source = readFileSync(path.resolve(__dirname, "../public/game.mjs"), "utf8");
+  const root = path.resolve(__dirname, "../public");
+  const source = readFileSync(path.join(root, "game.mjs"), "utf8");
   const files = new Set();
+  for (const name of readdirSync(root)) {
+    if (!/\.(html|css|m?js)$/.test(name)) continue;
+    const code = readFileSync(path.join(root, name), "utf8");
+    for (const [, file] of code.matchAll(/(?:["']|url\()(?:\.\/|\/)?assets\/([^"'?#)]+)(?=[?#)]|["'](?!\s*\+))/g)) {
+      files.add(file);
+    }
+  }
+  for (const [, file] of source.matchAll(/artwork\("([^"]+)"\)/g)) files.add(file);
+  for (const [, id] of source.matchAll(/\bstoryFrame\((\d+)(?=[,)])/g)) files.add(`story-${id}.jpg`);
+  const monsters = readFileSync(path.join(root, "monsters.mjs"), "utf8");
+  for (const [, type, sheet] of monsters.matchAll(/(\w+):\s*\{\s*file: "([^"]+)"/g)) {
+    files.add(sheet + ".png");
+    files.add("scare-" + type + ".jpg");
+  }
   const lines = source.matchAll(/^\s*\["([^"]+)", "([^"]+)", (?:storyFrame|ticket|push|null)/gm);
   for (const [, speaker, line] of lines) {
     const file = voiceFile(speaker, line);
@@ -61,7 +76,15 @@ test("剧情与战斗语音、各场景配乐均有对应文件，未使用的�
   files.add("score-" + scoreFor("story", 3, null, "dawn") + ".mp3");
   assert.equal(scoreFor("scare"), null);
   assert.equal(voiceFile("场景", "雨声"), null);
-  const assets = readdirSync(path.resolve(__dirname, "../public/assets"))
-    .filter(name => /\.(mp3|wav|ogg|flac|aac|m4a|mov|mp4|webm)$/i.test(name));
-  assert.deepEqual(assets.sort(), [...files].sort());
+  const assets = new Set();
+  function scan(directory, prefix = "") {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const key = prefix + entry.name;
+      if (entry.isDirectory()) scan(path.join(directory, entry.name), key + "/");
+      else assets.add(key);
+    }
+  }
+  scan(path.join(root, "assets"));
+  assert.deepEqual([...files].filter(file => !assets.has(file)), [], "缺失的资源");
+  assert.deepEqual([...assets].filter(file => !files.has(file)), [], "请核实未匹配引用的资源并清理");
 });
