@@ -25,14 +25,23 @@ export class Soundtrack {
   constructor(context) {
     this.ctx = context;
     this.music = context.createGain();
-    this.music.connect(context.destination);
+    this.duck = context.createGain();
+    this.music.connect(this.duck).connect(context.destination);
     this.voices = new Map();
     this.volume = 0;
   }
 
   balance() {
-    const level = this.volume * (this.speaking ? .24 : .82);
-    this.music.gain.setTargetAtTime(level, this.ctx.currentTime, this.speaking ? .055 : .24);
+    this.music.gain.setTargetAtTime(this.volume * .82, this.ctx.currentTime, .12);
+  }
+
+  // 将对白避让和玩家音量分开，翻页和调整音量都不会冲掉句间留白。
+  duckMusic(active) {
+    const now = this.ctx.currentTime;
+    const gain = this.duck.gain;
+    gain.cancelScheduledValues(now);
+    if (active) gain.setTargetAtTime(.30, now, .035);
+    else gain.setTargetAtTime(1, now + .36, .32);
   }
 
   play(track, volume, paused) {
@@ -93,14 +102,16 @@ export class Soundtrack {
     return this.voices.get(file);
   }
 
-  silence() {
+  silence(tailSeconds = 0) {
     this.pending = null;
     if (this.speaking) {
-      const { source, gain } = this.speaking;
+      const { source, gain, endsAt } = this.speaking;
+      if (tailSeconds > 0 && endsAt <= this.ctx.currentTime + tailSeconds) return;
       this.speaking = null;
-      gain.gain.setTargetAtTime(0, this.ctx.currentTime, .008);
-      source.stop(this.ctx.currentTime + .04);
-      this.balance();
+      const fade = tailSeconds > 0 ? .09 : .04;
+      gain.gain.setTargetAtTime(0, this.ctx.currentTime, fade / 5);
+      source.stop(this.ctx.currentTime + fade);
+      this.duckMusic(false);
     }
   }
 
@@ -119,16 +130,17 @@ export class Soundtrack {
     const gain = this.ctx.createGain();
     gain.gain.value = .86;
     source.connect(gain).connect(this.ctx.destination);
-    this.speaking = { source, gain };
-    this.balance();
+    const start = this.ctx.currentTime + .065;
+    this.speaking = { source, gain, endsAt: start + data.duration };
+    this.duckMusic(true);
     source.onended = () => {
       source.disconnect();
       gain.disconnect();
       if (this.speaking?.source === source) {
         this.speaking = null;
-        this.balance();
+        this.duckMusic(false);
       }
     };
-    source.start(this.ctx.currentTime + .085);
+    source.start(start);
   }
 }

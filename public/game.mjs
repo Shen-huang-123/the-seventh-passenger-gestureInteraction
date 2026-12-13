@@ -312,12 +312,13 @@ async function advanceStory(step = 1) {
   if (!current || current.fading || current.index + step < 0) return;
   impact.button(step < 0 ? "back" : "page");
   current.fading = true;
-  soundtrack?.silence();
   const last = current.index + step === current.lines.length;
+  const fadeMs = last ? 200 : 140;
+  soundtrack?.silence(step > 0 && !reducedMotion.matches ? fadeMs / 1000 : 0);
   if (!reducedMotion.matches) {
     const target = last ? $("story") : dialogueText;
     const fade = target.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: last ? 200 : 140, easing: "ease-in"
+      duration: fadeMs, easing: "ease-in"
     });
     await fade.finished;
     if (dialogue !== current) return;
