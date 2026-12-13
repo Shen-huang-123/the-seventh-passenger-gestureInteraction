@@ -77,6 +77,7 @@ export function createCombat(level = 0, endless = false, difficulty = "standard"
   const tuning = CAMPAIGN_DIFFICULTIES[endless ? "standard" : difficulty] ?? CAMPAIGN_DIFFICULTIES.standard;
   return {
     level, endless, tuning, route: {}, clues: [], echo: null, echoDone: false, boss: null,
+    hauntSeed: Math.floor(Math.random() * 8), haunting: null,
     evacuation: 0,
     health: tuning.health, energy: 0, wave: 0, enemies: [], elapsed: 0,
     spawnAt: level === 2 ? 1.25 : .55, spawned: 0, nextWave: null, result: null, total: 0,
@@ -211,6 +212,14 @@ export function punch(state, lane, kind = "straight") {
   state.feedbackAt = state.elapsed;
   state.feedback = target ? "" : "挥空";
   if (target) {
+    if (target.trick === "return") {
+      target.trick = null;
+      target.downAt = state.elapsed;
+      target.depth = Math.min(.74, Math.max(.46, target.depth + .09));
+      state.feedback = "它还在动 · 补一拳";
+      state.impacts.push({ source: "punch", lane: target.lane, depth: target.depth, kind, chain: 1 });
+      return true;
+    }
     if (target.armored) {
       target.armored = false;
       target.depth = Math.min(.78, target.depth + .10);
@@ -248,9 +257,43 @@ export function trainDoorThreat(state) {
   return !state.endless && state.level === 3 && state.enemies.some(enemy => !enemy.flying && enemy.type === "brute" && enemy.depth < .30);
 }
 
+// 每组三波互换停电和诈死的顺序，第一波保留原有教学节奏。
+function trickFor(state, pattern, index) {
+  if (!pattern) return null;
+  const seed = state.hauntSeed + 13 * Math.floor(state.wave / WAVE_COUNT);
+  const slot = pattern === 1 ? (seed & 2) : (seed & 4) ? 4 : 1;
+  if (slot !== index) return null;
+  return (seed & 1) === pattern - 1 ? "outage" : "return";
+}
+
+function ambush(state, enemy, dt) {
+  if (enemy.trick === "outage" && enemy.depth <= .88) {
+    enemy.trick = null;
+    enemy.windup = state.elapsed;
+    state.haunting = { start: state.elapsed, lane: enemy.lane, enemy };
+  }
+  const start = enemy.downAt ?? enemy.windup;
+  if (start == null) return false;
+  const delay = enemy.downAt != null ? 1.55 : .95;
+  if (state.elapsed - start < delay) {
+    if (enemy.windup != null && state.elapsed - start >= .36) enemy.depth = Math.min(.76, enemy.depth);
+    return true;
+  }
+  if (enemy.rushAt == null) {
+    enemy.rushAt = state.elapsed;
+    enemy.rushFrom = enemy.depth;
+  }
+  // 只冲到中距离，最后一段始终按普通步速靠近。
+  const progress = Math.min(1, (state.elapsed - enemy.rushAt + dt) / .48);
+  enemy.depth = enemy.rushFrom + (.36 - enemy.rushFrom) * progress ** 2;
+  if (progress === 1) enemy.rushAt = enemy.downAt = enemy.windup = null;
+  return true;
+}
+
 export function tick(state, dt) {
   if (state.result) return;
   state.elapsed += dt;
+  if (state.haunting && state.elapsed - state.haunting.start >= 1.65) state.haunting = null;
   if (state.boss) {
     inspect(state, dt);
     return;
@@ -273,6 +316,7 @@ export function tick(state, dt) {
     const lane = schedule[index];
     state.enemies.push({
       lane, depth: 1.15, flying: false, type, born: state.elapsed,
+      trick: type === "walker" ? trickFor(state, pattern, index) : null,
       armored: type === "brute" && state.level >= 2,
       sidestep: type === "crawler" && state.level === 1 ? lane + (lane < 2 ? 1 : -1) : null,
     });
@@ -296,6 +340,7 @@ export function tick(state, dt) {
   for (const enemy of attackers) {
     if (enemy.flying) continue;
     if (enemy.staggerUntil > state.elapsed) continue;
+    if (ambush(state, enemy, dt)) continue;
     if (enemy.sidestep != null && enemy.depth < .97) {
       enemy.fromLane = enemy.lane;
       enemy.lane = enemy.sidestep;

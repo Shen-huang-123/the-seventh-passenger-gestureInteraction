@@ -649,6 +649,9 @@ function begin(selected, level = 0, carry = false, endless = false, evidence = n
   nextAmbience = 0;
   const previous = state;
   state = createCombat(level, endless, campaignDifficulty);
+  if (discovered.size && selected !== "practice" && !endless) {
+    state.reflection = { at: 2.4 + Math.random() * 1.6, side: Math.random() < .5 ? -1 : 1 };
+  }
   if (evidence) state.route.evidence = evidence;
   $("health").max = state.tuning.health;
   $("health").style.setProperty("--segments", state.tuning.health);
@@ -1453,7 +1456,7 @@ function polygon(fill, points) {
 function drawEnemy(enemy, x, y, size, height, launch, targeted) {
   const crawler = enemy.type === "crawler";
   const brute = enemy.type === "brute";
-  const rushing = crawlerSurging(enemy, state.elapsed);
+  const rushing = crawlerSurging(enemy, state.elapsed) || (!enemy.flying && enemy.rushAt != null);
   const sway = reducedMotion.matches ? 0 : Math.sin(state.elapsed * (rushing ? 28 : 15) + enemy.born * 6) * .09;
   const body = !enemy.flying ? brute ? "#282522" : "#132021" : enemy.flight < .065 ? "#fff1bc" : "#d48053";
   ctx.save();
@@ -1490,6 +1493,18 @@ function drawEnemy(enemy, x, y, size, height, launch, targeted) {
     ctx.globalAlpha = Math.min(1, (1 - arc) * 4);
   }
   if (enemy.staggerUntil > state.elapsed) ctx.rotate(.13);
+  if (!enemy.flying && enemy.downAt != null) {
+    const age = state.elapsed - enemy.downAt;
+    const folded = reducedMotion.matches ? .5 : phase(age, 0, .18) * (1 - phase(age, 1.08, 1.55));
+    ctx.rotate((enemy.lane < 2 ? 1 : -1) * folded * .95);
+    ctx.scale(1, 1 - folded * .56);
+    ctx.shadowColor = "#c15338";
+    ctx.shadowBlur = 9;
+  }
+  if (!enemy.flying && enemy.windup != null) {
+    ctx.shadowColor = "#ffc884";
+    ctx.shadowBlur = 12;
+  }
   if (targeted && !rushing) ctx.filter = "brightness(1.24)";
   if (drawMonsterSprite(ctx, enemy, size, state.elapsed, rushing, reducedMotion.matches)) {
     if (enemy.armored && !enemy.flying) {
@@ -1729,6 +1744,73 @@ function drawStoryShot(now, w, h, ratio) {
   ctx.restore();
 }
 
+function drawReflection(w, h, horizon) {
+  const { at, side } = state.reflection;
+  const age = state.elapsed - at;
+  if (age < 0 || age > 1.65) return;
+  ctx.save();
+  ctx.translate(side < 0 ? 0 : w, horizon + h * .28);
+  ctx.scale(-side, 1);
+  const opacity = phase(age, 0, .58) * (1 - phase(age, 1.12, 1.65));
+  ctx.globalAlpha = opacity * (reducedMotion.matches ? .18 : .36);
+  ctx.globalCompositeOperation = "screen";
+  ctx.filter = "grayscale(1) blur(2px)";
+  const figure = { type: "walker", depth: .6, born: 0 };
+  drawMonsterSprite(ctx, figure, h * .48, 0, false, true);
+  ctx.restore();
+}
+
+function drawOutage(w, h, point) {
+  const { start, lane } = state.haunting;
+  const t = state.elapsed - start;
+  const [x, y] = point(lane, .65);
+  const dim = phase(t, 0, .36) * (1 - phase(t, .93, 1.65));
+  ctx.save();
+  ctx.globalAlpha = dim * (reducedMotion.matches ? .32 : .92);
+  const light = ctx.createRadialGradient(x, y, 0, x, y, Math.max(w, h) * .49);
+  light.addColorStop(0, "#70211588");
+  light.addColorStop(.48, "#160c0ce0");
+  light.addColorStop(1, "#020405");
+  ctx.fillStyle = light;
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+}
+
+function signalAmbush() {
+  const reflection = state.reflection;
+  if (reflection && !reflection.heard && state.elapsed >= reflection.at) {
+    reflection.heard = true;
+    impact.knock("glass", 2, reflection.side * .91);
+  }
+  if (stageCue?.attacker?.flying) {
+    stageCue = null;
+    $("stage-cue").hidden = true;
+  }
+  const event = state.haunting;
+  if (event && !event.heard) {
+    event.heard = true;
+    const pan = (event.lane - 2) * .43;
+    impact.knock("iron", 1, pan);
+    impact.play(145, 31, .84, .15, "sine", pan);
+    showStageCue("断电", "盯住亮处，趁它扑来前出拳", 1.38);
+    stageCue.attacker = event.enemy;
+  }
+  for (const enemy of state.enemies) {
+    if (enemy.flying) continue;
+    const pan = (enemy.lane - 2) * .43;
+    if (enemy.downAt != null && !enemy.downHeard) {
+      enemy.downHeard = true;
+      impact.knock("hand", 2, pan);
+      showStageCue("它还在动", "趁它倒地，再补一拳", 1.35);
+      stageCue.attacker = enemy;
+    }
+    if (enemy.rushAt != null && !enemy.rushHeard) {
+      enemy.rushHeard = true;
+      impact.crack(.3, .17, pan, 480);
+    }
+  }
+}
+
 function drawInspector(w, h, near) {
   const { phase, left, duration, safe, hp } = state.boss;
   const t = 1 - left / duration;
@@ -1842,6 +1924,8 @@ function draw(now) {
   if (!chapter.map) ctx.drawImage(stationBackdrop(w, h, ratio), -12, -8, w + 24, h + 16);
   if (state.level === 0) drawStationMist(ctx, w, h, state.elapsed, reducedMotion.matches);
   if (state.level === 1 && !reducedMotion.matches) drawPlazaWater(w, horizon, near, point, effects, now);
+  if (state.haunting) drawOutage(w, h, point);
+  if (state.reflection && !state.boss && !state.echo) drawReflection(w, h, horizon);
   if (state.level === 2 && announcedDoor !== null) {
     const doorX = w * [.16, .5, .84][announcedDoor];
     const beat = Math.min(1, Math.max(0, state.spawnAt - state.elapsed) / 1.25);
@@ -2194,6 +2278,7 @@ function frame(now) {
     const wasBoss = state.boss;
     if (runningTime > 0 && !stageCue?.holdsCombat) tick(state, runningTime);
     if (!wasBoss && state.boss) prepareInspector();
+    if (!state.result && !state.boss && !state.echo) signalAmbush();
     if (state.echo) {
       const echo = state.echo;
       if (!wasEcho) {

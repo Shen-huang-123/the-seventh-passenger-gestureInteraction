@@ -6,6 +6,8 @@
 
 ## 接手时先看
 
+第四阶段事件由 combat.mjs 的 trickFor 与 ambush 驱动。每次创建战斗重新抽取 hauntSeed，每组三波首波不分配突袭，第二、三波顺序互换。变更 variants 时同步检查游荡者槽位并运行 tests/ambush.test.mjs。诈死首拳不计死亡、连击或能量。game.mjs 的 signalAmbush 只负责声音和提示，drawOutage 在敌人之前合成。剧情已有任一结局时，开场的边缘残影只作氛围，不进入敌人数组。
+
 桌面试玩入口为 desktop.cjs，构建见部署说明。桌面与网页共用 public，进度按来源隔离。game.mjs 在章节入口及检票员登场保存 passenger-run，combat.mjs 的 readCheckpoint 校验版本、路线与范围。读档可重选输入方式。结局完成清除本轮进度，保留历史结局和通关章。passenger-badges 只记调查、击败检票员和无伤，其余成就从历史派生。passenger-prefs 保存音效、配音音量及减弱动态偏好。升级存档格式需兼容旧档并运行 tests/profile.test.mjs。未接 Steamworks。
 
 《第七位乘客》是第一人称手势战斗网页游戏，支持电脑摄像头与键盘，以及手机触屏。用户先确定了完整故事的走向，然后决定先做地铁站台可玩原型。当前已有本地开发版，项目发布形态是服务器网页。Windows 启动器用于本地试玩。
