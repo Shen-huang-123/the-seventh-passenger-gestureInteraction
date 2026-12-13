@@ -118,9 +118,18 @@
       <button id="touch-blast" aria-disabled="true">冲击波</button>
     </nav>
     <nav class="battle-controls" aria-label="战斗控制" hidden>
+      <button id="pause" class="secondary" type="button">暂停</button>
       <button id="music" class="secondary" aria-pressed="true" title="切换背景音乐">音乐开</button>
       <button id="exit" class="secondary">退出本局</button>
     </nav>
+    <dialog id="pause-menu" aria-labelledby="pause-title">
+      <h2 id="pause-title">游戏暂停</h2>
+      <label for="music-volume">音乐音量</label>
+      <input id="music-volume" type="range" min="0" max="100" value="52">
+      <button id="resume" type="button">继续游戏</button>
+      <button id="pause-manual" type="button">切换键盘／触屏</button>
+      <button id="pause-exit" type="button">退出本局</button>
+    </dialog>
     <dialog id="camera-recovery" aria-labelledby="camera-recovery-title">
       <h2 id="camera-recovery-title">摄像头已暂停</h2>
       <p id="camera-recovery-note" role="status"></p>

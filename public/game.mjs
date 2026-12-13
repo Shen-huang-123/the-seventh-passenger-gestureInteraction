@@ -228,8 +228,7 @@ async function advanceStory() {
 }
 
 function syncMusic() {
-  if (musicEnabled && !document.hidden && (mode === "keyboard" || mode === "camera")) {
-    score.volume = .52;
+  if (musicEnabled && !document.hidden && !pauseMenu.open && (mode === "keyboard" || mode === "camera")) {
     score.play().catch(() => {});
   } else {
     score.pause();
@@ -314,6 +313,38 @@ function begin(selected, level = 0, carry = false) {
 }
 
 const cameraRecovery = $("camera-recovery");
+const pauseMenu = $("pause-menu");
+const musicVolume = $("music-volume");
+try { musicVolume.value = localStorage.getItem("seventh-passenger-volume") ?? "52"; } catch {}
+score.volume = Number(musicVolume.value) / 100;
+musicVolume.oninput = () => {
+  score.volume = Number(musicVolume.value) / 100;
+  try { localStorage.setItem("seventh-passenger-volume", musicVolume.value); } catch {}
+};
+let pausedAt = 0;
+$("pause").onclick = () => {
+  if (!mode || pauseMenu.open) return;
+  pausedAt = performance.now();
+  $("pause-manual").hidden = mode === "keyboard";
+  pauseMenu.showModal();
+  syncMusic();
+};
+pauseMenu.onclose = () => {
+  if (palmShot) palmShot.start += performance.now() - pausedAt;
+  syncMusic();
+};
+$("resume").onclick = () => pauseMenu.close();
+$("pause-exit").onclick = () => finish();
+$("pause-manual").onclick = () => {
+  input?.stop();
+  input = null;
+  mode = "keyboard";
+  game.dataset.screen = "fight";
+  preview.hidden = $("practice").hidden = true;
+  hud.hidden = touchControls.hidden = false;
+  pauseMenu.close();
+  $("pause").focus();
+};
 let interruptedMode = null;
 let cameraDiagnostic = "";
 
@@ -381,6 +412,7 @@ $("camera-copy").onclick = async () => {
 $("camera-leave").onclick = () => finish();
 
 function finish(message = "") {
+  if (pauseMenu.open) pauseMenu.close();
   interruptedMode = null;
   if (cameraRecovery.open) cameraRecovery.close();
   selectedChapter = null;
@@ -634,6 +666,7 @@ $("music").onclick = () => {
 document.addEventListener("visibilitychange", syncMusic);
 window.addEventListener("pagehide", () => { input?.stop(); input = null; });
 window.addEventListener("keydown", event => {
+  if (pauseMenu.open) return;
   if (dialogue && event.code === "Enter" && event.target !== $("story-skip")) {
     event.preventDefault();
     if (!event.repeat) $("story-next").click();
@@ -648,7 +681,11 @@ window.addEventListener("keydown", event => {
     return;
   }
   if (!mode || event.repeat) return;
-  if (event.code === "Escape") finish();
+  if (event.code === "Escape") {
+    event.preventDefault();
+    $("pause").click();
+    return;
+  }
   if (mode !== "keyboard") return;
   const lane = ["KeyA", "KeyS", "KeyD", "KeyF", "KeyG"].indexOf(event.code);
   if (lane !== -1) strike(lane);
@@ -1020,6 +1057,10 @@ function updateCameraHud(tracked) {
 function frame(now) {
   const dt = Math.min(.05, (now - lastFrame) / 1000);
   lastFrame = now;
+  if (pauseMenu.open) {
+    requestAnimationFrame(frame);
+    return;
+  }
   if (rescue && input && !document.hidden) {
     try {
       const sample = input.sample(now, false, true);
