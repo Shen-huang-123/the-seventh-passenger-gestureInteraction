@@ -205,6 +205,47 @@ dialog {
   isolation: isolate;
 }
 dialog[open] { display: flex; flex-direction: column; align-items: flex-start; }
+#investigation {
+  padding: 16px;
+  background: radial-gradient(ellipse at 45% 34%, #162425f5, #050909 85%);
+  color: #efece0;
+}
+.case-file { width: min(100%, 880px, max(490px, 104vh)); margin: auto; }
+.case-file header, .case-file footer, #case-timeline:not([hidden]), #case-doors:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.case-file header { font: .8rem var(--mono); letter-spacing: .14em; color: #e5c18a; }
+#investigation h2 { margin: 8px 0 18px; font: 500 clamp(18px, 3vw, 29px)/1.45 var(--title-face); letter-spacing: .04em; }
+#investigation button {
+  min-height: 44px;
+  flex-shrink: 0;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid #81918a77;
+  border-radius: 0;
+  color: #c1ccc8;
+  padding: 5px;
+  font-size: .9rem;
+}
+#investigation :is(button[aria-pressed="true"], button:hover, #case-check) { color: #f4cf95; border-color: currentColor; }
+#investigation :focus-visible { outline: 1px solid #e5c18a; outline-offset: 3px; }
+#case-view { position: relative; overflow: hidden; aspect-ratio: 16/9; background: #070c0c; }
+#case-view[tabindex="0"] { cursor: crosshair; }
+#case-image { width: 100%; height: 100%; object-fit: cover; user-select: none; }
+#case-count { position: absolute; right: 10px; top: 10px; font: .8rem var(--mono); background: #050a0bbc; padding: 5px 9px; }
+#case-reticle { position: absolute; transform: translate(-50%,-50%); width: 11%; aspect-ratio: 1; border-radius: 50%; border: 1px solid #ffe2a7; box-shadow: 0 0 0 100vmax #04070855; }
+#case-reticle::after { content: ""; position: absolute; inset: 47%; background: #fff; }
+#case-time { flex: 1; min-width: 0; height: 44px; accent-color: #e5c18a; }
+#case-doors button { flex: 1; }
+.case-file footer, #case-timeline, #case-doors { margin-top: 14px; }
+#case-note { color: #c1ccc8; line-height: 1.65; font-size: .94rem; }
+@media (max-height: 510px) {
+  #case-view { width: min(100%, 72vh); margin: auto; }
+  #investigation h2, .case-file footer, #case-timeline, #case-doors { margin-block: 2px; }
+}
 dialog > * { flex-shrink: 0; }
 dialog::backdrop { background: #02050842; backdrop-filter: blur(4px); }
 dialog h2 {
@@ -355,6 +396,19 @@ dialog button span:last-child { font: 400 .86rem/1.5 "Microsoft YaHei", sans-ser
 #stage-cue strong { color: var(--control-warm); font: 600 clamp(1rem, 3vw, 1.65rem) var(--title-face); }
 #stage-cue span { margin-top: 4px; font-size: .82rem; line-height: 1.5; }
 #stage-cue span:empty { display: none; }
+#stage-cue.echo { top: 59%; }
+#stage-cue.echo::after {
+  content: "";
+  display: block;
+  width: 72%;
+  height: 2px;
+  margin: 9px auto 0;
+  background: #c3e1da;
+  transform: scaleX(var(--quiet));
+}
+@media (max-height: 460px) {
+  #stage-cue.echo { top: 43%; }
+}
 #attack-callout {
   position: absolute;
   top: clamp(72px, 13vh, 132px);
@@ -813,4 +867,6 @@ dialog button span:last-child { font: 400 .86rem/1.5 "Microsoft YaHei", sans-ser
 body:has(dialog[open]) .menu-sound { visibility: hidden; }
 @media (max-width: 680px) {
   .menu-sound { top: auto; bottom: 6px; left: 10vw; right: auto; }
+  .menu.loss { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
+  .menu.loss .menu-sound { bottom: calc(6px + env(safe-area-inset-bottom)); }
 }

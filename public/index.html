@@ -173,6 +173,26 @@
     </details>
     <form method="dialog"><button id="chapter-reset" value="reset">从序章开始</button> <button>返回</button></form>
   </dialog>
+  <dialog id="investigation" aria-labelledby="case-question">
+    <div class="case-file">
+      <header><span id="case-tag"></span><button id="case-skip">跳过调查</button></header>
+      <h2 id="case-question"></h2>
+      <div id="case-view" tabindex="0" role="group" aria-label="调查画面">
+        <img id="case-image" alt="" draggable="false">
+        <span id="case-reticle" hidden></span>
+        <output id="case-count"></output>
+      </div>
+      <div id="case-timeline" hidden>
+        <button id="case-play">播放</button>
+        <input id="case-time" type="range" min="0" max="6" step="1" value="0" aria-label="录像关键帧">
+        <button id="case-zoom">放大</button>
+      </div>
+      <div id="case-doors" hidden>
+        <button data-door="0">左侧铁门</button><button data-door="1">中央拱门</button><button data-door="2">右侧维修门</button>
+      </div>
+      <footer><div id="case-note" role="status"></div><button id="case-check">确认</button></footer>
+    </div>
+  </dialog>
   <script type="module" src="./game.mjs"></script>
 </body>
 </html>

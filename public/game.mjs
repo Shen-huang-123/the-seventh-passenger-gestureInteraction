@@ -4,6 +4,7 @@ import { ImpactFeedback, drawPressure, PRESSURE_MS, CHARGE_MS } from "./impact.m
 import { drawStationMist, stationBackdrop, stationHorizon } from "./station.mjs";
 import { deathPose, drawMonsterSprite } from "./monsters.mjs";
 import { FirstPersonHands } from "./hands.mjs";
+import { investigate } from "./investigation.mjs";
 
 const $ = id => document.getElementById(id);
 const canvas = $("station");
@@ -67,6 +68,7 @@ const waveClues = [
 
 function showStageCue(title, detail, duration, holdsCombat = false) {
   stageCue = { remaining: duration, holdsCombat };
+  $("stage-cue").classList.remove("echo");
   setText("stage-cue-title", title);
   setText("stage-cue-detail", detail);
   $("stage-cue").hidden = false;
@@ -117,6 +119,10 @@ let palmShot = null;
 
 function launchPalmShot(hand, now) {
   if (state.energy < MAX_ENERGY || palmShot?.state === state) return;
+  if (state.echo) {
+    shockwave(state);
+    return;
+  }
   if (reducedMotion.matches) {
     shockwave(state);
     return;
@@ -140,7 +146,9 @@ function storyFrame(imageId, focus = .5) {
 }
 
 const storyImages = new Map();
+const whiteShirt = artwork("story-23.jpg");
 function storyImage(imageId) {
+  if (imageId === 23) return whiteShirt;
   const image = storyImages.get(imageId) ?? artwork("story-" + imageId + ".jpg");
   storyImages.delete(imageId);
   storyImages.set(imageId, image);
@@ -364,6 +372,20 @@ function playStoryCue(current, sound) {
 function updateStory() {
   const { scene, lines, exitLabel, index } = dialogue;
   const [speaker, line, shot, sound, decision] = lines[index];
+  const current = dialogue;
+  const id = shot?.imageId;
+  if (id && current.investigated !== id && investigate(id, storyImage, impact, solved => {
+    if (dialogue !== current) return;
+    current.investigated = id;
+    if (solved) state.clues.push(state.level + 1);
+    updateStory();
+    (dialogue.decision ? choiceButtons[0] : $("story-next")).focus({ preventScroll: true });
+  })) {
+    soundtrack?.silence();
+    current.cue++;
+    syncMusic();
+    return;
+  }
   dialogue.decision = decision;
   if (decision) {
     dialogue.choice = null;
@@ -382,7 +404,6 @@ function updateStory() {
   if (next?.imageId && next.imageId !== shot?.imageId) storyImage(next.imageId);
   if (index === 0 && document.activeElement === $("story-back")) $("story-next").focus();
   $("story-back").disabled = index === 0;
-  const current = dialogue;
   syncMusic();
   speakStory();
   playStoryCue(current, sound);
@@ -469,7 +490,7 @@ function syncMusic() {
 }
 
 function speakStory() {
-  if (!dialogue || dialogue.fading || !voiceEnabled || document.hidden) return;
+  if (!dialogue || dialogue.fading || !voiceEnabled || document.hidden || $("investigation").open) return;
   const { lines, index } = dialogue;
   const [speaker, line] = lines[index];
   let position;
@@ -531,6 +552,7 @@ function markPracticeMove(kind) {
 }
 
 function strike(lane, kind) {
+  if (state.echo) return punch(state, lane, kind);
   const hit = punch(state, lane, kind);
   if (!hit) impact.crack(.14, .14, ((lane ?? 2) - 2) * .29, 510);
   return hit;
@@ -558,6 +580,7 @@ function begin(selected, level = 0, carry = false, endless = false, evidence = n
     state.total = previous.total;
     state.best = previous.best;
     state.route = { ...previous.route };
+    state.clues = [...previous.clues];
   }
   let consequence;
   if (level === 1 && state.route.window === "answer") {
@@ -571,7 +594,7 @@ function begin(selected, level = 0, carry = false, endless = false, evidence = n
     state.energy = MAX_ENERGY;
     consequence = "石子引开了白衬衫。你有时间蓄满冲击波。";
   }
-  chapterEntry = { energy: state.energy, total: state.total, best: state.best, route: { ...state.route } };
+  chapterEntry = { energy: state.energy, total: state.total, best: state.best, route: { ...state.route }, clues: [...state.clues] };
   announcedDoor = null;
   setText("level-name", chapters[level].name);
   impact.clear();
@@ -1124,7 +1147,7 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("pagehide", () => { input?.stop(); input = null; });
 window.addEventListener("keydown", event => {
-  if (scare) return;
+  if (scare || $("investigation").open || event.defaultPrevented) return;
   const dialog = document.querySelector("dialog[open]");
   const menu = dialog || (!$("menu").hidden && $("menu"));
   if (menu && !event.target.closest("input, summary, a")) {
@@ -1632,7 +1655,17 @@ function draw(now) {
     ctx.restore();
   }
 
-  if (mode === "keyboard" && !touchLayout.matches && game.dataset.screen === "fight" && !state.killer) {
+  if (state.echo && whiteShirt.naturalWidth) {
+    const echo = state.echo;
+    const zoom = reducedMotion.matches ? 1 : 1 + echo.steps * .17;
+    const scale = Math.max(w / whiteShirt.naturalWidth, h / whiteShirt.naturalHeight) * zoom;
+    const width = whiteShirt.naturalWidth * scale, height = whiteShirt.naturalHeight * scale;
+    ctx.save();
+    ctx.globalAlpha = Math.min(.96, .79 + echo.steps * .065) * Math.min(1, ((echo.failed ? .75 : 2.8) - echo.quiet) * 2);
+    ctx.drawImage(whiteShirt, (w - width) / 2, (h - height) * .22, width, height);
+    ctx.restore();
+  }
+  if (!state.echo && mode === "keyboard" && !touchLayout.matches && game.dataset.screen === "fight" && !state.killer) {
     drawPunchKeys(point, w, h, !charging && (!blast || age > 400));
   }
   impact.draw(ctx, effects, now, (lane, depth) => [...point(lane, depth), Math.min(h * .32, w * .16) * scale(depth)]);
@@ -1663,6 +1696,7 @@ function updateCameraHud(tracked) {
     setText("fight", complete ? "进入站台" : "跳过练习，开始战斗");
   } else {
     setText("hint", !tracked ? "追踪中断 · 战斗暂停，请回到取景框"
+      : state.echo ? "保持脸部在画面内，放下双手。"
       : gesture.handCount === 0 ? "未检测到手 · 将手移回取景框"
       : state.energy === MAX_ENERGY ? "能量已满 · 张开一只手释放冲击波"
         : "直拳打最近 · 左右摆拳打对应一侧");
@@ -1687,7 +1721,10 @@ function startScare(now) {
   const soft = blur.getContext("2d");
   soft.filter = "blur(2px) brightness(.48)";
   soft.drawImage(scene, -6, -6, blur.width + 12, blur.height + 12);
-  scare = { start: now, pan, type, origin, scene, blur, pose: deathPose(type), still: reducedMotion.matches };
+  const pose = type === "echo"
+    ? { closeup: whiteShirt.naturalWidth ? whiteShirt : scene, image: whiteShirt, size: 1, cx: .5, cy: .25, feet: 1, span: .5 }
+    : deathPose(type);
+  scare = { start: now, pan, type, origin, scene, blur, pose, still: reducedMotion.matches };
   game.dataset.screen = "scare";
   laneGuide.hidden = true;
   setText("hint", "");
@@ -1745,7 +1782,7 @@ function drawScare(now) {
     scare.hit = true;
     impact.crack(.2, .21, pan * .3, 1300);
     impact.play(132, 31, .65, .32, "sine");
-    impact.play({ walker: 480, crawler: 760, brute: 175 }[type], 65, .46, .09, "triangle", pan * .3);
+    impact.play({ walker: 480, crawler: 760, brute: 175, echo: 320 }[type], 65, .46, .09, "triangle", pan * .3);
     impact.play(1920, 1740, 1.55, .018, "sine");
   }
   const fall = still ? 0 : phase(age, 430, blackout);
@@ -1773,7 +1810,7 @@ function drawScare(now) {
   const dx = w * .016 * shake * Math.sin(age * .14);
   const dy = h * .018 * shake * Math.cos(age * .11);
   // Cut on impact. Dissolving between different poses creates a second face.
-  const closeup = p.closeup && (rush >= .95 || !p.image.naturalWidth);
+  const closeup = p.closeup && (type === "echo" || rush >= .95 || !p.image.naturalWidth);
   if (!closeup && p.image.naturalWidth) {
     const extent = side * zoom;
     ctx.drawImage(p.image, p.x, p.y, p.width, p.height,
@@ -1782,10 +1819,10 @@ function drawScare(now) {
   }
   if (closeup) {
     const image = p.closeup;
-    const focus = w >= h ? .5 : { walker: .46, crawler: .5, brute: .675 }[type];
-    const scale = Math.max(w / image.naturalWidth, h / image.naturalHeight) * (zoom + (still ? 0 : .045));
+    const focus = w >= h ? .5 : { walker: .46, crawler: .5, brute: .675, echo: .5 }[type];
+    const scale = Math.max(w / image.naturalWidth, h / image.naturalHeight) * (zoom + (still ? 0 : .045) + (type === "echo" ? .45 + travel * .65 : 0));
     const width = image.naturalWidth * scale, height = image.naturalHeight * scale;
-    ctx.drawImage(image, w / 2 - width * focus + dx, (h - height) / 2 + dy, width, height);
+    ctx.drawImage(image, w / 2 - width * focus + dx, (h - height) * (type === "echo" ? .16 : .5) + dy, width, height);
   }
   ctx.restore();
   // A brief impact occlusion masks the cut from sprite to portrait.
@@ -1865,7 +1902,7 @@ function frame(now) {
           }
           if (sample.blast) {
             markPracticeMove("blast");
-            setText("attack-callout", "张掌 · 冲击波");
+            setText("attack-callout", state.echo ? "" : "张掌 · 冲击波");
             attackUntil = now + 490;
             impact.receive([{ source: "blast" }], now);
           }
@@ -1902,7 +1939,29 @@ function frame(now) {
     impact.receive(state.impacts.splice(0), now);
     const health = state.health;
     const runningTime = Math.min(dt, Math.max(0, (now - impact.freezeUntil) / 1000));
+    const wasEcho = state.echo;
     if (runningTime > 0 && !stageCue?.holdsCombat) tick(state, runningTime);
+    if (state.echo) {
+      const echo = state.echo;
+      if (!wasEcho) {
+        palmShot = null;
+        impact.knock("glass", 0, .7);
+        showStageCue("白衬衫 · 停手", "", Infinity);
+        $("stage-cue").classList.add("echo");
+      }
+      if (echo.last !== echo.heard && Number.isFinite(echo.last)) {
+        echo.heard = echo.last;
+        impact.knock("glass", echo.steps % 3, (echo.lane - 2) * .35);
+      }
+      const warning = echo.failed ? "它碰到了你 · 生命 −1" : echo.saved ? "线索替你挡了一次" :
+        echo.guard ? "已识破 · 可抵消一次误攻" : `它跟了 ${echo.steps} 步 · 第三步受伤`;
+      setText("stage-cue-detail", warning + "　不要出拳或放冲击波");
+      $("stage-cue").style.setProperty("--quiet", echo.failed ? 0 : echo.quiet / 2.8);
+    } else if (wasEcho) {
+      stageCue = null;
+      $("stage-cue").hidden = true;
+      $("stage-cue").classList.remove("echo");
+    }
     if (state.wave !== announcedWave) {
       announcedWave = state.wave;
       const clue = state.endless ? "" : waveClues[state.level][state.wave - 1];

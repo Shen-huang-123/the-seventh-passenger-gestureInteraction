@@ -76,7 +76,7 @@ export function crawlerSurging(enemy, elapsed) {
 export function createCombat(level = 0, endless = false, difficulty = "standard") {
   const tuning = CAMPAIGN_DIFFICULTIES[endless ? "standard" : difficulty] ?? CAMPAIGN_DIFFICULTIES.standard;
   return {
-    level, endless, tuning, route: {},
+    level, endless, tuning, route: {}, clues: [], echo: null, echoDone: false,
     evacuation: 0,
     health: tuning.health, energy: 0, wave: 0, enemies: [], elapsed: 0,
     spawnAt: level === 2 ? 1.25 : .55, spawned: 0, nextWave: null, result: null, total: 0,
@@ -108,8 +108,37 @@ export function punchTarget(state, lane, kind = "straight") {
     .reduce((nearest, enemy) => !nearest || enemy.depth < nearest.depth ? enemy : nearest, null);
 }
 
+// 白衬衫只在清场间隙出现。一次连续动作只算一次，避免双手同时出拳被重复处罚。
+function imitate(state, lane) {
+  const echo = state.echo;
+  if (echo.failed || state.elapsed - echo.last < .32) return;
+  echo.last = state.elapsed;
+  echo.lane = lane ?? 2;
+  echo.quiet = 0;
+  if (echo.guard) {
+    echo.guard = false;
+    echo.saved = true;
+    return;
+  }
+  echo.saved = false;
+  echo.steps++;
+  if (echo.steps >= 3) {
+    echo.failed = true;
+    state.health--;
+    state.hurtAt = state.elapsed;
+    if (!state.health) {
+      state.killer = { type: "echo", lane: echo.lane };
+      state.result = "lost";
+    }
+  }
+}
+
 export function punch(state, lane, kind = "straight") {
   if (state.result) return;
+  if (state.echo) {
+    imitate(state, lane);
+    return false;
+  }
   const target = punchTarget(state, lane, kind);
   state.aim = target?.lane ?? lane ?? state.aim;
   state.feedbackAt = state.elapsed;
@@ -122,6 +151,10 @@ export function punch(state, lane, kind = "straight") {
 
 export function shockwave(state, origin) {
   if (state.result || state.energy < MAX_ENERGY) return false;
+  if (state.echo) {
+    imitate(state, 2);
+    return false;
+  }
   const victims = [];
   for (const enemy of state.enemies) {
     if (enemy.flying) continue;
@@ -142,6 +175,15 @@ export function trainDoorThreat(state) {
 export function tick(state, dt) {
   if (state.result) return;
   state.elapsed += dt;
+  if (state.echo) {
+    const echo = state.echo;
+    echo.quiet += dt;
+    if (echo.quiet >= (echo.failed ? .75 : 2.8)) {
+      state.echo = null;
+      state.nextWave = state.elapsed + .48;
+    }
+    return;
+  }
   const pattern = state.wave % WAVE_COUNT;
   const difficulty = state.endless ? Math.min(state.wave, 18) : 0;
   const schedule = routes[state.level][pattern];
@@ -193,6 +235,11 @@ export function tick(state, dt) {
     state.result = "lost";
   } else if (state.spawned === schedule.length && state.enemies.length === 0) {
     if (!state.endless && state.level === 3 && state.evacuation < evacuationTarget) return;
+    if (!state.endless && state.level > 0 && state.wave === 0 && !state.echoDone) {
+      state.echoDone = true;
+      state.echo = { steps: 0, last: -Infinity, lane: 2, quiet: 0, guard: state.clues.includes(state.level) };
+      return;
+    }
     state.nextWave ??= state.elapsed + 1.25;
     if (state.elapsed < state.nextWave) return;
     if (!state.endless && state.wave === WAVE_COUNT - 1) {
