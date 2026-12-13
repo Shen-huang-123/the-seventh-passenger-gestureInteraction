@@ -568,6 +568,41 @@ dialog button span:last-child { font: 400 .86rem/1.5 "Microsoft YaHei", sans-ser
 @media (prefers-reduced-motion: reduce) {
   .story-glyph { animation: none; }
 }
+#story-choices:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+#story:has(#story-choices:not([hidden])) {
+  background: linear-gradient(to top, #060b0c 2%, #060b0ce8 28%, transparent 72%);
+}
+#story-choices button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 10px 14px;
+  min-height: 48px;
+  text-align: left;
+  border: 0;
+  border-left: 2px solid #af9669;
+  border-radius: 0;
+  background: #151b1bd9;
+  color: #f3efe4;
+  font-size: 1rem;
+}
+#story-choices kbd { color: #e0bd83; font: .85rem var(--mono); }
+#story-choices button:is(:hover, :focus-visible) {
+  background: #362e21;
+  border-color: #f6cf90;
+  outline: 1px solid #b08d52;
+}
+#story-next[hidden] { display: none; }
+@media (max-width: 640px) {
+  #story-choices:not([hidden]) { grid-template-columns: 1fr; gap: 5px; margin-top: 6px; }
+  #story-choices button { font-size: .94rem; min-height: 44px; padding-block: 7px; }
+}
 .story-actions {
   display: flex;
   justify-content: space-between;

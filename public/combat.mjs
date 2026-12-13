@@ -53,7 +53,7 @@ export function crawlerSurging(enemy, elapsed) {
 export function createCombat(level = 0, endless = false, difficulty = "standard") {
   const tuning = CAMPAIGN_DIFFICULTIES[endless ? "standard" : difficulty] ?? CAMPAIGN_DIFFICULTIES.standard;
   return {
-    level, endless, tuning,
+    level, endless, tuning, route: {},
     evacuation: 0,
     health: tuning.health, energy: 0, wave: 0, enemies: [], elapsed: 0,
     spawnAt: level === 2 ? 1.25 : .55, spawned: 0, nextWave: null, result: null, total: 0,
@@ -129,6 +129,7 @@ export function tick(state, dt) {
       type: variants[pattern][index] ?? "walker", born: state.elapsed,
     });
     state.spawnAt = state.elapsed + Math.max(.20, ([.37, .43, .33][pattern] - difficulty * .008) * state.tuning.interval);
+    if (state.level === 1 && state.wave === 0 && state.route.window === "listen") state.spawnAt += .18;
     if (state.level === 2 && index + 1 < schedule.length && doorForLane(schedule[index]) !== upcomingDoor(state)) {
       state.spawnAt = state.elapsed + 1.25;
     }
@@ -162,7 +163,8 @@ export function tick(state, dt) {
   state.enemies = state.enemies.filter(e => e.flying ? e.flight < 0.72 && e.depth < 1.55 : e.depth > 0);
   const evacuationTarget = Math.min(5, (state.wave + 1) * 2);
   if (!state.endless && state.level === 3 && state.spawned > 0 && !trainDoorThreat(state)) {
-    state.evacuation = Math.min(evacuationTarget, state.evacuation + dt / 2.8);
+    const seconds = state.route.gate === "ticket" ? 2.1 : 2.8;
+    state.evacuation = Math.min(evacuationTarget, state.evacuation + dt / seconds);
   }
   if (!state.health) {
     state.result = "lost";

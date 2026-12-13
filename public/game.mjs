@@ -143,17 +143,22 @@ function storyImage(imageId) {
   return image;
 }
 
+const wakeShot = storyFrame(14);
+const raincoatShot = storyFrame(18);
+const knockShot = storyFrame(29);
+const replyShot = storyFrame(30);
+const countShot = storyFrame(60);
 const push = storyFrame(12);
 
 const arrival = [
-  ["场景", "23:47，末班车在隧道里停了。你醒来的时候，手机还贴在耳朵上。", storyFrame(14)],
+  ["场景", "23:47，末班车在隧道里停了。你醒来的时候，手机还贴在耳朵上。", wakeShot],
   ["妈 · 语音留言", "快到站了，给我响一声啊，我好把面下锅。早了，该坨了。", storyFrame(15)],
   ["我", "我按了回拨，没信号。车窗里映着六张脸。算上我……六个。", storyFrame(17)],
-  ["场景", "灯灭了。对面的空座上，水一滴一滴落在地板上。灯再亮时，那里坐着个穿黑雨衣的男人。", storyFrame(18)],
+  ["场景", "灯灭了。对面的空座上，水一滴一滴落在地板上。灯再亮时，那里坐着个穿黑雨衣的男人。", raincoatShot],
   ["黑雨衣", "你还记得咱俩说好的吗？隔着门敲三下，是问你在不在。", storyFrame(16, .35)],
   ["我", "回两下。", storyFrame(19, .72)],
   ["我", "话一出口，我自己都愣了。我在哪儿见过他？", storyFrame(20)],
-  ["场景", "车门分开了。线路图上，本站和下一站之间多亮了一盏小红灯，底下没有站名。", storyFrame(21)],
+  ["场景", "车门分开了。线路图上，本站和下一站之间多亮了一盏小红灯，底下没有站名。", storyFrame(21), null, "evidence"],
   ["站台广播", "本次列车载客七人。第七位乘客，请留在车内。", storyFrame(22)],
   ["场景", "广播念出了你的名字。你刚要应声，门外先有人答了声“到”。白衬衫弯腰探进车厢。刚才那是你的声音。", storyFrame(23)],
   ["黑雨衣", "等一下！别下去——", storyFrame(24, .34)],
@@ -165,8 +170,8 @@ const departure = [
   ["我", "我往左走了一步，他还站在原地。", storyFrame(26, .74)],
   ["场景", "他穿着你的衣服，额头抵着玻璃。身后，五个人挤在车厢另一头。窗上方的计数器跳到“7”。", storyFrame(27)],
   ["我", "我抬起右手，他却用两只手死死拽着什么。", storyFrame(28)],
-  ["场景", "一截黑色的袖子从他手里滑出去。他扑到窗前，急急地敲了三下。", storyFrame(29), 3],
-  ["场景", "你在玻璃上回了两下。手还贴在窗上，右边那扇窗也响了两下。轻重、间隔，分毫不差。", storyFrame(30), "echo"],
+  ["场景", "一截黑色的袖子从他手里滑出去。他扑到窗前，急急地敲了三下。", knockShot, 3, "window"],
+  ["场景", "你在玻璃上回了两下。手还贴在窗上，右边那扇窗也响了两下。轻重、间隔，分毫不差。", replyShot, "echo"],
   ["黑雨衣", "听得见了？谢天谢地。上回我敲到手都破了。", storyFrame(31)],
   ["我", "你在哪儿？窗户里这个人是谁？", storyFrame(32)],
   ["黑雨衣", "你先别看他。听我说，这次别替我下车。", storyFrame(33)],
@@ -209,8 +214,8 @@ const chapters = [
   { name: "沉没钟楼", scene: "第三章 · 门缝里的手", map: artwork("clock-hall.jpg"),
     still: artwork("gate-hand.jpg"), focus: .65, horizon: .62,
     origins: [.14, .18, .5, .82, .86], lines: [
-      ["场景", "左边铁门后响了三下。你还没抬手，右边的维修门就替你回了两下。", storyFrame(52, .76), "impostor"],
-      ["场景", "你扑到左边，抢着敲了两下。一只手伸出来抵住铁门。身后，维修门的插销慢慢滑开了。", null, "ironReply"],
+      ["场景", "左边铁门后响了三下。你还没抬手，右边的维修门就替你回了两下。", storyFrame(52, .76), "impostor", "gate"],
+      ["场景", "你用车票在左门上敲了两下，把缺角伸进门缝。那人立刻把袖口递了过来。", null, "ironReply"],
       ["门后的人", "这回挺快。上回我在水里站得两条腿都麻了。", storyFrame(53, .68)],
       ["我", "先别动。你袖子上那块白的……", storyFrame(54)],
       ["场景", "两扇门后同时响起他的声音。你摸出缺角的车票，往左边那只手的袖缝上一贴。断开的红线接上了。", ticket],
@@ -219,7 +224,7 @@ const chapters = [
       ["黑雨衣 · 回忆", "它们跟着声音走。我下去把它们引开。等人都出来，你就敲窗。", storyFrame(57)],
       ["我", "我看见他扶着椅背，左腿一直在抖。我把他按回座位，自己下去了。", storyFrame(58)],
       ["场景", "你一路敲着车窗，把那些东西引到车尾。六个人跑上了楼梯。你退进最后一节车厢，门关了。", storyFrame(59)],
-      ["我", "隔着玻璃，我数了三遍。六个都出去了，我还挺高兴。", storyFrame(60)],
+      ["我", "隔着玻璃，我数了三遍。六个都出去了，我还挺高兴。", countShot],
       ["门后的人", "我也数了三遍。少一个。", storyFrame(61, .62)],
       ["我", "六个下了车，第七个还在车里……我数来数去，偏偏漏了我自己。", storyFrame(62)],
       ["我", "所以，你又下来了？", storyFrame(63)],
@@ -243,12 +248,54 @@ const chapters = [
       ["同伴", "你是故意松手的。松手之前，你还把我往外推了一把。", push],
       ["站台广播", "第七位乘客，请留在车内。", storyFrame(81)],
       ["我", "以前每一次，我都在等第六个人先出去。", storyFrame(13)],
-      ["同伴", "这次别替我下车。把手给我。", null],
+      ["同伴", "这次别替我下车。把手给我。", null, null, "exit"],
     ] },
 ];
 
+const decisions = {
+  evidence: [["photo", "拍下没有站名的红灯"], ["record", "打开录音，听广播"]],
+  window: [["answer", "回敲两下，告诉他你在"], ["listen", "把耳朵贴上玻璃，先不出声"]],
+  gate: [["ticket", "拿车票试探左门的人"], ["decoy", "往右门扔石子，引开它"]],
+  exit: [["together", "握住他的手，一起下车"], ["stay", "把他推出去，自己留下"]],
+};
+const choiceButtons = [...$("story-choices").querySelectorAll("button")];
+
+function chooseStory(index) {
+  if (!dialogue || dialogue.fading || !dialogue.decision) return;
+  const key = dialogue.decision;
+  const [value] = decisions[key][index];
+  dialogue.choice = { key, value };
+  dialogue.decision = null;
+  const next = dialogue.index + 1;
+  if (key === "evidence") {
+    dialogue.lines[next + 1] = ["场景", value === "photo"
+      ? "快门响了。照片里，白衬衫站在你背后。你猛地回头。门外有人用你的声音答了声“到”。"
+      : "录音里有人用你的声音答了声“到”。一秒后，广播才念出你的名字。门外的白衬衫慢慢弯下腰。", arrival[next + 1][2]];
+  } else if (key === "window") {
+    dialogue.lines[next] = value === "answer"
+      ? departure[next]
+      : ["场景", "你屏住呼吸。右边的车窗却替你回了两下。玻璃里传来指甲挠动的声音，追着那两声去了。", replyShot, "alone"];
+  } else if (key === "gate") {
+    dialogue.lines[next] = value === "ticket"
+      ? chapters[2].lines[next]
+      : ["场景", "石子在右门上弹了两下。水里一片脚步声追过去。你趁机拉开左门，一只手猛地抵住门板。", null, "decoy"];
+  }
+  advanceStory();
+}
+
+choiceButtons.forEach((button, index) => { button.onclick = () => chooseStory(index); });
+
 function showStory(scene, lines, exitLabel, onDone, chapter = null) {
-  dialogue = { scene, lines, exitLabel, onDone, chapter, index: 0, cue: 0, fading: false };
+  dialogue = { scene, lines: lines.slice(), exitLabel, onDone, chapter, index: 0, cue: 0, fading: false };
+  if (chapter === chapters[1] && state.route.evidence) {
+    const clue = state.route.evidence === "photo"
+      ? "你翻到那张红灯的照片，放大了玻璃上的倒影。黑雨衣正举着一角车票，拼命往自己的袖口上指。"
+      : "你戴上耳机，把录音拉到最前面。广播还没响，右声道就传来两下敲击。那东西早就知道该怎么答。";
+    dialogue.lines.splice(2, 0, ["场景", clue, null, state.route.evidence === "record" ? "alone" : null]);
+  }
+  if (chapter === chapters[2] && state.route.window === "listen") {
+    dialogue.lines[0] = ["场景", "左门敲了三下，右门抢着回了两下。你认得这个间隔。那晚你明明没敲，车窗却也是这么回答的。", lines[0][2], "impostor", "gate"];
+  }
   game.dataset.screen = "story";
   $("menu").hidden = true;
   $("story").hidden = false;
@@ -277,6 +324,7 @@ function playStoryCue(current, sound) {
     case "echo": knock("glass", reply, 220, 0); knock("glass", reply, 1180, .78); break;
     case "impostor": knock("iron", [0, 192, 452], 180, -.78); knock("iron", reply, 960, .78); break;
     case "ironReply": knock("iron", [0, 155], 240, -.78); break;
+    case "decoy": knock("iron", [0, 118], 240, .78); break;
     case "alone": knock("glass", reply, 1000, .78); break;
     case "handAsk": knock("hand", [0, 254, 583], 520, 0); break;
     case "handReply": knock("hand", [0, 292], 370, 0); break;
@@ -292,7 +340,19 @@ function playStoryCue(current, sound) {
 
 function updateStory() {
   const { scene, lines, exitLabel, index } = dialogue;
-  const [speaker, line, shot, sound] = lines[index];
+  const [speaker, line, shot, sound, decision] = lines[index];
+  dialogue.decision = decision;
+  if (decision) {
+    dialogue.choice = null;
+    choiceButtons.forEach((button, i) => {
+      button.querySelector("span").textContent = decisions[decision][i][1];
+    });
+  }
+  $("story-choices").hidden = !decision;
+  $("story-next").hidden = Boolean(decision);
+  if (!decision && (choiceButtons.includes(document.activeElement) || document.activeElement === document.body)) {
+    $("story-next").focus({ preventScroll: true });
+  }
   dialogue.pulse = null;
   dialogue.shot = shot?.imageId ? { ...shot, still: storyImage(shot.imageId) } : shot ?? dialogue.chapter;
   const next = lines[index + 1]?.[2];
@@ -328,7 +388,8 @@ function updateStory() {
 
 function closeStory() {
   soundtrack?.silence();
-  const { onDone } = dialogue;
+  const { onDone, choice } = dialogue;
+  if (choice) state.route[choice.key] = choice.value;
   dialogue = null;
   $("story").hidden = true;
   onDone();
@@ -336,7 +397,7 @@ function closeStory() {
 
 async function advanceStory(step = 1) {
   const current = dialogue;
-  if (!current || current.fading || current.index + step < 0) return;
+  if (!current || current.fading || current.index + step < 0 || (step > 0 && current.decision)) return;
   impact.button(step < 0 ? "back" : "page");
   current.fading = true;
   const last = current.index + step === current.lines.length;
@@ -390,7 +451,7 @@ function speakStory() {
   const [speaker, line] = lines[index];
   let position;
   if (speaker === "门后的人") position = "door";
-  else if (speaker === "黑雨衣" && lines === departure) position = "glass";
+  else if (speaker === "黑雨衣" && dialogue.chapter?.lines === departure) position = "glass";
   else if (speaker === "同伴") position = "near";
   soundtrack?.say(speaker, line, lines[index + 1], { position });
 }
@@ -452,7 +513,7 @@ function strike(lane, kind) {
   return hit;
 }
 
-function begin(selected, level = 0, carry = false, endless = false) {
+function begin(selected, level = 0, carry = false, endless = false, evidence = null) {
   impact.prepareCombatSounds();
   if (selected === "keyboard" && input) {
     input.stop();
@@ -466,14 +527,28 @@ function begin(selected, level = 0, carry = false, endless = false) {
   nextAmbience = 0;
   const previous = state;
   state = createCombat(level, endless, campaignDifficulty);
+  if (evidence) state.route.evidence = evidence;
   $("health").max = state.tuning.health;
   $("health").style.setProperty("--segments", state.tuning.health);
   if (carry) {
     state.energy = previous.energy;
     state.total = previous.total;
     state.best = previous.best;
+    state.route = { ...previous.route };
   }
-  chapterEntry = { energy: state.energy, total: state.total, best: state.best };
+  let consequence;
+  if (level === 1 && state.route.window === "answer") {
+    state.energy = MAX_ENERGY;
+    consequence = "他听见了你的回应，替你引来一群怪物。冲击波已充满。";
+  } else if (level === 1 && state.route.window === "listen") {
+    consequence = "它们追错了方向。第一波敌人会分散抵达。";
+  } else if (level === 3 && state.route.gate === "ticket") {
+    consequence = "他认出了你的车票，提前带人排好队。每人撤离快 0.7 秒。";
+  } else if (level === 3 && state.route.gate === "decoy") {
+    state.energy = MAX_ENERGY;
+    consequence = "石子引开了白衬衫。你有时间蓄满冲击波。";
+  }
+  chapterEntry = { energy: state.energy, total: state.total, best: state.best, route: { ...state.route } };
   announcedDoor = null;
   setText("level-name", chapters[level].name);
   impact.clear();
@@ -481,7 +556,7 @@ function begin(selected, level = 0, carry = false, endless = false) {
   attackUntil = 0;
   game.dataset.screen = selected === "practice" ? "practice" : "fight";
   announcedWave = 0;
-  if (selected !== "practice") showStageCue(chapters[level].name, endless ? "无限模式 · 坚持尽可能多的波次" : stageTactics[level], 1.35, true);
+  if (selected !== "practice") showStageCue(chapters[level].name, endless ? "无限模式 · 坚持尽可能多的波次" : consequence ?? stageTactics[level], consequence ? 2.8 : 1.35, true);
   touchControls.hidden = selected !== "keyboard";
   touchBlast.setAttribute("aria-disabled", "true");
   hud.hidden = selected === "practice";
@@ -642,9 +717,13 @@ function finish(message = "") {
   $("hint").textContent = "";
   $("menu").hidden = false;
   title.textContent = result === "won" ? "七位乘客均已下车" : result === "lost" ? "留在" + chapters[state.level].name : "第七位乘客";
+  if (result === "loop") title.textContent = "又是 23:47";
   if (result) {
     const progress = state.endless ? `无限模式 · 到达第 ${state.wave + 1} 波` : `${state.tuning.label}难度`;
     $("brief").replaceChildren(progress, document.createElement("br"), `击倒 ${state.total} 只　最高 ${state.best} 连击`);
+    const path = Object.entries(state.route).map(([key, value]) =>
+      decisions[key].find(([id]) => id === value)[1]);
+    if (path.length) $("brief").append(document.createElement("br"), path.join(" → "));
   } else $("brief").innerHTML = initialBrief;
   $("status").textContent = message;
   $("retry-level").hidden = !retryMode;
@@ -697,6 +776,18 @@ function clearChapter() {
 
       ], "守住车门", () => begin(selected, level + 1, true), evacuation);
       else begin(selected, level + 1, true);
+    } else if (state.route.exit === "stay") {
+      state.result = "loop";
+      showStory("尾声 · 回程", [
+        ["场景", "你把他推过黄线。第三声短鸣。门缝里只剩下他攥紧的拳头。", push, "warning"],
+        ["场景", "站台上，六个人往楼梯跑。你数到六，终于松了一口气。", countShot],
+        ["场景", state.route.window === "listen"
+          ? "你把耳朵贴在玻璃上。这次你听清了。一直替你回话的声音，就从你喉咙里传出来。"
+          : "你急得敲了三下。站台上的他停住脚步，转身往回跑。", knockShot, 3],
+        ["场景", "灯灭了。手机贴在耳边。屏幕上的时间又变回了 23:47。", wakeShot],
+        arrival[1],
+        ["场景", "这回你记得。对面的座位还空着，水已经滴到了你的鞋面上。", raincoatShot],
+      ], "查看结局", () => finish("回程结局 · 六个人下了车。这一次，换你记得。"), opening);
     } else {
       rescue = new RescueGesture();
       reachBlend = 0;
@@ -851,7 +942,7 @@ async function openCamera(retryEntry = null) {
   $("status").textContent = "等待摄像头权限…";
   try {
     input = await GestureInput.open($("camera"), $("guide"), message => $("status").textContent = message);
-    if (selectedChapter === null) begin("practice");
+    if (selectedChapter === null) begin("practice", 0, false, false, state.route.evidence);
     else {
       if (retryEntry) Object.assign(state, retryEntry);
       begin("camera", selectedChapter, Boolean(retryEntry), selectedEndless);
@@ -868,6 +959,7 @@ async function openCamera(retryEntry = null) {
 }
 
 $("start").onclick = () => chooseDifficulty(() => {
+  state.route = {};
   if (selectedChapter !== null) {
     openCamera();
     return;
@@ -883,8 +975,9 @@ $("start").onclick = () => chooseDifficulty(() => {
     openCamera();
   }, opening);
 });
-$("fight").onclick = () => begin("camera");
+$("fight").onclick = () => begin("camera", 0, false, false, state.route.evidence);
 $("keyboard").onclick = () => chooseDifficulty(() => {
+  state.route = {};
   if (selectedChapter !== null) {
     impact.unlock();
     begin("keyboard", selectedChapter, false, selectedEndless);
@@ -892,7 +985,7 @@ $("keyboard").onclick = () => chooseDifficulty(() => {
   }
   showStory("序章 · 末班车停站", arrival, "进入站台", () => {
     impact.unlock();
-    begin("keyboard");
+    begin("keyboard", 0, false, false, state.route.evidence);
   }, opening);
 });
 $("story-next").onclick = () => advanceStory();
@@ -962,6 +1055,23 @@ window.addEventListener("keydown", event => {
     }
   }
   if (pauseMenu.open) return;
+  if (dialogue?.decision) {
+    const digit = ["Digit1", "Digit2", "Numpad1", "Numpad2"].indexOf(event.code);
+    if (digit >= 0) {
+      event.preventDefault();
+      if (!event.repeat) chooseStory(digit % 2);
+      return;
+    }
+    if (["ArrowUp", "ArrowDown", "ArrowRight"].includes(event.code)) {
+      event.preventDefault();
+      if (!event.repeat) choiceButtons[event.code === "ArrowUp" ? 0 : 1].focus();
+      return;
+    }
+    if (choiceButtons.includes(event.target) && ["Enter", "Space"].includes(event.code)) {
+      if (event.repeat) event.preventDefault();
+      return;
+    }
+  }
   if (dialogue && (event.code === "ArrowLeft" || event.code === "ArrowRight")) {
     event.preventDefault();
     if (!event.repeat) advanceStory(event.code === "ArrowLeft" ? -1 : 1);
