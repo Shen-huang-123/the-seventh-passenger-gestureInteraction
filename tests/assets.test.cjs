@@ -1,9 +1,19 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
-const { readdirSync } = require("node:fs");
+const { readdirSync, readFileSync } = require("node:fs");
 const path = require("node:path");
 const { once } = require("node:events");
+
+test("剧情独立插图与分镜逐一对应，无重复、缺图或闲置文件", () => {
+  const game = readFileSync(path.resolve(__dirname, "../public/game.mjs"), "utf8");
+  const shots = Array.from(game.matchAll(/\bstoryFrame\((\d+)(?=[,)])/g), match => `story-${match[1]}.jpg`);
+  const files = readdirSync(path.resolve(__dirname, "../public/assets"))
+    .filter(name => /^story-\d+\.jpg$/.test(name));
+  assert.ok(shots.length > 0);
+  assert.equal(new Set(shots).size, shots.length);
+  assert.deepEqual(shots.sort(), files.sort());
+});
 
 test("游戏服务能返回所有场景和人物图片", { timeout: 15000 }, async t => {
   const server = spawn(process.execPath, [path.resolve(__dirname, "../server.cjs")], {
