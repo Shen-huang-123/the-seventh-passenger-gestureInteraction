@@ -192,7 +192,7 @@ const chapters = [
       ["场景", "门后响起列车关门的三声短鸣。他的手依旧抵在那里。"],
     ] },
   { name: "最后一班车", scene: "终章 · 两个人一起下车",
-    still: artwork("gate-hand.jpg"), focus: .64,
+    still: artwork("companion.png"), focus: .52,
     lines: [
       ["场景", "第五个人踏上站台。车厢里只剩下你们两个，门却开始合拢。"],
       ["同伴", "这次别替我下车。把手给我。"],

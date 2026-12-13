@@ -6,6 +6,8 @@
 
 「车窗倒影」剧情插图 `public/assets/window-reflection.png` 由用户提供。游戏显示时裁掉原图底部的空对话框。
 
+终章同伴插图 [companion.png](../public/assets/companion.png) 由 ImageGen 生成，用于车门对白与拉手互动。
+
 雨夜广场和沉没钟楼的两张战斗背景（`rain-plaza.jpg`、`clock-hall.jpg`），以及对应的清场插图（`phone-recording.jpg`、`gate-hand.jpg`）均由用户提供。网页使用 JPEG 压缩版本。
 
 | 素材 | 作者 | 许可 | 用途 |
