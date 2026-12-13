@@ -20,6 +20,7 @@ const gauges = document.querySelector(".gauges");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const touchLayout = matchMedia("(pointer: coarse), (max-width: 680px)");
 const touchControls = $("touch-controls");
+const punchKeys = ["KeyA", "KeyS", "KeyD", "KeyF", "KeyG"];
 const laneGuide = $("lane-guide");
 const touchBlast = $("touch-blast");
 const impact = new ImpactFeedback(reducedMotion);
@@ -874,13 +875,48 @@ window.addEventListener("keydown", event => {
     return;
   }
   if (mode !== "keyboard") return;
-  const lane = ["KeyA", "KeyS", "KeyD", "KeyF", "KeyG"].indexOf(event.code);
+  const lane = punchKeys.indexOf(event.code);
   if (lane !== -1) strike(lane);
   if (event.code === "Space" && event.target !== $("music") && !touchControls.contains(event.target)) {
     event.preventDefault();
     launchPalmShot(null, performance.now());
   }
 });
+
+// 与实际按键共用命中判定。同一路只标最前方可击中的怪。
+function drawPunchKeys(point, w, h, enabled) {
+  const labels = [];
+  const font = Math.max(16, Math.min(23, w * .016));
+  const gap = font * 1.4;
+  for (let lane = 0; lane < punchKeys.length; lane++) {
+    const enemy = enabled ? punchTarget(state, lane) : null;
+    laneGuide.children[lane].classList.toggle("aimed", !!enemy);
+    if (!enemy) continue;
+    const [x, feet] = point(lane, enemy.depth);
+    const y = Math.min(feet + font * 1.35, h - 40);
+    labels.push({ x, y, key: punchKeys[lane].slice(-1), urgent: enemy.depth < .22 || crawlerSurging(enemy, state.elapsed) });
+  }
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.shadowColor = "#020505";
+  ctx.shadowBlur = 5;
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(4, 9, 10, .82)";
+  for (const [i, label] of labels.entries()) {
+    // 远处相邻目标透视收拢时，将字母上下错开。
+    while (labels.slice(0, i).some(p => Math.abs(p.x - label.x) < gap && Math.abs(p.y - label.y) < gap)) {
+      label.y += gap;
+    }
+    const { x, y, key, urgent } = label;
+    ctx.font = "bold " + Math.round(font * (urgent ? 1.15 : 1)) + "px monospace";
+    ctx.fillStyle = urgent ? "#ff9276" : "#fff3d9";
+    ctx.strokeText(key, x, y);
+    ctx.fillText(key, x, y);
+  }
+  ctx.restore();
+}
 
 function polygon(fill, points) {
   ctx.fillStyle = fill;
@@ -1140,7 +1176,7 @@ function draw(now) {
   const charging = palmShot?.state === state;
   let target = null;
   if (!charging && (!blast || age > 400)) {
-    if (mode === "keyboard") target = punchTarget(state, state.aim);
+    if (mode === "keyboard" && touchLayout.matches) target = punchTarget(state, state.aim);
     else if (mode === "camera" && gesture?.hasFace) target = punchTarget(state, null);
   }
   if (charging || blast) {
@@ -1182,6 +1218,9 @@ function draw(now) {
     ctx.restore();
   }
 
+  if (mode === "keyboard" && !touchLayout.matches && game.dataset.screen === "fight" && !state.killer) {
+    drawPunchKeys(point, w, h, !charging && (!blast || age > 400));
+  }
   impact.draw(ctx, effects, now, (lane, depth) => [...point(lane, depth), Math.min(h * .32, w * .16) * scale(depth)]);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   if (mode === "camera" || mode === "practice") firstPersonHands.draw(ctx, w, h, now);
@@ -1501,10 +1540,6 @@ function frame(now) {
   if (laneGuide.hidden !== hideGuide) laneGuide.hidden = hideGuide;
   if (mode === "keyboard") {
     setText("hint", "");
-    if (laneGuide.dataset.lane !== String(state.aim)) {
-      laneGuide.dataset.lane = state.aim;
-      for (let i = 0; i < 5; i++) laneGuide.children[i].classList.toggle("aimed", i === state.aim);
-    }
   }
   updateCameraHud(tracked);
   draw(now);
