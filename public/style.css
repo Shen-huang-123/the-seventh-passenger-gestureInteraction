@@ -517,6 +517,7 @@ dialog button span:last-child { font: 400 .86rem/1.5 "Microsoft YaHei", sans-ser
 }
 #story-speaker { color: #e0bd83; font-size: .85rem; font-weight: 650; letter-spacing: .07em; }
 #story-line {
+  line-break: strict;
   min-height: 3.2em;
   max-width: 39em;
   margin: 6px 0 8px;
