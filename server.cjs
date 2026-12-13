@@ -35,29 +35,6 @@ const files = new Map([
   ["/station.mjs", ["station.mjs", "text/javascript; charset=utf-8"]],
   ["/monsters.mjs", ["monsters.mjs", "text/javascript; charset=utf-8"]],
   ["/hands.mjs", ["hands.mjs", "text/javascript; charset=utf-8"]],
-  ["/assets/embarcadero-platform.jpg", ["assets/embarcadero-platform.jpg", "image/jpeg"]],
-  ["/assets/concrete-floor.jpg", ["assets/concrete-floor.jpg", "image/jpeg"]],
-  ["/assets/rusted-metal.jpg", ["assets/rusted-metal.jpg", "image/jpeg"]],
-  ["/assets/abandoned-platform.png", ["assets/abandoned-platform.png", "image/png"]],
-  ["/assets/last-train-cover.png", ["assets/last-train-cover.png", "image/png"]],
-  ["/assets/window-reflection.png", ["assets/window-reflection.png", "image/png"]],
-  ["/assets/rain-plaza.jpg", ["assets/rain-plaza.jpg", "image/jpeg"]],
-  ["/assets/clock-hall.jpg", ["assets/clock-hall.jpg", "image/jpeg"]],
-  ["/assets/phone-recording.jpg", ["assets/phone-recording.jpg", "image/jpeg"]],
-  ["/assets/gate-hand.jpg", ["assets/gate-hand.jpg", "image/jpeg"]],
-  ["/assets/arrival.jpg", ["assets/arrival.jpg", "image/jpeg"]],
-  ["/assets/ticket.jpg", ["assets/ticket.jpg", "image/jpeg"]],
-  ["/assets/evacuation.jpg", ["assets/evacuation.jpg", "image/jpeg"]],
-  ["/assets/guard.jpg", ["assets/guard.jpg", "image/jpeg"]],
-  ["/assets/ending.jpg", ["assets/ending.jpg", "image/jpeg"]],
-  ["/assets/companion.png", ["assets/companion.png", "image/png"]],
-  ["/assets/people.png", ["assets/people.png", "image/png"]],
-  ["/assets/walker-sheet.png", ["assets/walker-sheet.png", "image/png"]],
-  ["/assets/crawler.png", ["assets/crawler.png", "image/png"]],
-  ["/assets/brute.png", ["assets/brute.png", "image/png"]],
-  ["/assets/walker-run.png", ["assets/walker-run.png", "image/png"]],
-  ["/assets/crawler-run.png", ["assets/crawler-run.png", "image/png"]],
-  ["/assets/brute-run.png", ["assets/brute-run.png", "image/png"]],
   ["/assets/horror-suspense.ogg", ["assets/horror-suspense.ogg", "audio/ogg"]],
 ]);
 
@@ -98,7 +75,12 @@ function streamAudio(request, response, filename) {
 }
 
 const server = http.createServer((request, response) => {
-  const file = files.get(request.url.split("?")[0]);
+  const url = request.url.split("?")[0];
+  // Resolve flat image names on each request so new artwork needs no restart.
+  const image = /^\/assets\/[a-zA-Z0-9_-]+\.(png|jpg)$/.exec(url);
+  const file = image
+    ? [url.slice(1), image[1] === "png" ? "image/png" : "image/jpeg"]
+    : files.get(url);
   if (!file) {
     response.writeHead(404).end();
     return;
@@ -110,7 +92,7 @@ const server = http.createServer((request, response) => {
   }
   fs.readFile(filename, (error, data) => {
     if (error) {
-      response.writeHead(500).end();
+      response.writeHead(error.code === "ENOENT" ? 404 : 500).end();
       return;
     }
     response.writeHead(200, {

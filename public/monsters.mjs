@@ -1,7 +1,8 @@
 const sprites = {};
 for (const type of ["walker", "crawler", "brute"]) {
   const image = new Image();
-  image.src = `./assets/${type}-run.png`;
+  const filename = type === "walker" ? "walker-sheet" : type;
+  image.src = `./assets/${filename}.png?v=3d1`;
   sprites[type] = image;
 }
 

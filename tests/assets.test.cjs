@@ -17,6 +17,10 @@ test("游戏服务能返回所有场景和人物图片", { timeout: 15000 }, asy
     const response = await fetch(`http://127.0.0.1:${port}/assets/${name}`);
     assert.equal(response.status, 200, name);
     assert.equal(response.headers.get("content-type"), name.endsWith(".png") ? "image/png" : "image/jpeg", name);
-    assert.ok((await response.arrayBuffer()).byteLength > 0, name);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    assert.ok(bytes.length > 0, name);
+    if (["walker-sheet.png", "crawler.png", "brute.png"].includes(name)) {
+      assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [1536, 768], name);
+    }
   }
 });
