@@ -29,7 +29,6 @@ const files = new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ["/style.css", ["style.css", "text/css; charset=utf-8"]],
   ["/game.mjs", ["game.mjs", "text/javascript; charset=utf-8"]],
-  ["/investigation.mjs", ["investigation.mjs", "text/javascript; charset=utf-8"]],
   ["/combat.mjs", ["combat.mjs", "text/javascript; charset=utf-8"]],
   ["/gestures.mjs", ["gestures.mjs", "text/javascript; charset=utf-8"]],
   ["/impact.mjs", ["impact.mjs", "text/javascript; charset=utf-8"]],
