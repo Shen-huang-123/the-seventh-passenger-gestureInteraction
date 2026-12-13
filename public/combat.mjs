@@ -65,6 +65,7 @@ export function createCombat(level = 0, endless = false, difficulty = "standard"
 function defeat(state, enemy, source, kind) {
   enemy.flying = true;
   enemy.flight = 0;
+  if (source === "blast") enemy.blastDepth = enemy.depth;
   state.total++;
   state.chain = state.elapsed - state.chainAt < 1.55 ? state.chain + 1 : 1;
   state.chainAt = state.elapsed;
@@ -95,15 +96,15 @@ export function punch(state, lane, kind = "straight") {
   return Boolean(target);
 }
 
-export function shockwave(state) {
+export function shockwave(state, origin) {
   if (state.result || state.energy < MAX_ENERGY) return false;
   for (const enemy of state.enemies) {
     if (!enemy.flying) defeat(state, enemy, "blast");
   }
   state.energy = 0;
-  state.impacts.push({ source: "blast" });
+  state.impacts.push({ source: "blast", origin });
   state.feedbackAt = state.elapsed;
-  state.feedback = "光弹引爆";
+  state.feedback = "冲击波";
   return true;
 }
 

@@ -1,6 +1,6 @@
 import { createCombat, crawlerSurging, punch, punchTarget, shockwave, tick, trainDoorThreat, upcomingDoor, MAX_ENERGY, WAVE_COUNT, LANE_COUNT } from "./combat.mjs";
 import { GestureInput, RescueGesture } from "./gestures.mjs";
-import { ImpactFeedback } from "./impact.mjs";
+import { ImpactFeedback, drawPressure, PRESSURE_MS, CHARGE_MS } from "./impact.mjs";
 import { drawStationMist, stationBackdrop, stationHorizon } from "./station.mjs";
 import { deathPose, drawMonsterSprite } from "./monsters.mjs";
 import { FirstPersonHands } from "./hands.mjs";
@@ -109,7 +109,6 @@ let reachBlend = 0;
 let exitLightAt = null;
 let nextAmbience = 0;
 let palmShot = null;
-const PALM_FLIGHT = 360;
 
 function launchPalmShot(hand, now) {
   if (state.energy < MAX_ENERGY || palmShot?.state === state) return;
@@ -119,52 +118,9 @@ function launchPalmShot(hand, now) {
   }
   const palm = hand ? firstPersonHands.palmPosition(hand.label) ?? hand : { x: .5, y: .72 };
   palmShot = { state, start: now, x: .09 + palm.x * .82, y: .39 + palm.y * .63 };
-  impact.play(190, 510, .23, .11, "sine", (palm.x - .5) * 1.2);
+  impact.inhale((palm.x - .5) * 1.2);
 }
 
-function drawPalmShot(w, h, horizon, now) {
-  if (palmShot?.state !== state) return;
-  const time = Math.max(0, Math.min(1, (now - palmShot.start) / PALM_FLIGHT));
-  const flight = Math.min(1, time / .83);
-  const travel = 1 - (1 - flight) ** 1.55;
-  const originX = w * palmShot.x;
-  const originY = h * palmShot.y;
-  const targetY = horizon + h * .045;
-  const point = distance => [
-    originX + (w * .5 - originX) * distance,
-    originY + (targetY - originY) * distance - Math.sin(distance * Math.PI) * h * .09,
-  ];
-  const [x, y] = point(travel);
-  const radius = Math.max(2, Math.min(w, h) * (.045 - travel * .025) * (1 - Math.max(0, time - .83) * 4));
-  ctx.save();
-  const launchGlow = Math.max(0, 1 - time * 4);
-  if (launchGlow > 0) {
-    const palmLight = ctx.createRadialGradient(originX, originY, 0, originX, originY, radius * 1.4);
-    palmLight.addColorStop(0, `rgba(255,225,164,${launchGlow * .67})`);
-    palmLight.addColorStop(1, "transparent");
-    ctx.fillStyle = palmLight;
-    ctx.fillRect(originX - radius * 1.4, originY - radius * 1.4, radius * 2.8, radius * 2.8);
-  }
-  ctx.lineCap = "round";
-  for (let segment = 0; segment < 8; segment++) {
-    const head = travel - segment * .023;
-    if (head <= 0) break;
-    const intensity = 1 - segment / 8;
-    ctx.strokeStyle = `rgba(255,201,125,${intensity * .52})`;
-    ctx.lineWidth = Math.max(1, radius * intensity * .43);
-    ctx.beginPath();
-    ctx.moveTo(...point(Math.max(0, head - .024)));
-    ctx.lineTo(...point(head));
-    ctx.stroke();
-  }
-  const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
-  glow.addColorStop(0, "#fff9df");
-  glow.addColorStop(.25, "#ffdc9ddc");
-  glow.addColorStop(1, "#ff9d4800");
-  ctx.fillStyle = glow;
-  ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-  ctx.restore();
-}
 let announcedDoor = null;
 const doorNames = ["左侧铁门", "中央拱门", "右侧维修门"];
 function artwork(filename) {
@@ -461,7 +417,10 @@ $("pause").onclick = () => {
   syncMusic();
 };
 pauseMenu.onclose = () => {
-  if (palmShot) palmShot.start += performance.now() - pausedAt;
+  const delay = performance.now() - pausedAt;
+  if (palmShot) palmShot.start += delay;
+  for (const effect of impact.effects) effect.time += delay;
+  if (impact.freezeUntil > pausedAt) impact.freezeUntil += delay;
   syncMusic();
 };
 $("resume").onclick = () => pauseMenu.close();
@@ -913,19 +872,29 @@ function polygon(fill, points) {
   ctx.fill();
 }
 
-function drawEnemy(enemy, x, y, size, height) {
+function drawEnemy(enemy, x, y, size, height, launch) {
   const crawler = enemy.type === "crawler";
   const brute = enemy.type === "brute";
   const rushing = crawlerSurging(enemy, state.elapsed);
   const sway = reducedMotion.matches ? 0 : Math.sin(state.elapsed * (rushing ? 28 : 15) + enemy.born * 6) * .09;
   const body = !enemy.flying ? brute ? "#282522" : "#132021" : enemy.flight < .065 ? "#fff1bc" : "#d48053";
   ctx.save();
-  ctx.translate(x, y - (enemy.flying ? Math.sin(Math.min(enemy.flight * 6, Math.PI)) * height * .16 : 0));
+  const thrown = enemy.blastDepth !== undefined;
+  ctx.translate(x, y - (enemy.flying && !thrown ? Math.sin(Math.min(enemy.flight * 6, Math.PI)) * height * .16 : 0));
+  if (thrown) ctx.globalAlpha = Math.max(0, .82 - launch * 6);
   ctx.fillStyle = "#050a0bc0";
   ctx.beginPath();
   ctx.ellipse(0, 0, size * (crawler || brute ? .65 : .38), size * .10, 0, 0, Math.PI * 2);
   ctx.fill();
-  if (enemy.flying && !reducedMotion.matches) ctx.rotate(enemy.flight * 8);
+  ctx.globalAlpha = 1;
+  if (thrown && launch > 0) {
+    const direction = enemy.lane - 2 || Math.cos(enemy.born * 7);
+    const arc = Math.min(1, launch / .61);
+    const lift = (brute ? .105 : crawler ? .145 : .19) / (1 + enemy.blastDepth);
+    ctx.translate(direction * size * arc, -height * lift * 4 * arc * (1 - arc));
+    ctx.rotate(direction * arc * (brute ? .85 : 1.65));
+    ctx.globalAlpha = Math.min(1, (1 - arc) * 3);
+  } else if (!thrown && enemy.flying && !reducedMotion.matches) ctx.rotate(enemy.flight * 8);
   if (drawMonsterSprite(ctx, enemy, size, state.elapsed, rushing, reducedMotion.matches)) {
     ctx.restore();
     return;
@@ -1113,76 +1082,25 @@ function draw(now) {
   };
   const effects = impact.active(now);
   const [shakeX, shakeY] = impact.offset(effects, now);
-  if (chapter.map) drawLocation(chapter, w, h, ratio);
+  const blast = effects.findLast(effect => effect.source === "blast");
+  const age = blast ? Math.max(0, now - blast.time) : 0;
+  if (chapter.map) {
+    ctx.save();
+    if (blast && !reducedMotion.matches && age < 300) {
+      const recoil = .042 * (1 - age / 300) ** 3;
+      ctx.translate(shakeX - w * recoil / 2, shakeY - h * recoil / 2);
+      ctx.scale(1 + recoil, 1 + recoil);
+    }
+    drawLocation(chapter, w, h, ratio);
+    ctx.restore();
+  }
   ctx.translate(shakeX, shakeY);
   if (!chapter.map) ctx.drawImage(stationBackdrop(w, h, ratio), -12, -8, w + 24, h + 16);
-  const blast = effects.find(effect => effect.source === "blast");
-  if (blast) {
-    const phase = Math.min(1, (now - blast.time) / 420);
-    const x = w * .5;
-    const y = horizon + h * .045;
-    const color = ["235,183,119", "181,215,230", "168,205,209", "175,222,232"][state.level];
-    const illumination = Math.max(0, 1 - (now - blast.time) / 270) ** 2;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(w * .46, h * .36);
-    const spill = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-    spill.addColorStop(0, `rgba(${color},${illumination * .56})`);
-    spill.addColorStop(1, "transparent");
-    ctx.globalCompositeOperation = "soft-light";
-    ctx.fillStyle = spill;
-    ctx.fillRect(-1, -1, 2, 2);
-    ctx.restore();
-    const radius = Math.min(w, h) * (reducedMotion.matches ? .11 : .04 + .19 * phase);
-    const burst = ctx.createRadialGradient(x, y, 0, x, y, radius);
-    burst.addColorStop(0, `rgba(255,244,209,${(1 - phase) ** 2})`);
-    burst.addColorStop(.35, `rgba(${color},${(1 - phase) * .48})`);
-    burst.addColorStop(1, "transparent");
-    ctx.fillStyle = burst;
-    ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-
-    const aftermath = (now - blast.time) / blast.duration;
-    if (!reducedMotion.matches) {
-      ctx.save();
-      const age = now - blast.time;
-      const scale = Math.min(w, h);
-      const fragments = touchLayout.matches ? 16 : 28;
-      for (let i = 0; i < fragments; i++) {
-        const life = (age - (i % 5) * 17) / (400 + (i % 6) * 68);
-        if (life < 0 || life >= 1) continue;
-        const spread = 1 - (1 - life) ** 2;
-        const direction = i * 2.39996;
-        const horizontal = Math.cos(direction) * scale * (.12 + (i % 7) * .037);
-        const rise = Math.abs(Math.sin(direction)) * scale * (.05 + (i % 5) * .033);
-        const previous = Math.max(0, spread - .065);
-        const heightAt = t => y - rise * Math.sin(t * Math.PI * .86) + t * t * scale * .038;
-        ctx.beginPath();
-        ctx.moveTo(x + horizontal * previous, heightAt(previous));
-        ctx.lineTo(x + horizontal * spread, heightAt(spread));
-        ctx.lineWidth = 1 + (i % 3) * (1 - life);
-        ctx.strokeStyle = `rgba(${color},${(1 - life) ** 1.45 * .8})`;
-        ctx.stroke();
-      }
-      for (let ring = 0; ring < 3; ring++) {
-        const t = aftermath * 1.25 - .09 - ring * .13;
-        if (t <= 0 || t >= 1) continue;
-        const spread = t ** .8;
-        const opacity = Math.sin(t * Math.PI) * (state.level === 0 ? .13 : .48);
-        ctx.beginPath();
-        ctx.ellipse(x, y + spread ** 2 * (near - y) * .65,
-          w * (.02 + spread * .62), h * (.006 + spread ** 2 * .21), 0, .08, Math.PI - .08);
-        ctx.lineWidth = state.level === 0 ? 3 + spread * 12 : 1 + spread * 2;
-        ctx.strokeStyle = `rgba(${color},${opacity})`;
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-  }
   if (state.level === 0) drawStationMist(ctx, w, h, state.elapsed, reducedMotion.matches);
   if (state.level === 1 && !reducedMotion.matches) drawPlazaWater(w, horizon, near, point, effects, now);
   if (state.level === 2 && announcedDoor !== null) {
     const doorX = w * [.16, .5, .84][announcedDoor];
-    const beat = Math.max(0, state.spawnAt - state.elapsed) / 1.25;
+    const beat = Math.min(1, Math.max(0, state.spawnAt - state.elapsed) / 1.25);
     ctx.beginPath();
     ctx.strokeStyle = "rgba(212, 190, 144, .52)";
     ctx.lineWidth = 1.5;
@@ -1202,14 +1120,26 @@ function draw(now) {
 
   const nearest = mode === "camera" && gesture?.hasFace ? punchTarget(state, null) : null;
   const lane = mode === "keyboard" ? state.aim : nearest?.lane;
-  if (lane !== undefined) {
+  if (lane !== undefined && (!blast || age > 400) && palmShot?.state !== state) {
     const aimed = nearest ?? punchTarget(state, lane);
+    ctx.save();
+    if (blast) ctx.globalAlpha = phase(age, 400, 920);
     polygon(aimed ? "#ffce8062" : "#ffce802e", [point(lane - .46, 0), point(lane - .46, .79), point(lane + .46, .79), point(lane + .46, 0)]);
+    ctx.restore();
+  }
+  const charging = palmShot?.state === state;
+  if (charging || blast) {
+    const origin = charging ? palmShot : blast.origin ?? { x: .5, y: .82 };
+    drawPressure(ctx, w, h, horizon, near, charging ? now - palmShot.start - CHARGE_MS : age,
+      origin, state.level, reducedMotion.matches, touchLayout.matches);
   }
   for (const enemy of [...state.enemies].sort((a, b) => b.depth - a.depth)) {
-    const [x,y] = point(enemy.lane, enemy.depth);
-    const size = Math.min(h * .32, w * .16) * scale(enemy.depth);
-    drawEnemy(enemy, x, y, size, h);
+    const thrown = enemy.blastDepth !== undefined && !reducedMotion.matches;
+    const launch = thrown ? Math.max(0, (blast ? age : 1300) - enemy.blastDepth * PRESSURE_MS) / 1000 : 0;
+    const depth = thrown ? enemy.blastDepth + launch * 2.35 : enemy.depth;
+    const [x, y] = point(enemy.lane, depth);
+    const size = Math.min(h * .32, w * .16) * scale(depth);
+    drawEnemy(enemy, x, y, size, h, launch);
   }
   if (state.level === 3 && game.dataset.screen === "fight") {
     const doorX = w * .91;
@@ -1240,7 +1170,7 @@ function draw(now) {
   impact.draw(ctx, effects, now, (lane, depth) => [...point(lane, depth), Math.min(h * .32, w * .16) * scale(depth)]);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   if (mode === "camera" || mode === "practice") firstPersonHands.draw(ctx, w, h, now);
-  drawPalmShot(w, h, horizon, now);
+
   if (state.killer) {
     const [x, y] = point(state.killer.lane, 0);
     return { x: x + shakeX, y: y + shakeY, size: Math.min(h * .32, w * .16), w, h };
@@ -1483,8 +1413,8 @@ function frame(now) {
           state.feedback = hit ? "" : sample.punches.length ? "识别到出拳 · 范围内无目标" : state.feedback;
           if (sample.blast) {
             launchPalmShot(sample.blastHand, now);
-            setText("attack-callout", "张掌 · 光弹发射");
-            attackUntil = now + PALM_FLIGHT;
+            setText("attack-callout", "张掌 · 冲击波");
+            attackUntil = now + CHARGE_MS;
           }
         }
       }
@@ -1495,9 +1425,10 @@ function frame(now) {
   }
   const tracked = Boolean(gesture?.hasFace && now - lastSample < 300);
   if (palmShot && (palmShot.state !== state || !mode)) palmShot = null;
-  if (palmShot && !document.hidden && now - palmShot.start >= PALM_FLIGHT) {
+  if (palmShot && !document.hidden && now - palmShot.start >= CHARGE_MS) {
+    const { x, y } = palmShot;
     palmShot = null;
-    shockwave(state);
+    shockwave(state, { x, y });
   }
   if (!document.hidden && (mode === "keyboard" || mode === "camera" && tracked)) {
     impact.receive(state.impacts.splice(0), now);

@@ -48,7 +48,7 @@ export function drawMonsterSprite(ctx, enemy, size, elapsed, rushing, reducedMot
   const step = Math.floor(age * sheet.fps) % sheet.walk.length;
   const frame = reducedMotion ? 0 : attack ? sheet.reach : sheet.walk[step];
   const side = size * sheet.size * (rushing && !reducedMotion ? 1.14 : 1);
-  if (enemy.flying && enemy.flight < .065) ctx.filter = "brightness(2.8)";
+  if (enemy.flying && enemy.blastDepth === undefined && enemy.flight < .065) ctx.filter = "brightness(2.8)";
   if (rushing) {
     ctx.shadowColor = "#bd502f";
     ctx.shadowBlur = 8;
