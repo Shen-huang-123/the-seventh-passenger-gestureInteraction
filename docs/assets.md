@@ -1,6 +1,6 @@
 # 素材来源
 
-当前三种怪物均为项目原创低多边形模型。见[模型、预览与生成方法](../models/README.md)。游戏使用 walker-sheet.png、crawler.png、brute.png，以下旧怪物素材仅保留归档及署名。
+当前三种怪物由 ImageGen 原创绘制。游荡者 walker-sheet.png 为三列两行，爬行者 crawler.png 和重影 brute.png 为两列两行。美术方向参考 [EA 的怪物设计访谈](https://www.ea.com/ea-studios/ea-sports/news/inside-dead-space-2-new-necromorph-nightmare) 与 [PlayStation 对民俗恐怖造型的介绍](https://blog.playstation.com/2025/09/22/four-ways-silent-hill-f-evolves-the-series-formula/)。保留[旧版低多边形模型](../models/README.md)与早期素材署名。
 
 ImageGen 生成的剧情与终章战斗素材均在 `public/assets/`。序章开门用 `arrival.jpg`，钟楼车票特写用 `ticket.jpg`，乘客撤离用 `evacuation.jpg`，守门战斗用 `guard.jpg`，结局用 `ending.jpg`。透明图集 `people.png` 左半为撑门同伴，右半为撤离乘客。
 

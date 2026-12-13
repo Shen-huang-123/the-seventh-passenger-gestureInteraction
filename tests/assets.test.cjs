@@ -20,7 +20,7 @@ test("游戏服务能返回所有场景和人物图片", { timeout: 15000 }, asy
     const bytes = Buffer.from(await response.arrayBuffer());
     assert.ok(bytes.length > 0, name);
     if (["walker-sheet.png", "crawler.png", "brute.png"].includes(name)) {
-      assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [1536, 768], name);
+      assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], name === "walker-sheet.png" ? [1536, 1024] : [1254, 1254], name);
     }
   }
 });

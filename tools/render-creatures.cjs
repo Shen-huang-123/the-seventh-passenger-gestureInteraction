@@ -27,7 +27,7 @@ const modules = {
       const {model,image}=await p.evaluate(async t=>(await import("/creatures.mjs")).render(t),type);
       fs.writeFileSync("models/"+type+".glb",Buffer.from(model.split(",")[1],"base64"));
       const sheet = type === "walker" ? "walker-sheet" : type;
-      fs.writeFileSync("public/assets/"+sheet+".png",Buffer.from(image.split(",")[1],"base64"));
+      fs.writeFileSync("models/"+sheet+".png",Buffer.from(image.split(",")[1],"base64"));
     }
   } finally {await browser.close()}
 })();

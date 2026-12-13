@@ -1,29 +1,42 @@
-const sprites = {};
-for (const type of ["walker", "crawler", "brute"]) {
-  const image = new Image();
-  const filename = type === "walker" ? "walker-sheet" : type;
-  image.src = `./assets/${filename}.png?v=3d1`;
-  sprites[type] = image;
+// Source rectangles exclude adjacent poses. The last pose is reserved for attacks.
+const creatures = {
+  walker: {
+    file: "walker-sheet", width: 512, height: 512, columns: 3,
+    baseline: [502, 502, 506, 508, 497, 508],
+    walk: [0, 4, 1, 5, 2], fps: 6, reach: 3, size: 1.61
+  },
+  crawler: {
+    file: "crawler", width: 627, height: 627, columns: 2,
+    baseline: [460, 528, 485, 538],
+    walk: [0, 1, 0, 2], fps: 7, reach: 3, size: 1.41
+  },
+  brute: {
+    file: "brute", width: 627, height: 627, columns: 2,
+    baseline: [598, 608, 626, 625],
+    walk: [0, 1, 0, 2], fps: 4, reach: 3, size: 1.73
+  }
+};
+
+for (const sheet of Object.values(creatures)) {
+  sheet.image = new Image();
+  sheet.image.src = `./assets/${sheet.file}.png?v=night-1`;
 }
 
-// Each sheet has two rows of four square frames. Anchors follow the ground
-// plane of the orthographic cameras in tools/creatures.mjs.
 export function drawMonsterSprite(ctx, enemy, size, elapsed, rushing, reducedMotion) {
-  const image = sprites[enemy.type];
-  if (!image?.naturalWidth) return false;
-  const low = enemy.type === "crawler";
-  const heavy = enemy.type === "brute";
-  const speed = low ? (rushing ? 19 : 12) : heavy ? 7 : 10;
+  const sheet = creatures[enemy.type];
+  if (!sheet?.image.naturalWidth) return false;
   const age = Math.max(0, elapsed - enemy.born);
-  const frame = reducedMotion ? 0 : Math.floor(age * speed) % 8;
-  const cell = image.naturalWidth / 4;
-  const side = size * (low ? (rushing ? 1.91 : 1.65) : heavy ? 1.84 : 1.6);
+  const attack = enemy.depth < .105 || rushing;
+  const step = Math.floor(age * sheet.fps) % sheet.walk.length;
+  const frame = reducedMotion ? 0 : attack ? sheet.reach : sheet.walk[step];
+  const side = size * sheet.size * (rushing && !reducedMotion ? 1.14 : 1);
   if (enemy.flying && enemy.flight < .065) ctx.filter = "brightness(2.8)";
-  if (low && rushing) {
-    ctx.shadowColor = "#f38646";
-    ctx.shadowBlur = 12;
+  if (rushing) {
+    ctx.shadowColor = "#bd502f";
+    ctx.shadowBlur = 8;
   }
-  ctx.drawImage(image, frame % 4 * cell, Math.floor(frame / 4) * cell, cell, cell,
-    -side / 2, -side * (low ? .875 : .956), side, side);
+  const { width, height, columns, baseline } = sheet;
+  ctx.drawImage(sheet.image, frame % columns * width, Math.floor(frame / columns) * height,
+    width, height, -side / 2, -side * baseline[frame] / height, side, side);
   return true;
 }
