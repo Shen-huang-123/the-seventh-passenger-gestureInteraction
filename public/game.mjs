@@ -143,14 +143,40 @@ function storyImage(sheet) {
   return image;
 }
 
+// 仅在放大图集时增强局部对比。缓存跟随本句，整幅原画直接绘制。
+function detailCell(shot, left, top, width, height) {
+  if (shot.detail) return shot.detail;
+  const buffer = document.createElement("canvas");
+  buffer.width = width;
+  buffer.height = height;
+  const local = buffer.getContext("2d", { willReadFrequently: true });
+  local.drawImage(shot.still, left, top, width, height, 0, 0, width, height);
+  const frame = local.getImageData(0, 0, width, height);
+  const pixels = frame.data;
+  const source = pixels.slice();
+  const stride = width * 4;
+  for (let row = 1; row < height - 1; row++) {
+    const end = (row + 1) * stride - 4;
+    for (let i = row * stride + 4; i < end; i += 4) {
+      for (let c = i; c < i + 3; c++) {
+        const mean = (source[c - 4] + source[c + 4] + source[c - stride] + source[c + stride]) * .25;
+        pixels[c] += Math.max(-12, Math.min(12, (source[c] - mean) * .72));
+      }
+    }
+  }
+  local.putImageData(frame, 0, 0);
+  shot.detail = buffer;
+  return buffer;
+}
+
 const push = storyFrame(12, 1);
 
 const arrival = [
-  ["场景", "23:47。末班车在隧道里停了。你醒来的时候，手机还贴在耳朵上。", storyFrame(1, 1)],
-  ["妈 · 语音留言", "快到站了给我响一声啊。我好把面下锅，早了该坨了。", storyFrame(1, 2)],
+  ["场景", "23:47。末班车在隧道里停了。你醒来的时候，手机还贴在耳朵上。", storyFrame(14, 1)],
+  ["妈 · 语音留言", "快到站了给我响一声啊。我好把面下锅，早了该坨了。", storyFrame(15, 1)],
   ["我", "我按了回拨。没信号。车窗里映着六张脸，算上我，六个。", storyFrame(1, 3)],
   ["场景", "灯灭了一下。再亮起来时，对面多了个穿黑雨衣的男人。水顺着他的袖子往下淌。", storyFrame(1, 4)],
-  ["黑雨衣", "你还记得咱俩说好的吗？隔着门，敲三下是问你在不在。", storyFrame(2, 1)],
+  ["黑雨衣", "你还记得咱俩说好的吗？隔着门，敲三下是问你在不在。", storyFrame(16, 1, .35)],
   ["我", "回两下。", storyFrame(2, 2)],
   ["我", "话一出口，我自己都愣了。我在哪儿见过他？", storyFrame(2, 3)],
   ["场景", "车门分开了。线路图上，本站和下一站之间多亮了一盏小红灯，底下没有站名。", storyFrame(2, 4)],
@@ -1069,7 +1095,17 @@ function draw(now) {
       const ch = height / scale;
       const x = (cell % grid + inset) * sw + (sw * (1 - 2 * inset) - cw) * shot.focus;
       const y = (Math.floor(cell / grid) + inset) * sh + (sh * (1 - 2 * inset) - ch) * .45;
-      ctx.drawImage(still, x, y, cw, ch, 0, 0, w, height);
+      ctx.save();
+      ctx.imageSmoothingQuality = "high";
+      if (grid > 1 && scale * ratio > 1.1) {
+        const left = Math.floor(cell % grid * sw);
+        const top = Math.floor(Math.floor(cell / grid) * sh);
+        const detail = detailCell(shot, left, top, Math.ceil(sw), Math.ceil(sh));
+        ctx.drawImage(detail, x - left, y - top, cw, ch, 0, 0, w, height);
+      } else {
+        ctx.drawImage(still, x, y, cw, ch, 0, 0, w, height);
+      }
+      ctx.restore();
       if (height < h) {
         const shade = ctx.createLinearGradient(0, height * .75, 0, height);
         shade.addColorStop(0, "transparent");
