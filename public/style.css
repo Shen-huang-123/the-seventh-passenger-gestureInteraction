@@ -247,6 +247,18 @@ button:disabled { opacity: .6; cursor: default; }
 .photo-credit li + li { margin-top: 5px; }
 .photo-credit a { color: var(--teal); }
 [data-screen="result"] .input-guide { display: none; }
+.menu.loss { background: transparent; padding-bottom: 24px; }
+.menu.loss::before, .menu.loss .cover-atmosphere, .menu.loss .chapter,
+.menu.loss .controls, .menu.loss #chapter-select, .menu.loss #endless-select,
+.menu.loss .photo-credit { display: none; }
+.menu.loss::after { background: linear-gradient(90deg, #030507b8, transparent); }
+.menu.loss #loss-home { background: transparent; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .menu.loss:not([hidden]) { animation: loss-return 900ms ease-out both; }
+  .menu.loss:not([hidden]) .menu-board > * { animation: none; }
+  .menu.loss:not([hidden]) .menu-board button { animation: loss-return 550ms 320ms both; }
+}
+@keyframes loss-return { from { opacity: 0; } to { opacity: 1; } }
 
 .hud {
   position: absolute;

@@ -271,7 +271,7 @@ async function advanceStory() {
 }
 
 function syncMusic() {
-  if (musicEnabled && !document.hidden && !pauseMenu.open && (mode === "keyboard" || mode === "camera")) {
+  if (musicEnabled && !scare && !document.hidden && !pauseMenu.open && (mode === "keyboard" || mode === "camera")) {
     score.play().catch(() => {});
   } else {
     score.pause();
@@ -469,6 +469,8 @@ function finish(message = "") {
   rescue = null;
   $("rescue").hidden = true;
   const result = state.result;
+  $("menu").classList.toggle("loss", result === "lost");
+  $("loss-home").hidden = result !== "lost";
   retryMode = result === "lost" ? mode : null;
   mode = null;
   attackUntil = 0;
@@ -495,6 +497,11 @@ function finish(message = "") {
   $("retry-level").hidden = !retryMode;
   (retryMode ? $("retry-level") : $("start")).focus();
 }
+
+$("loss-home").onclick = () => {
+  state = createCombat();
+  finish();
+};
 
 $("retry-level").onclick = () => {
   if (!retryMode) return;
@@ -885,6 +892,13 @@ function drawPlazaWater(w, horizon, near, point, effects, now) {
 }
 
 function draw(now) {
+  if (game.dataset.screen === "result" && state.result === "lost") {
+    if (canvas.width !== Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 2)) ||
+        canvas.height !== Math.round(canvas.clientHeight * Math.min(devicePixelRatio, 2))) {
+      drawAftermath(1);
+    }
+    return;
+  }
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
   const ratio = Math.min(devicePixelRatio, 2);
@@ -1132,30 +1146,70 @@ function startScare(now) {
   const soft = blur.getContext("2d");
   soft.filter = "blur(2px) brightness(.48)";
   soft.drawImage(scene, -6, -6, blur.width + 12, blur.height + 12);
-  scare = { start: now, type, origin, scene, blur, pose: deathPose(type), still: reducedMotion.matches };
+  scare = { start: now, pan, type, origin, scene, blur, pose: deathPose(type), still: reducedMotion.matches };
   game.dataset.screen = "scare";
+  setText("hint", "");
+  syncMusic();
   hud.hidden = preview.hidden = touchControls.hidden = battleControls.hidden = true;
   $("stage-cue").hidden = true;
-  if (!scare.still) {
-    impact.crack(.42, .2, pan, 1650);
-    impact.play({ walker: 710, crawler: 940, brute: 245 }[type], 55, .52, .11, "sawtooth", pan);
+  if (!scare.still) impact.crack(.19, .075, pan, 850);
+}
+
+function phase(time, from, to) {
+  const t = Math.max(0, Math.min(1, (time - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+}
+
+// Reopen on the empty location. Keep the final frame under the result controls.
+function drawAftermath(light) {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const ratio = Math.min(devicePixelRatio, 2);
+  if (canvas.width !== Math.round(w * ratio)) canvas.width = Math.round(w * ratio);
+  if (canvas.height !== Math.round(h * ratio)) canvas.height = Math.round(h * ratio);
+  ctx.save();
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.fillStyle = "#030304";
+  ctx.fillRect(0, 0, w, h);
+  if (light > 0) {
+    const tilt = reducedMotion.matches ? 0 : (state.killer.lane < 2 ? -1 : 1) * (.12 + .04 * (1 - light));
+    const scale = 1.16 + Math.abs(Math.sin(tilt)) * Math.max(w / h, h / w);
+    ctx.translate(w / 2, h * .44);
+    ctx.rotate(tilt);
+    ctx.scale(scale, scale);
+    ctx.translate(-w / 2, -h / 2);
+    ctx.globalAlpha = light * .64;
+    drawLocation(chapters[state.level], w, h, ratio);
   }
+  ctx.restore();
 }
 
 function drawScare(now) {
-  const { start, type, origin, scene, blur, pose: p, still } = scare;
+  const { start, type, origin, scene, blur, pose: p, still, pan } = scare;
   const age = now - start;
-  const duration = still ? 480 : 850;
-  if (age >= duration) {
-    scare = null;
-    finish();
+  const blackout = still ? 1100 : 1540;
+  const recover = blackout + 660;
+  const end = recover + 1050;
+  if (age >= blackout) {
+    drawAftermath(phase(age, recover, end));
+    if (age >= end) {
+      scare = null;
+      finish();
+    }
     return;
   }
   const { w, h } = origin;
-  const rush = still ? 1 : Math.min(1, age / 235);
+  const rush = still ? 1 : Math.min(1, age / 245);
+  if (!still && age >= 225 && !scare.hit) {
+    scare.hit = true;
+    impact.crack(.2, .21, pan * .3, 1300);
+    impact.play(132, 31, .65, .32, "sine");
+    impact.play({ walker: 480, crawler: 760, brute: 175 }[type], 65, .46, .09, "triangle", pan * .3);
+    impact.play(1920, 1740, 1.55, .018, "sine");
+  }
+  const fall = still ? 0 : phase(age, 430, blackout);
   const travel = rush * rush * (3 - 2 * rush);
   const shake = still ? 0 : Math.exp(-Math.abs(age - 235) / 86);
-  const zoom = 1 + .1 * shake;
+  const zoom = 1 + .1 * shake + .17 * fall;
   ctx.save();
   ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
   ctx.drawImage(scene, 0, 0, w, h);
@@ -1169,6 +1223,11 @@ function drawScare(now) {
   const x = origin.x + (p.cx - .5) * first;
   const y = origin.y + (p.cy - p.feet) * first;
   const side = first + (h * .88 / p.span - first) * rush ** 3;
+  // The view tips as the player loses balance, then the edges close in.
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate((pan < 0 ? -1 : 1) * (.075 * fall + .023 * shake * Math.sin(age * .061)));
+  ctx.translate(-w / 2, -h / 2 - h * .072 * fall);
   const dx = w * .016 * shake * Math.sin(age * .14);
   const dy = h * .018 * shake * Math.cos(age * .11);
   // Cut on impact. Dissolving between different poses creates a second face.
@@ -1186,9 +1245,21 @@ function drawScare(now) {
     const width = image.naturalWidth * scale, height = image.naturalHeight * scale;
     ctx.drawImage(image, w / 2 - width * focus + dx, (h - height) / 2 + dy, width, height);
   }
+  ctx.restore();
+  // A brief impact occlusion masks the cut from sprite to portrait.
+  const blink = still ? 0 : phase(age, 185, 231) * (1 - phase(age, 235, 308));
+  const fade = phase(age, still ? 500 : 740, blackout);
+  ctx.translate(w / 2, h / 2);
+  ctx.scale(w / 2, h / 2);
+  const edge = ctx.createRadialGradient(0, 0, .06, 0, 0, 1.36);
+  edge.addColorStop(0, "transparent");
+  edge.addColorStop(1, "#030304");
+  ctx.fillStyle = edge;
+  ctx.globalAlpha = Math.min(1, .42 * travel + fall);
+  ctx.fillRect(-1, -1, 2, 2);
   ctx.fillStyle = "#030304";
-  ctx.globalAlpha = Math.max(0, (age - duration + 185) / 185);
-  ctx.fillRect(0, 0, w, h);
+  ctx.globalAlpha = Math.max(blink * .84, fade);
+  ctx.fillRect(-1, -1, 2, 2);
   ctx.restore();
 }
 
@@ -1294,7 +1365,7 @@ function frame(now) {
       showStageCue(`第 ${state.wave + 1} 波`, !state.endless && state.wave === WAVE_COUNT - 1 ? "最后一波" : "", .75);
     }
     impact.receive(state.impacts.splice(0), now);
-    if (state.health < health) impact.play(88, 35, .24, .21);
+    if (state.health < health && !state.killer) impact.play(88, 35, .24, .21);
     const door = upcomingDoor(state);
     if (door !== null && door !== announcedDoor) {
       const pan = (door - 1) * .8;
