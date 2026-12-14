@@ -148,6 +148,15 @@ function waypoint(a,b) {
   return next;
 }
 
+const threshold={x:1.76,z:-11};
+export function doorRush(hunter){
+  return hunter.stun<=0 && !hunter.recoil && distance(hunter,threshold)<4.1 && clear(hunter,threshold);
+}
+export function doorBounce(age){
+  if(age<0 || age>=.68)return 0;
+  return Math.sin(age*Math.PI/.68)**2;
+}
+
 const windup=.64, gripLimit=3.25;
 export function resist(progress,held,dt) {
   return clamp(progress+dt*(held ? 1/1.08 : -.16),0,1);
@@ -1048,26 +1057,61 @@ function build(scene, inspector) {
   for (let i=0;i<255;i++) box(2.4,.027,10-i*.18,.21,.014,.032,0x846137);
   for (let i=0;i<23;i++) box(-.5,3.92,9-i*2,8.2,.22,.16,dark);
   const lights=[];
-  // Broken streaks of emergency and ceiling light across the wet tile seams.
-  const reflection=paint(256,512,(c,w,h)=>{
-    for(let j=0;j<h;j++){
-      const fade=Math.sin(j*Math.PI/h)**3;
-      c.globalAlpha=fade*(.11+.58*Math.random()**4);
-      const x=w*.5+(Math.random()-.5)*26;
-      const length=28+Math.random()*84;
-      const g=c.createLinearGradient(x-length,0,x+length,0);
-      g.addColorStop(0,"#fff0");g.addColorStop(.5,"#fff");g.addColorStop(1,"#fff0");
-      c.fillStyle=g;c.fillRect(0,j,w,1);
-    }
-  });
-  function sheen(x,z,w,d,color,opacity){
-    const plane=new T.Mesh(new T.PlaneGeometry(w,d),new T.MeshBasicMaterial({
-      map:reflection,color,transparent:true,opacity,blending:T.AdditiveBlending,depthWrite:false,
-    }));
-    plane.position.set(x,.012,z);plane.rotation.x=-Math.PI/2;scene.add(plane);
-    return plane;
-  }
-  sheen(2.07,-10,2.1,8,0xff4524,.78);
+  // Intersect the reflected eye ray with the tube and warning-light planes.
+  // A single wet layer replaces the old fixed streaks, with no second camera.
+  const wet=new T.Mesh(new T.PlaneGeometry(7.96,45.8),new T.ShaderMaterial({
+    uniforms:{power:{value:new Float32Array(pillars.length)},clock:{value:0}},
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`
+      varying vec3 point;
+      void main(){
+        point=(modelMatrix*vec4(position,1.)).xyz;
+        gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);
+      }`,
+    fragmentShader:`
+      varying vec3 point;
+      uniform float power[7];
+      uniform float clock;
+      float hash(vec2 p){
+        vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));
+        v+=dot(v,v.yzx+33.33);
+        return fract((v.x+v.y)*v.z);
+      }
+      float noise(vec2 p){
+        vec2 a=floor(p),b=fract(p);
+        b=b*b*(3.-2.*b);
+        return mix(mix(hash(a),hash(a+vec2(1,0)),b.x),
+                   mix(hash(a+vec2(0,1)),hash(a+vec2(1,1)),b.x),b.y);
+      }
+      void main(){
+        vec2 p=point.xz;
+        vec2 ray=(p-cameraPosition.xz)/max(.5,cameraPosition.y);
+        float grain=noise(p*vec2(15.,49.));
+        float pools=noise(p*1.3)*.65+noise(p*4.7)*.25+grain*.1;
+        float water=smoothstep(.47,.56,pools);
+        float r=length(p-vec2(-.85,-4.8));
+        float wave=fract(clock*.58);
+        float crest=r-wave*.58;
+        float ripple=sin(crest*101.)*exp(-abs(crest)*22.)*(1.-wave);
+        vec2 rough=vec2(noise(p*26.)-.5,grain-.5)*(.43-.31*water)+ripple*.09;
+        vec2 tube=p+(ray+rough)*3.46;
+        int idx=int(clamp(floor((8.-tube.y)/7.+.5),0.,6.));
+        vec2 d=abs(tube-vec2(.25,8.-float(idx)*7.));
+        float glow=exp(-max(0.,d.x-.82)*3.-d.y*2.4)*power[idx];
+        vec2 red=p+(ray+rough)*2.77-vec2(3.18,-11.);
+        vec3 light=vec3(.55,.79,.84)*glow+vec3(1.,.14,.05)*exp(-length(red)*1.68);
+        float edge=smoothstep(.05,2.,length(ray));
+        gl_FragColor=vec4(light*(.13+.42*water)+vec3(.37,.57,.61)*abs(ripple),.2+.65*edge);
+      }`
+  }));
+  wet.rotation.x=-Math.PI/2;wet.position.set(-.6,.006,-12.5);scene.add(wet);
+  // Leaking joint, retaining bands and a drain next to the bench.
+  for(const z of [-4.96,-4.64])box(-.85,3.78,z,.156,.19,.048,brass);
+  box(-.85,3.675,-4.8,.048,.12,.05,metal);
+  box(-1.32,.009,-4.8,.31,.015,.57,dark);
+  for(let j=-4;j<=4;j++)box(-1.32,.02,-4.8+j*.06,.29,.02,.018,metal);
+  const drop=new T.Mesh(new T.SphereGeometry(1,8,6),flat(0x96b9be));
+  drop.scale.set(.006,.029,.006);scene.add(drop);
   const shaftMap=paint(192,256,(c,w,h)=>{
     for(let j=0;j<h;j++){
       const y=j/h,span=w*(.45-.26*y);
@@ -1079,7 +1123,6 @@ function build(scene, inspector) {
   });
   const particles=[];
   for (const [i,z] of pillars.entries()) {
-    const streak=sheen(.25,z+.85,2.4,7.5,0xbddfed,.44);
     box(-1.9,1.95,z,.78,3.9,.78,plaster);
     shadow(-1.9,z,3.9,3.9);
     for (const [y,h] of [[.28,.56],[1.36,.2],[3.68,.42]]) box(-1.9,y,z,.83,h,.83,metal);
@@ -1091,7 +1134,7 @@ function build(scene, inspector) {
     const shaft=new T.Mesh(new T.PlaneGeometry(6.2,3.5),new T.MeshBasicMaterial({
       map:shaftMap,color:0xb3dce2,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));
     shaft.position.set(.25,1.75,z);scene.add(shaft);
-    lights.push([lamp(.25,3.23,z,0xc6edff,17,8.2),haze,tube,streak,shaft]);
+    lights.push([lamp(.25,3.23,z,0xc6edff,17,8.2),haze,tube,shaft]);
     for(let j=0;j<92;j++)particles.push(.25+(Math.random()-.5)*2.1,.25+Math.random()*2.91,z+Math.random()-.5);
     for (const x of [-.51,1.01]) box(x,3.75,z,.027,.5,.027,metal);
     sign("七 号 线    ·    末 班 车",3.25,.55,-4.59,2.35,z-2.2,Math.PI/2);
@@ -1117,6 +1160,24 @@ function build(scene, inspector) {
   sign("↓   末班车   /   23:47",3.18,.51,.15,2.94,-3.9);
   for (const x of [-1,1.3]) box(x,3.53,-3.9,.03,1,.03,metal);
   sign("07    失物招领    ←",2.7,.48,-.1,2.96,-18);
+  const reflection=paint(256,512,(c,w,h)=>{
+    for(let j=0;j<h;j++){
+      const fade=Math.sin(j*Math.PI/h)**3;
+      c.globalAlpha=fade*(.11+.58*Math.random()**4);
+      const x=w*.5+(Math.random()-.5)*26;
+      const length=28+Math.random()*84;
+      const g=c.createLinearGradient(x-length,0,x+length,0);
+      g.addColorStop(0,"#fff0");g.addColorStop(.5,"#fff");g.addColorStop(1,"#fff0");
+      c.fillStyle=g;c.fillRect(0,j,w,1);
+    }
+  });
+  function sheen(x,z,w,d,color,opacity){
+    const plane=new T.Mesh(new T.PlaneGeometry(w,d),new T.MeshBasicMaterial({
+      map:reflection,color,transparent:true,opacity,blending:T.AdditiveBlending,depthWrite:false,
+    }));
+    plane.position.set(x,.012,z);plane.rotation.x=-Math.PI/2;scene.add(plane);
+    return plane;
+  }
   const sliders=[];
   for (let z=7;z>=-33;z-=6) {
     box(4.95,3.26,z,3.28,.32,5.96,body);
@@ -1357,7 +1418,7 @@ function build(scene, inspector) {
   const switchCap=new T.Mesh(new T.CylinderGeometry(.067,.065,.036,24),led);
   switchCap.rotation.z=Math.PI/2;switchCap.position.set(ix-.066,iy,iz+.102);scene.add(switchCap);
   const radioGlow=glow(ix-.11,iy,iz+.102,.34,.34,0xff8e3b,.48);
-  const props={cover,led,radioGlow,note};
+  const props={wet,drop,cover,led,radioGlow,note};
   // Follow the nearest overhead pool. Keep the flashlight's shadows independent.
   const key=new T.SpotLight(0xd6ecff,0,8,1.07,.77,1.65);
   key.castShadow=true;
@@ -1410,6 +1471,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
   let yaw=0,pitch=-.05,drag=null,stick=null,sx=0,sz=0;
   let elapsed=0,stride=0,stage=0,opens=0,width=0,height=0,lineUntil=0;
   let found=0,boardedAt=0,nextRail=0,cabinMix=0;
+  let rushing=false,slamAt=null,faultAt=-10,faultLamp=-1;
   let phase="first",transition=null,beast=null,nextScratch=0;
   const route=carriageRoute();
   let round=-1,focus=0;
@@ -1657,7 +1719,8 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       stage=3;boardedAt=elapsed;nextRail=elapsed+1.45;
       caption.textContent="23:48　07 号车厢";
       threat=null;
-      say("门外的脚步停了。车厢两头，各有一点光。");
+      rushing=doorRush(hunter);
+      say(rushing?"门还没合上。它追来了！":"门外的脚步停了。车厢两头，各有一点光。");
       impact.play(77,24,1.25,.12,"sine",0);
     }
     // Keep the camera outside the lunging face even when walking into the attack.
@@ -1791,14 +1854,34 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
         if(focus===1)resolveAnomaly(4);
       }
       cabin.animate(player,phase,beast,elapsed,dt,event,yaw,pitch,lit,reducedMotion.matches);
+      if(rushing){
+        const gap=distance(hunter,threshold);
+        const step=Math.min(gap,dt*4.15);
+        const f=gap>0 ? step/gap : 0;
+        hunter.x+=(threshold.x-hunter.x)*f;
+        hunter.z+=(threshold.z-hunter.z)*f;
+        figure.position.set(hunter.x,0,hunter.z);
+        const heading=Math.PI/2-figure.rotation.y;
+        figure.rotation.y+=Math.atan2(Math.sin(heading),Math.cos(heading))*(1-Math.exp(-12*dt));
+        figure.userData.pose(elapsed,step,1.5,10,Math.max(0,age-.64),dt,false,0);
+        if(slamAt!==null && elapsed-slamAt>=.68){
+          rushing=false;figure.visible=false;
+          impact.knock("iron",1,-Math.cos(yaw));
+          say("门锁住了。车厢两头，各有一点光。");
+        }
+      }
       if(opens>0 && age>.31){
         opens=Math.max(0,opens-dt*1.14);
         if(opens===0){
-          figure.visible=false;
+          if(rushing){
+            slamAt=elapsed;
+            impact.play(118,24,.42,.18,"sine",-Math.cos(yaw));
+            impact.crack(.29,.09,-Math.cos(yaw),970);
+          }else figure.visible=false;
           impact.knock("iron",2,-Math.cos(yaw));
         }
       }
-      if(elapsed>=nextRail && !transition && phase!=="hunt" && !(event===6 && phase==="seat")){
+      if(elapsed>=nextRail && !rushing && !transition && phase!=="hunt" && !(event===6 && phase==="seat")){
         nextRail=elapsed+1.37;
         impact.crack(.17,.029,.28,480);
       }
@@ -1832,7 +1915,11 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     cabin.signal.color.setHex(unlocked?0xff8f49:0x74241c);
     if(stage>=2) {
       if(stage===2)opens=Math.min(1,opens+dt*.84);
-      for(const [panel,side] of sliders)panel.position.z=-11+side*(.5+opens*opens*(3-2*opens));
+      const rebound=rushing && slamAt!==null && !reducedMotion.matches ? doorBounce(elapsed-slamAt) : 0;
+      for(const [panel,side] of sliders){
+        panel.position.z=-11+side*(.5+opens*opens*(3-2*opens)+rebound*.174);
+        panel.position.x=3.31+.041*rebound;
+      }
     }
     const still=reducedMotion.matches;
     props.cover.position.y=T.MathUtils.damp(props.cover.position.y,locker.y-(opened ? .645 : 0),11,dt);
@@ -1842,7 +1929,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     props.radioGlow.material.color.copy(props.led.color);
     props.radioGlow.material.opacity=talking && !still ? .69+.14*Math.sin(14*elapsed) : .48;
     const inside=stage===3;
-    const busy=!!transition || !!caughtUntil || stage===1 || stage===2 || phase==="hunt" ||
+    const busy=rushing || !!transition || !!caughtUntil || stage===1 || stage===2 || phase==="hunt" ||
       phase==="seat" || phase==="repeat" || elapsed<lineUntil || (knockAt!==null && taps<3);
     const event=direct(dt,inside?"car":"platform",busy,still,inside && !cabin.fracture.visible && !opens);
     if(event && event.age===0){
@@ -1884,17 +1971,29 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       lamp.intensity=cabinLevel*(9.5+pass*4.2)*(1-.78*wave);
     }
     glint.material.opacity=still ? .83 : .83+.17*Math.sin(elapsed*2.8);
+    props.wet.visible=!inside || opens>0 || rushing;
+    props.wet.material.uniforms.clock.value=still ? 0 : elapsed;
+    const fall=clamp(((elapsed*.58)%1-.5)*2,0,1);
+    props.drop.visible=!inside && !still && fall>0;
+    props.drop.position.set(-.85,3.61*(1-fall*fall),-4.8);
     let brightness=0,power=0,sourceZ=0;
-    lights.forEach(([light,sprite,tube,streak,shaft],i)=>{
+    if(!still && stage===1 && threat?.step>0 && elapsed-pickedAt>3.6 && elapsed-faultAt>6){
+      faultLamp=clamp(Math.round((8-hunter.z)/7),0,pillars.length-1);
+      faultAt=elapsed;
+      impact.crack(.17,.052,threat.pan,2130);
+    }
+    lights.forEach(([light,sprite,tube,shaft],i)=>{
         const z=light.position.z;
         const age=elapsed-pickedAt-(lights.length-1-i)*.29;
         const outage=T.MathUtils.smoothstep(age,0,.19)*(1-T.MathUtils.smoothstep(age,.97,1.82));
         const surge=wave && !inside ? wave*Math.exp(-.006*(z-event.origin-event.side*(event.age-1.6)*9)**2) : 0;
-        const dim=still ? 1 : caughtUntil ? .12 : (1-outage*.955)*(1-.88*surge)*(i===2?1-.45*Math.pow(.5+.5*Math.sin(elapsed*1.6),12):1);
+        const t=elapsed-faultAt;
+        const fault=i===faultLamp ? T.MathUtils.smoothstep(t,0,.16)*(1-T.MathUtils.smoothstep(t,.89,1.83)) : 0;
+        const dim=still ? 1 : caughtUntil ? .12 : (1-outage*.955)*(1-.88*surge)*(1-.94*fault);
         light.intensity=17*dim;
         sprite.material.opacity=.35*dim;
         tube.color.setHex(0xcbf3f0).multiplyScalar(dim);
-        streak.material.opacity=.44*dim;
+        props.wet.material.uniforms.power.value[i]=dim;
         shaft.visible=!inside;
         shaft.rotation.y=Math.atan2(player.x-.25,player.z-z);
         shaft.material.opacity=.128*dim*T.MathUtils.smoothstep(Math.hypot(player.x-.25,player.z-z),.9,4.6);
@@ -1943,7 +2042,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       (beast.hidden>0?"座位下有动静 · 停下":beast.recoil>0?"它在避光 · 别动":beast.quiet?"保持静止 · 等它离开":"听客正在靠近 · 停止移动"):hint+guidance);
     if(elapsed>=lineUntil) text("walk-line","");
     inspect=near || transition || grip || threat?.canPush ? null : inspectTarget(player,yaw,pitch,stage,phase);
-    if(inspect==="intercom" && (talking || opens>0))inspect=null;
+    if(inspect==="intercom" && (talking || opens>0 || rushing))inspect=null;
     const inspectLabel=inspect==="intercom"?"接通对讲机":!opened?"打开失物柜":!lit?"打开手电":readSlip?"重读签收单":"查看签收单";
     use.hidden=!!caughtUntil || id===4 || (!inspect && !grip && !near && !threat?.canPush);
     if(!use.hidden)text("walk-use",inspect ? inspectLabel : grip ? (locked()?"按住左键或 E 挣脱":"按住挣脱") : near ? ["拾取车票","刷票","",phase==="clear" && lastRound()?"拉开隔门 · 进入剧情":stop.action][stage] :

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {gripMotion,windowGaze,litFace,inspectTarget,moveOnPlatform,pursue,resist,cabinGoal,listen,carriageRoute,watchPane,footPath,legAngles,balanceAt} from "../public/platform.mjs";
+import {doorRush,doorBounce,gripMotion,windowGaze,litFace,inspectTarget,moveOnPlatform,pursue,resist,cabinGoal,listen,carriageRoute,watchPane,footPath,legAngles,balanceAt} from "../public/platform.mjs";
 
 test("推开分两步退后，不穿过立柱，退距不随帧率变化",()=>{
   assert.equal(balanceAt(0).travel,0);
@@ -310,4 +310,17 @@ test("扣腕由受力侧先合拢，回弹结束后镜头回稳",()=>{
       assert.deepEqual(gripMotion(.3,side,lead,.8,true),{close:1,impact:0,pull:0});
     }
   }
+});
+
+test("只有近处且站稳的检票员能撞门，门缝短暂打开后完全闭合",()=>{
+  const close={x:0,z:-10,stun:0};
+  assert.equal(doorRush(close),true);
+  assert.equal(doorRush({...close,stun:.1}),false);
+  assert.equal(doorRush({...close,recoil:.3}),false);
+  assert.equal(doorRush({...close,z:-4}),false);
+  assert.equal(doorBounce(-.1),0);
+  assert.equal(doorBounce(0),0);
+  assert.equal(doorBounce(.34),1);
+  assert.equal(doorBounce(.68),0);
+  assert.equal(doorBounce(2),0);
 });
