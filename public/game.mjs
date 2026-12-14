@@ -810,6 +810,7 @@ function begin(selected, level = 0, carry = false, endless = false, evidence = n
   doorThreat = false;
   exitLightAt = null;
   calibration = null;
+  setTrace(false);
   renderPersonal();
   $("calibration").hidden = true;
   nextAmbience = 0;
@@ -1203,9 +1204,24 @@ function takeHand() {
 }
 $("rescue-grab").onclick = takeHand;
 
+function setTrace(enabled) {
+  $("trace-toggle").setAttribute("aria-pressed",String(enabled));
+  $("motion-stats").hidden=!enabled;
+  if(input)input.diagnostics=enabled ? $("motion-stats") : null;
+  $("motion-trial").hidden=!enabled || !input?.punchTracker?.profile;
+  if(!enabled && input?.punchTracker?.experimental)input.punchTracker=new PunchTracker(input.punchTracker.profile);
+  $("motion-enable").checked=!!input?.punchTracker?.experimental;
+}
+$("motion-enable").onchange=()=>{
+  if(input?.punchTracker?.profile)input.punchTracker=new PunchTracker(input.punchTracker.profile,$("motion-enable").checked);
+};
+$("trace-toggle").onclick=()=>setTrace($("motion-stats").hidden);
+
 function renderPersonal() {
   const learning = calibration instanceof VerticalCalibration;
   const saved = input?.punchTracker?.profile;
+  $("motion-trial").hidden=learning || !saved || $("motion-stats").hidden;
+  $("motion-enable").checked=!!input?.punchTracker?.experimental;
   $("practice").classList.toggle("learning", learning);
   $("personal-clear").hidden = !saved;
   $("calibration-record").hidden = learning;

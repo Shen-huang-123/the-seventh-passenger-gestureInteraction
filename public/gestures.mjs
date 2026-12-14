@@ -137,6 +137,7 @@ export class VerticalCalibration {
     this.peak=0;
     this.armed=false;
     this.count=0;
+    this.movingAt=null;
   }
   get direction(){return this.samples.length<2 ? -1 : 1}
   get prompt(){
@@ -169,6 +170,7 @@ export class VerticalCalibration {
     }
     if(now-this.cue>5200 || dy<-.24 || dx>Math.max(.52,Math.abs(dy)*1.3))
       return this.restart();
+    if(dy>.1 && !this.movingAt)this.movingAt=now;
     if(dy>.23 && dy>dx*.93 && dy<3.1){
       this.count++;
       if(dy>this.peak){this.peak=dy;this.peakAt=now}
@@ -177,12 +179,14 @@ export class VerticalCalibration {
     return this.accept();
   }
   accept(){
-    this.samples.push({center:this.anchor.center,travel:this.peak});
+    this.samples.push({center:this.anchor.center,travel:this.peak,speed:this.peak*1000/Math.max(80,this.peakAt-this.movingAt)});
     this.restart();
     if(this.samples.length<4)return;
     const threshold=i=>bound((this.samples[i].travel+this.samples[i+1].travel)*.21,.22,.56);
     const origin=i=>(this.samples[i].center+this.samples[i+1].center)/2;
-    return {version:1,center:origin(0),high:origin(2),up:threshold(0),down:threshold(2)};
+    const speed=i=>bound((this.samples[i].speed+this.samples[i+1].speed)/2,1,10);
+    return {version:1,center:origin(0),high:origin(2),up:threshold(0),down:threshold(2),
+      upSpeed:speed(0),downSpeed:speed(2)};
   }
 }
 
@@ -225,30 +229,108 @@ function personalStroke(track,point,head,aspect,profile){
   return sign<0?"uppercut":"downcut";
 }
 
+// Fit a short motion segment in face widths, keeping the launch even if
+// the landmark model loses the fist at the fastest point of a swing.
+function verticalMotion(track,point,head,aspect,profile){
+  const unit=Math.max(.095,head.span)*aspect;
+  const path=track.path??=[];
+  while(path.length && point.time-path[0].time>310)path.shift();
+  const last=path.at(-1);
+  const dt=last ? point.time-last.time : 0;
+  point.v=dt>0 ? (point.y-last.y)*1000/(dt*unit) : 0;
+  path.push(point);
+  const offset=(point.y-head.y)/unit;
+  const steady=path.filter(p=>point.time-p.time<=165);
+  const stable=point.curled && point.time-steady[0].time>=85 &&
+    steady.every(p=>Math.abs(p.y-point.y)<unit*.115 && Math.abs(p.x-point.x)<head.span*.22);
+  if(stable && Math.abs(point.v)<1.1 && !track.launch){
+    track.guard={...point,offset};
+    track.reason="起手已确认";
+    track.outward=false;
+  }
+  if(track.outward)return "return";
+  const a=track.guard;
+  if(!a)return null;
+  const dy=(point.y-a.y)/unit,dx=Math.abs(point.x-a.x)*aspect/unit;
+  const travel=Math.abs(dy),sign=Math.sign(dy);
+  if(point.time-a.time>490 || dx>Math.max(.35,travel*1.35)){
+    track.guard=track.launch=null;
+    return null;
+  }
+  const mid=(profile.center+profile.high)/2;
+  const expected=sign<0 ? a.offset>=mid-.16 : a.offset<=mid+.16;
+  if(travel<.1 || travel<dx*.96 || !expected){
+    track.launch=null;
+    return null;
+  }
+  const threshold=bound((sign<0?profile.up:profile.down)*.64,.225,.34);
+  const speed=sign<0?profile.upSpeed:profile.downSpeed;
+  const minimum=Math.max(sign>0?2.65:2,Number.isFinite(speed)?bound(speed*.45,1.65,2.8):0);
+  const velocity=point.v*sign;
+  track.reason=velocity<minimum?"起速不足":"等待连续位移";
+  const accel=dt>0 ? (point.v-last.v)*sign*1000/dt : 0;
+  if(!track.launch && point.time-a.time<=190 && point.curled && velocity>=minimum && accel>12 &&
+      travel>=.125 && travel>dx*1.08 && point.size>a.size*.67){
+    track.launch={sign,time:point.time,velocity,peak:travel};
+    track.reason="加速中";
+  }
+  const l=track.launch;
+  if(!l)return travel>.16 ? "pending" : null;
+  if(l.sign!==sign || point.time-l.time>200 || travel<l.peak*.65){
+    track.launch=null;
+    return "pending";
+  }
+  l.peak=Math.max(l.peak,travel);
+  if(travel<threshold || (point.time===l.time && travel<.5))return "pending";
+  return finishVertical(track);
+}
+
+function finishVertical(track){
+  const kind=track.launch.sign<0?"uppercut":"downcut";
+  track.outward=true;
+  track.guard=track.launch=null;
+  return kind;
+}
+
 export class PunchTracker {
-  constructor(profile=null) {
+  constructor(profile=null,experimental=false) {
+    this.experimental=experimental;
     this.profile=validProfile(profile)?profile:null;
     this.tracks = new Map();
     this.recovery = new Map();
     this.releaseUntil = 0;
+    this.palmUntil = 0;
   }
 
   reset() {
     this.tracks.clear();
     this.recovery.clear();
     this.releaseUntil = 0;
+    this.palmUntil = 0;
   }
 
   sample(hands, head, now, aspect = 1, releasing = false) {
     const punches = [];
     const aims = new Set();
+    this.reason="等待握拳";
     if (releasing) {
       this.tracks.clear();
       this.releaseUntil = now + 280;
+      this.palmUntil = now + 540;
     }
-    if (now < this.releaseUntil) return { punches, aims: [] };
+    if (now < this.releaseUntil) {this.reason="张掌保护";return { punches, aims: [] }}
     for (const [label, track] of this.tracks) {
-      if (now - track.last > 210) this.tracks.delete(label);
+      const gap=now-track.last;
+      if (gap>210) {this.tracks.delete(label);continue}
+      const launch=track.launch;
+      if(launch && !hands.length && gap>=55 && gap<=165 && now-launch.time<=175 &&
+         launch.velocity>=2.3 && launch.peak>=.145 && now>=this.palmUntil &&
+         now>=(this.recovery.get(label)??0)){
+        const kind=finishVertical(track);
+        this.reason="快速挥动 · 短暂丢手补偿";
+        punches.push({lane:track.lane,kind,intent:kind});
+        this.recovery.set(label,now+480);
+      }
     }
     // Handedness can flip for a frame when wrists cross. Prefer continuity
     // only if both assignments are known and the difference is unambiguous.
@@ -264,6 +346,8 @@ export class PunchTracker {
     for (const hand of hands) {
       if (hand.size < .025) continue;
       if (hand.open) {
+        this.reason="已张掌";
+        this.palmUntil=now+450;
         this.tracks.delete(hand.label);
         this.recovery.set(hand.label, Math.max(this.recovery.get(hand.label) ?? 0, now + 230));
         continue;
@@ -287,9 +371,12 @@ export class PunchTracker {
       }
       if (track.position && (now - track.last > 125 || distance(hand,track.position,aspect) > .43)) {
         track.history = [];
-        track.strike = track.pending = track.path = track.outward = track.guard = track.vertical = null;
+        track.strike = track.pending = track.path = track.outward = track.guard = track.launch = track.vertical = null;
       }
       track.position = {x:hand.x,y:hand.y};
+      track.trace??=[];
+      track.trace.push(point);
+      while(track.trace.length && now-track.trace[0].time>420)track.trace.shift();
       if (hand.curled) track.lastFist = now;
       track.last = now;
       const span = Math.max(.095, head.span);
@@ -297,11 +384,13 @@ export class PunchTracker {
       aims.add(track.lane);
 
       if (this.profile) {
-        const kind = personalStroke(track,point,head,aspect,this.profile);
+        const kind = (this.experimental ? verticalMotion : personalStroke)(track,point,head,aspect,this.profile);
+        this.reason=kind==="return"?"回收中":kind==="pending"?"等待连续位移":track.reason??(track.guard?"起手已确认":"握拳停稳");
         if (kind) {
           track.pending = track.strike = null;
           track.history = [];
-          if (kind !== "pending" && kind !== "return" && now >= (this.recovery.get(hand.label) ?? 0)) {
+          if (kind !== "pending" && kind !== "return" && (!this.experimental || now >= this.palmUntil) && now >= (this.recovery.get(hand.label) ?? 0)) {
+            this.reason="起手与位移吻合";
             punches.push({lane:track.lane,kind,intent:kind});
             this.recovery.set(hand.label,now+420);
           }
@@ -322,7 +411,7 @@ export class PunchTracker {
         const end = point.size >= peak.size * .8 && travel(point) > travel(peak) ? point : peak;
         track.pending.peak = end;
         if (point.size > track.pending.deep.size) track.pending.deep = point;
-        if (now - since < (this.profile && track.pending.approaching ? 105 : 60)) continue;
+        if (now - since < (this.profile && track.pending.approaching ? (this.experimental ? 125 : 105) : 60)) continue;
         const {deep, approaching} = track.pending;
         track.pending = null;
         const x = (end.x - start.x) / span;
@@ -348,6 +437,11 @@ export class PunchTracker {
           track.history = [point];
           continue;
         }
+        if (this.experimental && this.profile && kind==="straight" && (now<this.palmUntil || deep.size<start.size*1.18)) {
+          track.history=[point];
+          continue;
+        }
+        this.reason="连续轨迹确认";
         punches.push({ lane, kind, intent: kind });
         track.strike = { start, end: {...(axis === "size" ? deep : end)}, axis };
         this.recovery.set(hand.label, now + 225);
@@ -531,7 +625,7 @@ export class GestureInput {
         ? fingerPose(world, jointDistance)
         : fingerPose(points, (a, b) => distance(a, b, aspect));
       const label = result.handedness?.[index]?.[0]?.categoryName ?? String(index);
-      return { x: 1 - palm.x, y: palm.y, size, ...pose, label, landmarks: points };
+      return { x: 1 - palm.x, y: palm.y, size, ...pose, label, confidence:result.handedness?.[index]?.[0]?.score??0, landmarks: points };
     });
     if (hands.length === 2 && hands[0].label === hands[1].label) {
       // Keep the two hands distinct if the model briefly reports the same handedness.
@@ -548,6 +642,20 @@ export class GestureInput {
     // A charged release owns the transition, even if handedness changes.
     const releasing = blast || (ready && !this.palmBlast.fired && !!this.palmBlast.candidate);
     const attack = this.head ? this.punchTracker.sample(hands, this.head, now, aspect, releasing) : { punches: [], aims: [] };
+    if(this.diagnostics){
+      if(attack.punches.length || blast){
+        this.lastVerdict={at:now,reason:blast?"张掌释放":this.punchTracker.reason};
+      }
+      const strongest=hands.slice().sort((a,b)=>b.size-a.size)[0];
+      const track=this.punchTracker.tracks.get(strongest?.label);
+      const last=track?.trace?.at(-1),prev=track?.trace?.at(-2);
+      const speed=prev && last.time>prev.time && this.head ?
+        distance(last,prev,aspect)*1000/((last.time-prev.time)*this.head.span*aspect) : 0;
+      const reason=!this.head?"未检测到脸":now-this.lastVerdict?.at<620?this.lastVerdict.reason:
+        !strongest?"手离开画面":this.punchTracker.reason;
+      this.diagnostics.textContent=reason+(strongest?" · 左右手置信度 "+Math.round(strongest.confidence*100)+"%":"")+
+        (speed?" · "+speed.toFixed(1)+" 脸宽/秒":"");
+    }
     this.draw(hands, ready);
     return { ...attack, blast, blastHand, hands, frame: compositeHands ? this.frame : null, faceSpan: this.head?.span,
       faceX: this.head?.x, handCount: hands.length, hasFace: Boolean(this.head) };
@@ -557,6 +665,16 @@ export class GestureInput {
     const ctx = this.guide.getContext("2d");
     const { width, height } = this.guide;
     ctx.clearRect(0, 0, width, height);
+    if(this.diagnostics){
+      for(const track of this.punchTracker.tracks.values()){
+        if(!track.trace?.length)continue;
+        ctx.beginPath();
+        for(const p of track.trace)ctx.lineTo(p.x*width,p.y*height);
+        ctx.lineWidth=4;
+        ctx.strokeStyle=track.launch?"#ffd28c":"#8be5d8bb";
+        ctx.stroke();
+      }
+    }
     for (const h of hands) {
       const profile=this.punchTracker.profile;
       const guard=this.punchTracker.tracks.get(h.label)?.guard;

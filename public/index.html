@@ -43,6 +43,7 @@
       <video id="camera" playsinline muted></video>
       <canvas id="guide"></canvas>
       <span id="tracking"></span>
+      <span id="motion-stats" hidden></span>
     </div>
     <section id="practice" class="practice" hidden aria-label="手势练习">
       <p class="chapter">手势练习</p>
@@ -62,6 +63,8 @@
       </ul>
       <button id="personal-calibrate" class="secondary" type="button">个人拳路校准</button>
       <button id="personal-clear" class="secondary" type="button" hidden>清除校准</button>
+      <button id="trace-toggle" class="secondary" type="button" aria-pressed="false">轨迹诊断</button>
+      <label id="motion-trial" hidden><input id="motion-enable" type="checkbox"> 快速挥拳补偿（实验，仅本次练习）</label>
       <button id="calibrate" class="secondary" type="button">方向测试</button>
       <section id="calibration" aria-label="方向拳校准" hidden>
         <p id="calibration-progress" role="status"></p>

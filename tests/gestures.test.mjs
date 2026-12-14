@@ -119,3 +119,26 @@ test("校准后按起手高度区分上下，慢慢回位不会发出反向拳",
     assert.deepEqual(punches.map(p=>p.kind),[sign<0?"uppercut":"downcut"]);
   }
 });
+
+test("垂直加速后丢手可补一次，静止丢手、慢放、张掌不补",()=>{
+  for(const [y,delta,kind] of [[.65,-.04,"uppercut"],[.4,.04,"downcut"],[.4,0,null],[.4,.009,null]]){
+    const tracker=new PunchTracker({version:1,center:1.75,high:.5,up:.4,down:.3},true);
+    const hits=[];
+    for(let i=0;i<11;i++){
+      const hands=i>5?[]:[{...fist,y:y+(i===5?delta:0)}];
+      hits.push(...tracker.sample(hands,head,i*50).punches);
+    }
+    assert.deepEqual(hits.map(p=>p.kind),kind?[kind]:[]);
+  }
+  const tracker=new PunchTracker({version:1,center:1.75,high:.5,up:.4,down:.3},true);
+  for(let i=0;i<12;i++){
+    const hands=i<6?[{...fist,y:i===5?.44:.4}]:i===6?[palm]:[];
+    assert.equal(tracker.sample(hands,head,i*50,1,i===6).punches.length,0);
+  }
+});
+test("个人模式下缓慢放手后的小幅加速不触发下砸",()=>{
+  const tracker=new PunchTracker({version:1,center:1.75,high:.5,up:.4,down:.3},true);
+  for(const [i,y] of [.4,.4,.4,.4,.42,.442,.465,.468,.50,.52].entries()){
+    assert.equal(tracker.sample([{...fist,y}],head,i*50).punches.length,0);
+  }
+});

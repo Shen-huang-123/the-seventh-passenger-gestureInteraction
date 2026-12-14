@@ -637,6 +637,10 @@ body:has(dialog[open]) #footwork { visibility: hidden; }
 }
 .preview video, .preview canvas { position: absolute; width: 100%; height: 100%; }
 .preview video { transform: scaleX(-1); }
+#motion-trial:not([hidden]) { display:block; font-size:.8rem; color:#e7dfd4; padding:6px; }
+#motion-stats { position:absolute; bottom:0; left:0; right:0; padding:7px; background:#071214db; color:#e7ede8; font-size:.78rem; }
+#trace-toggle { font-size:.8rem; padding:4px 10px; min-height:36px; }
+#trace-toggle[aria-pressed="true"] { color:#98e1ce; }
 #tracking {
   position: absolute;
   top: 8px;
