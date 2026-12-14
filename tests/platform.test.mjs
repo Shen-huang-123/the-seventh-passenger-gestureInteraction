@@ -1,6 +1,31 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {moveOnPlatform,pursue} from "../public/platform.mjs";
+import {moveOnPlatform,pursue,resist} from "../public/platform.mjs";
+
+test("扑击前可退开，抓牢后不能单击推开，超时才判失败",()=>{
+  const h={x:0,z:-1.25,grab:0,stun:0},p={x:0,z:0};
+  for(let i=0;i<10;i++)assert.ok(pursue(h,p,0,0,.05).canPush);
+  pursue(h,{x:0,z:.5},0,0,.05);
+  assert.equal(h.grab,0);
+  for(let i=0;i<13;i++)pursue(h,p,0,0,.05);
+  const grip=pursue(h,p,0,0,.05);
+  assert.ok(grip.gripping && !grip.canPush);
+  for(let i=0;i<63;i++)assert.ok(!pursue(h,p,0,0,.05).caught);
+  assert.ok(pursue(h,p,0,0,.05).caught);
+});
+
+test("挣脱进度按时间累积，短暂松手只回落，进度不越界",()=>{
+  for(const fps of [20,60,120]){
+    let progress=0;
+    for(let i=0;i<fps/2;i++)progress=resist(progress,true,1/fps);
+    assert.ok(progress>.45 && progress<.47);
+    const partial=resist(progress,false,.2);
+    assert.ok(partial>0 && partial<progress);
+    for(let i=0;i<fps;i++)progress=resist(progress,true,1/fps);
+    assert.equal(progress,1);
+  }
+  assert.equal(resist(0,false,.05),0);
+});
 
 test("盯住检票员能止步，移开视线后开始抓取，推开会打断",()=>{
   const h={x:0,z:-2,grab:0,stun:0},p={x:0,z:0};
