@@ -18,6 +18,128 @@ export function moveOnPlatform(player, dx, dz, open) {
   if (!blocked(player.x, z) && (player.x <= 2.88 || Math.abs(z + 11) < .74)) player.z = z;
 }
 
+// Visibility graph through the same clearances used for player collision.
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+function clear(a,b) {
+  return !obstacles.some(([x,z,w,d])=>{
+    let lo=0,hi=1;
+    for(const [start,delta,r] of [[a.x-x,b.x-a.x,w],[a.z-z,b.z-a.z,d]]) {
+      if(!delta){if(Math.abs(start)>=r)return false;continue}
+      const t=-start/delta,span=r/Math.abs(delta);
+      lo=Math.max(lo,t-span);hi=Math.min(hi,t+span);
+    }
+    return lo<hi;
+  });
+}
+const corners=obstacles.flatMap(([x,z,w,d])=>[-1,1].flatMap(i=>
+  [-1,1].map(j=>({x:x+i*(w+.025),z:z+j*(d+.025)})))).filter(p=>p.z>=-34.4);
+const paths=corners.map(a=>corners.map(b=>clear(a,b)?distance(a,b):Infinity));
+for(let k=0;k<paths.length;k++)for(const row of paths)for(let j=0;j<row.length;j++)
+  row[j]=Math.min(row[j],row[k]+paths[k][j]);
+
+function waypoint(a,b) {
+  if(clear(a,b))return b;
+  const ends=corners.map(c=>clear(c,b)?distance(c,b):Infinity);
+  let best=Infinity,next=a;
+  corners.forEach((c,i)=>{
+    const start=distance(a,c);
+    if(start<.001 || !clear(a,c))return;
+    const cost=start+Math.min(...paths[i].map((n,j)=>n+ends[j]));
+    if(cost<best-.00001){best=cost;next=c}
+  });
+  return next;
+}
+
+export function pursue(hunter,player,yaw,pitch,dt) {
+  if(hunter.recoil>0){
+    const retreat=Math.min(dt*4.6,hunter.recoil);
+    moveOnPlatform(hunter,retreat*hunter.rx,retreat*hunter.rz,false);
+    hunter.recoil-=retreat;
+  }
+  const range=distance(hunter,player);
+  const angle=Math.atan2(hunter.x-player.x,player.z-hunter.z)+yaw;
+  const visible=clear(hunter,player);
+  const watched=visible && Math.cos(angle)>.91 && Math.abs(pitch)<.62;
+  const safe=player.x>2.88;
+  hunter.stun=Math.max(0,hunter.stun-dt);
+  const active=!safe && !hunter.stun;
+  const grabbing=active && visible && range<1.32;
+  hunter.grab=grabbing ? hunter.grab+dt : 0;
+  const step=active && !watched && !grabbing ? dt*2.35 : 0;
+  if(step){
+    const to=waypoint(hunter,player);
+    const scale=Math.min(1,step/Math.max(.001,distance(hunter,to)));
+    moveOnPlatform(hunter,(to.x-hunter.x)*scale,(to.z-hunter.z)*scale,false);
+  }
+  return {step,range,pan:Math.sin(angle),watched,canPush:active && watched && range<2.35,
+    caught:hunter.grab>1.65};
+}
+
+// Each joint has its own volume. Map the original portrait onto local front UVs.
+function conductor(image,halo) {
+  const root=new T.Group();
+  const map=new T.Texture(image);
+  map.colorSpace=T.SRGBColorSpace;
+  if(image.naturalWidth)map.needsUpdate=true;
+  else image.addEventListener("load",()=>{map.needsUpdate=true},{once:true});
+  const cloth=new T.MeshStandardMaterial({map,roughness:.78,emissiveMap:map,emissive:0x999999});
+  function joint(parent,x,y,z){
+    const g=new T.Group();g.position.set(x,y,z);parent.add(g);return g;
+  }
+  function part(parent,x,y,z,w,h,d,u,v,du,dv){
+    const geo=new T.SphereGeometry(1,28,20),{position,uv}=geo.attributes;
+    for(let i=0;i<position.count;i++)
+      uv.setXY(i,(u+du*.5*position.getX(i))/1024,1-(v-dv*.5*position.getY(i))/1536);
+    const m=new T.Mesh(geo,cloth);
+    m.position.set(x,y,z);m.scale.set(w/2,h/2,d/2);parent.add(m);return m;
+  }
+  const spine=joint(root,0,1.08,0),head=joint(spine,0,.79,.19);
+  part(spine,0,.39,0,.85,1.14,.53,539,523,473,642);
+  part(spine,0,-.06,-.06,.76,.71,.48,557,814,410,427);
+  part(head,0,.135,.04,.34,.57,.35,510,276,188,334);
+  part(head,0,.414,.02,.49,.19,.43,504,67,280,116);
+  part(head,0,.354,.15,.46,.059,.33,514,123,220,34);
+  const limbs=[-1,1].map(s=>{
+    const arm=joint(spine,s*.397,.682,.025),leg=joint(root,s*.185,1.09,0);
+    part(arm,0,-.233,0,.277,.637,.29,394,554,82,236);
+    const elbow=joint(arm,0,-.49,0);
+    part(elbow,0,-.232,0,.194,.594,.214,389,564,64,257);
+    part(elbow,0,-.426,0,.2,.072,.22,520,88,152,28);
+    part(elbow,0,-.529,0,.205,.257,.12,s<0?177:870,s<0?388:534,115,143);
+    for(let i=-2;i<=2;i++){
+      const finger=part(elbow,i*.059,-.695+.014*i*i,.025,.046,.224-.017*i*i,.055,142,299,44,110);
+      finger.rotation.z=i*.175;
+    }
+    part(leg,0,-.256,0,.324,.72,.336,393,810,172,345);
+    const knee=joint(leg,0,-.51,0);
+    part(knee,0,-.221,0,.184,.58,.21,391,1250,115,325);
+    part(knee,0,-.46,.077,.232,.225,.417,406,1442,192,145);
+    return {s,leg,knee,arm,elbow};
+  });
+  const shadow=new T.Mesh(new T.PlaneGeometry(1.65,1.22),new T.MeshBasicMaterial({
+    map:halo,color:0,transparent:true,opacity:.94,depthWrite:false}));
+  shadow.rotation.x=-Math.PI/2;shadow.position.y=.018;root.add(shadow);
+  let phase=0;
+  root.userData.pose=(time,step,reach,stun)=>{
+    phase+=step*4.15;
+    const gait=Math.sin(phase);
+    spine.rotation.x=.155+reach*.36-stun*.56;
+    spine.rotation.y=gait*.13;
+    spine.position.y=1.08+.025*Math.cos(phase*2)+.008*Math.sin(time*4);
+    head.rotation.z=-.24+.08*Math.sin(time*2)+stun*.47;
+    head.rotation.x=.12+.18*reach;
+    for(const {s,leg,knee,arm,elbow} of limbs){
+      leg.rotation.x=-s*gait*.51;
+      knee.rotation.x=.08+.61*Math.max(0,s*Math.cos(phase));
+      arm.rotation.z=s*(.163+stun*.78);
+      arm.rotation.x=-.43+s*gait*.36-reach*1.16+stun*.5;
+      elbow.rotation.x=-.58+.39*reach;
+    }
+  };
+  root.visible=false;
+  return root;
+}
+
 function paint(w, h, draw) {
   const canvas = document.createElement("canvas");
   canvas.width = w;
@@ -244,13 +366,7 @@ function build(scene, inspector) {
   pass.rotation.set(-Math.PI*.39,.06,.28);
   const glint=glow(-2.27,.64,-2.4,.84,.77,0xffcd85,.8);
   const amber=lamp(-2.18,1,-2.4,0xffb660,2,2.7);
-  const figure=new T.Mesh(new T.PlaneGeometry(1.57,2.35),new T.MeshBasicMaterial({
-    map:new T.Texture(inspector),color:0x77736b,transparent:true,depthWrite:false,side:T.DoubleSide,
-  }));
-  figure.material.map.colorSpace=T.SRGBColorSpace;
-  figure.material.map.needsUpdate=true;
-  figure.position.set(.24,1.16,-13);
-  figure.visible=false;
+  const figure=conductor(inspector,halo);
   scene.add(figure);
   for (const [material,poses] of batches) {
     const mesh=new T.InstancedMesh(cube,material,poses.length);
@@ -268,7 +384,8 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
   scene.fog=new T.FogExp2(0x142124,.065);
   const {lights,sliders,pass,glint,amber,figure}=build(scene,inspector);
   const player={x:0,z:5.6};
-  let vanished=false;
+  const hunter={x:.12,z:-10,stun:1.6,grab:0};
+  let threat=null,foot=0,caughtUntil=0;
   const keys=new Set(), controls=new AbortController();
   const on=(el,type,fn)=>el.addEventListener(type,fn,{signal:controls.signal});
   let yaw=0,pitch=-.05,drag=null,stick=null,sx=0,sz=0;
@@ -278,14 +395,26 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     text("walk-line",line);
     lineUntil=elapsed+4.2;
   }
+  function push(){
+    const dir=Math.atan2(hunter.x-player.x,hunter.z-player.z);
+    Object.assign(hunter,{stun:3.2,grab:0,recoil:1.22,rx:Math.sin(dir),rz:Math.cos(dir)});
+    threat=null;
+    impact.knock("iron",2,0);
+    impact.play(145,32,.2,.19,"sine",0);
+    say("快，趁它还没站稳！");
+    use.hidden=true;
+  }
   function interact() {
-    if(use.hidden) return;
+    if(use.hidden || caughtUntil) return;
+    if(threat?.canPush && !(stage===1 && distance(player,{x:door[0],z:door[2]})<2.15)){
+      return push();
+    }
     if(stage===0){
       stage=1;
-      figure.visible=inspector.naturalWidth>0;
+      figure.visible=true;
       pass.visible=glint.visible=amber.visible=false;
       impact.knock("glass",0,.85);
-      say("票上写着我的名字。检票时间是明晚。");
+      say("票背写着：盯住检票员，它就不会走近。");
     } else if(stage===1) {
       stage=2;
       impact.knock("iron",1,.72);
@@ -339,7 +468,10 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     if(locked()) turn(e.movementX,e.movementY);
   });
   on(view,"pointerdown",e=>{
-    if(e.pointerType==="mouse") return captureMouse();
+    if(e.pointerType==="mouse"){
+      if(locked() && e.button===0 && threat?.canPush && !caughtUntil)return push();
+      return captureMouse();
+    }
     view.setPointerCapture(e.pointerId);
     drag={x:e.clientX,y:e.clientY,id:e.pointerId};
   });
@@ -376,7 +508,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     yaw+=axis("ArrowLeft","ArrowRight")*dt*1.8;
     pitch=clamp(pitch+axis("ArrowUp","ArrowDown")*dt*1.25,-1.27,1.27);
     const x=axis("KeyD","KeyA")+sx,z=axis("KeyS","KeyW")+sz;
-    const speed=dt*3.15/Math.max(1,Math.hypot(x,z));
+    const speed=caughtUntil ? 0 : dt*3.15/Math.max(1,Math.hypot(x,z));
     const prevX=player.x,prevZ=player.z;
     moveOnPlatform(player,(x*Math.cos(yaw)+z*Math.sin(yaw))*speed,
       (z*Math.cos(yaw)-x*Math.sin(yaw))*speed,opens===1);
@@ -388,11 +520,35 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     }
     camera.position.set(player.x,1.61+(reducedMotion.matches?0:.019*Math.sin(stride*7.48)),player.z);
     camera.rotation.set(pitch,yaw,0,"YXZ");
-    if(figure.visible && (player.z < -7.6 || stage===2)) {
-      figure.visible=false;
-      vanished=true;
-      impact.knock("glass",2,-.86);
-      say("刚才站在灯下的那个人，去哪儿了？");
+    if(caughtUntil && elapsed>=caughtUntil){
+      Object.assign(player,{x:-1.1,z:-2.4});
+      Object.assign(hunter,{x:.12,z:-10,stun:2.5,grab:0});
+      stage=1;opens=0;pitch=-.05;yaw=0;caughtUntil=0;reset();
+      for(const [panel,side] of sliders)panel.position.z=-11+side*.5;
+      say("车票还在手里。盯住它，靠近时推开它。");
+    }
+    if(figure.visible && !caughtUntil) {
+      threat=pursue(hunter,player,yaw,pitch,dt);
+      const {range,pan,step,caught}=threat;
+      figure.position.set(hunter.x,0,hunter.z);
+      figure.rotation.y=Math.atan2(player.x-hunter.x,player.z-hunter.z);
+      figure.userData.pose(elapsed,step,clamp((2.65-range)*.75,0,1),clamp(hunter.stun-2,0,1));
+      const volume=clamp(2.2/Math.max(1,range),.12,1);
+      foot+=step;
+      if(foot>.757){
+        foot-=.757;
+        impact.play(127,29,.27,.18*volume,"sine",pan);
+        impact.crack(.16,.09*volume,pan,790);
+      }
+      if(hunter.grab>0){
+        text("walk-line",threat.canPush?"推开它！":"它抓住你了！转身面对它！");
+        lineUntil=elapsed+.14;
+      }
+      if(caught){
+        caughtUntil=elapsed+1.75;
+        impact.knock("glass",2,pan);
+        say("“这张票，已经检过一次了。”");
+      }
     }
     if(stage===2) {
       opens=Math.min(1,opens+dt*.84);
@@ -402,7 +558,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       const pulse=.83+.17*Math.sin(elapsed*2.8);
       glint.material.opacity=pulse;
       const [light,sprite]=lights[2];
-      const dim=vanished ? .06 : 1-.67*Math.pow(.5+.5*Math.sin(elapsed*1.6),12);
+      const dim=caughtUntil ? .06 : 1-.67*Math.pow(.5+.5*Math.sin(elapsed*1.6),12);
       light.intensity=16*dim;
       sprite.material.opacity=.31*dim;
     }
@@ -416,8 +572,9 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     const hint=["找到长椅上的车票","去红灯下刷票",opens<1?"车门正在开启":"走进 07 号车厢"][stage];
     text("walk-task",hint+(near || (stage===2 && opens<1) ? "" : "　"+dir+" "+Math.ceil(dist)+" m"));
     if(elapsed>=lineUntil) text("walk-line","");
-    use.hidden=!near;
-    if(near)text("walk-use",["拾取车票","刷票","登车 · 进入剧情"][stage]);
+    use.hidden=!!caughtUntil || (!near && !threat?.canPush);
+    if(!use.hidden)text("walk-use",near ? ["拾取车票","刷票","登车 · 进入剧情"][stage] :
+      locked() ? "左键 / E　推开检票员" : "推开检票员");
     renderer.render(scene,camera);
   }
   function dispose(){

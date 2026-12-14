@@ -1456,6 +1456,7 @@ let exploration = null;
 $("explore").onclick = async event => {
   const button = $("explore");
   if (exploration || button.disabled) return;
+  impact.unlock();
   const previous = game.dataset.screen;
   button.disabled = true;
   $("menu").hidden = true;
