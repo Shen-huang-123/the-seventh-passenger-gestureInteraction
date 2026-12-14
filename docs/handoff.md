@@ -8,7 +8,7 @@
 
 站台与 07 号车厢共享场景和镜头。platform.mjs 的 stage 依次为 0 找票、1 刷票、2 开门、3 车内。门完全打开且 x 达到 4.12 后进入 stage 3，停止追逐、自动关门，moveOnPlatform 的 boarded 参数切换至 cabinBounds。车内沿 z 轴延伸，三处门厅比座位区宽。cabinStops 定义手机、点名册、隔门和红座，found 的低两位记录本次调查进度。车厢不写入剧情存档。吊环与车窗掠光遵循减少动态效果设置。
 
-车厢 phase 先为 first，查齐两处后首次开门进入 repeat，回到 23:47 的 07 号车厢。往前走触发停电换座进入 seat。取票根进入 hunt，listen 按实际位移判断脚步，听客靠近后连续静止 2.1 秒进入 clear，此时再开门才调用 leave(true)。被捕经过 caught 回到 seat，保留 found。nightPassengers 负责三名乘客与听客的模型及动作。
+车厢 phase 先为 first。进入站台时 carriageRoute 随机生成 2～4 轮无重复事件，编号对应 cabinStops 下标。3 红座听客必有，另外从 4 手印、5 蒙眼乘客、6 红吊环中抽取。查齐初始线索开门进入 repeat，round 由 -1 加到 0，每次进入 repeat 时推进一轮、时钟倒退一分钟。沿过道走触发停电换座进入 seat。手印靠 watchPane 判断注视，其余事件用互动键。红座取票根进入 hunt，listen 按实际位移判断脚步，听客靠近后连续静止 2.1 秒进入 clear。被捕经 caught 回到 seat，保留路线、轮次、found。仅最后一轮 clear 后开门调用 leave(true)。nightPassengers 负责三名乘客与听客的模型及动作。
 
 站台中距离追逐由 platform.mjs 的 approach 选择侧绕或假停冲刺，pursue 最后一个参数可注入随机源做分支测试。注视、遮挡、击退和登车会打断特殊动作。面具几何与制服 UV 依赖 inspector.png 的原始布局。站台用一张 512 像素阴影贴图处理检票员投影，灯光变化同时影响地面反光和手套色调。
 

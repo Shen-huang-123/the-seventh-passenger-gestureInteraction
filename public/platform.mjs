@@ -13,8 +13,27 @@ const cabinStops=[
   {x:5.96,z:-6.55,label:"座位上的手机",action:"接听电话",line:"听筒里传来我的声音：“别往前走。我刚从那扇门回来。”"},
   {x:3.87,z:-15.45,label:"遗落的点名册",action:"翻开点名册",line:"前六个名字都被划掉了。第七行，墨水还没干。是我的名字。"},
   {x:4.94,z:-19.82,label:"车厢尽头的门",action:"拉开隔门"},
-  {x:5.956,z:-9,label:"红色空座",action:"拿起座位上的票根"}
+  {x:5.956,z:-9,label:"红色空座",action:"拿起座位上的票根",intro:"他们换了座位。只有那张红椅子，谁也不肯坐。"},
+  {x:6.34,z:-13,label:"有手印的车窗",intro:"玻璃外面有只手。它在等我看它。",line:"我没眨眼。可玻璃里的我，闭上了眼睛。"},
+  {x:3.78,z:-9,label:"蒙眼乘客",action:"解下红布",intro:"他们都在看我。只有一个人的眼睛被蒙住了。",line:"红布下面没有眼睛。她把我的名字念了一遍。"},
+  {x:4.15,z:-15,label:"下垂的红吊环",action:"拉动吊环",intro:"车已经停了。怎么还有一只吊环在晃？",line:"广播响了：“下车一人。” 刚才坐在那里的乘客不见了。"}
 ];
+
+// Build once per run. Retrying a threat never deals a different carriage.
+export function carriageRoute(random=Math.random){
+  const length=2+Math.floor(random()*3);
+  const pool=[4,5,6],route=[3];
+  while(route.length<length){
+    const [id]=pool.splice(Math.floor(random()*pool.length),1);
+    route.splice(Math.floor(random()*(route.length+1)),0,id);
+  }
+  return route;
+}
+
+export function watchPane(focus,range,angle,pitch,dt){
+  return range<2.5 && Math.cos(angle)>.92 && Math.abs(pitch)<.43 ?
+    Math.min(1,focus+dt/1.25) : Math.max(0,focus-dt*1.5);
+}
 
 // The listener follows footsteps, never camera motion. It must reach the player
 // before silence counts, so standing still cannot skip the encounter offscreen.
@@ -226,8 +245,11 @@ function conductor(image,halo) {
     part(elbow,0,-.529,0,.205,.257,.12,s<0?177:870,s<0?388:534,115,143);
     const fingers=[];
     for(let i=-2;i<=2;i++){
-      const finger=part(elbow,i*.059,-.695+.014*i*i,.025,.046,.224-.017*i*i,.055,142,299,44,110);
-      finger.rotation.z=i*.175;
+      const thumb=i===-2*s;
+      const finger=part(elbow,i*.045,-.61+.011*i*i,.025,.045,thumb ? .104 : .153-.008*i*i,.051,142,299,44,110);
+      finger.rotation.z=i*(thumb ? .48 : .143);
+      const tip=part(finger,0,-1.37,.28,.81,1.55,.86,158,293,37,78);
+      tip.rotation.x=-.41;
       fingers.push(finger);
     }
     part(leg,0,-.256,0,.324,.72,.336,393,810,172,345);
@@ -408,24 +430,68 @@ function nightPassengers(scene,weather,halo){
     piece.position.set(x,y,z);piece.scale.set(w,h,d);
     parent.add(piece);return piece;
   }
+  const silk=new T.MeshStandardMaterial({color:0x9b1011,emissive:0x5d0502,roughness:.74});
+  const blindfold=new T.Mesh(new T.CylinderGeometry(.148,.14,.063,32),silk);
+  blindfold.scale.z=1.29;blindfold.position.set(0,.114,.018);
+  silk.bumpMap=coat.map;silk.bumpScale=.002;
+  const hair=black.clone();
+  hair.roughness=.68;
+  const porcelain=new T.SphereGeometry(1,42,30);
+  const v=porcelain.attributes.position;
+  for(let n=0;n<v.count;n++){
+    const x=v.getX(n),y=v.getY(n),z=v.getZ(n);
+    const ridge=Math.exp(-75*x*x-12*(y+.035)**2);
+    const socket=Math.exp(-24*(Math.abs(x)-.446)**2-40*(y-.22)**2);
+    const cheeks=Math.exp(-12*(Math.abs(x)-.58)**2-30*(y+.13)**2);
+    v.setXYZ(n,x*(1-.29*Math.max(0,-y)),y,z+Math.max(0,z)*(.203*ridge-.18*socket+.1*cheeks));
+  }
+  porcelain.computeVertexNormals();
   const riders=[-1,1,-1].map((side,i)=>{
     const body=new T.Group(),head=new T.Group();
     scene.add(body);body.add(head);
     body.visible=false;body.rotation.y=-side*Math.PI/2;
     body.position.set(4.94+side*1.19,.54,[-7.658,-9,-13][i]);
-    oval(body,coat,0,.33,0,.235,.417,.169).rotation.x=.16;
+    const jacket=coat.clone();
+    jacket.color.setHex([0x343b39,0x4e332c,0x243342][i]);
+    const chest=oval(body,jacket,0,.33,0,.235,.417,.169);
+    chest.rotation.x=.16;
+    oval(body,jacket,0,.573,.046,.287,.116,.142);
+    oval(body,black,0,.671,.057,.104,.103,.104);
+    for(let k=0;k<3;k++)oval(body,black,0,.261+k*.081,.163+k*.012,.014,.014,.009);
     for(const s of [-1,1]){
       oval(body,coat,s*.113,.063,.19,.105,.096,.296);
       oval(body,black,s*.113,-.18,.397,.081,.27,.08);
       oval(body,black,s*.113,-.429,.45,.086,.065,.143);
-      oval(body,coat,s*.212,.329,.146,.073,.29,.074).rotation.x=-.57;
-      oval(body,bone,s*.164,.133,.324,.046,.108,.034).rotation.x=-.74;
+      oval(body,black,s*.072,.54,.18,.038,.142,.019).rotation.z=-s*.42;
+      oval(body,jacket,s*.215,.447,.066,.082,.215,.084).rotation.x=-.25;
+      oval(body,jacket,s*.199,.25,.214,.068,.185,.07).rotation.x=-1.02;
+      oval(body,bone,s*.161,.161,.363,.046,.071,.031).rotation.x=-.91;
+      for(let k=0;k<4;k++)
+        oval(body,bone,s*(.126+.02*k),.115,.422,.009,.056-.004*k,.012).rotation.x=-.65;
     }
     head.position.set(0,.7,.067);
-    oval(head,black,0,.121,0,.151,.204,.143);
-    oval(head,bone,0,.084,.059,.113,.158,.113);
-    oval(head,black,0,.035,.164,.022,.045,.01);
-    for(const s of [-1,1])oval(head,black,s*.05,.117,.159,.033,.015,.013);
+    // Shape the fringe and longer locks from a continuous cap instead of beads.
+    const cap=new T.SphereGeometry(.15,64,20,0,Math.PI*2,0,Math.PI/2);
+    const locks=cap.attributes.position;
+    for(let k=0;k<locks.count;k++){
+      const x=locks.getX(k),y=locks.getY(k),z=locks.getZ(k);
+      const a=Math.atan2(x,z),edge=1-y/.15;
+      const front=T.MathUtils.smoothstep(z,.049,.128);
+      const cut=(.305+.08*i)*(1-front)+front*(.022+.042*Math.sin(4*a+i));
+      const strand=.007*Math.cos(23*a)+.004*Math.sin(11*a);
+      locks.setXYZ(k,x*(1+strand*4),.232+y*.59-edge**2*(cut+strand*2),z*1.09+.012);
+    }
+    cap.computeVertexNormals();
+    head.add(new T.Mesh(cap,hair));
+    oval(head,black,0,.111,0,.134,.17,.122);
+    oval(head,bone,0,.084,.059,.113,.158,.113).geometry=porcelain;
+    oval(head,black,0,.026,.161,.022+i*.006,.042-i*.013,.008);
+    for(const s of [-1,1]){
+      oval(head,black,s*.05,.117,.143,.032,.012,.016).rotation.z=s*.17;
+      oval(head,black,s*.052,.074,.156,.004,.038,.005).rotation.z=s*.09;
+    }
+    if(i===0)head.add(blindfold);
+    head.scale.set(1-i*.032,1+.048*i,1);
     return {body,head,side,original:body.position.z,changed:[-13.658,-9.658,-9][i]};
   });
   const root=new T.Group(),jaw=new T.Group();
@@ -436,40 +502,58 @@ function nightPassengers(scene,weather,halo){
   oval(root,coat,0,.58,-.19,.299,.323,.64).rotation.x=.37;
   oval(root,flesh,0,.87,.127,.151,.337,.154).rotation.x=.38;
   jaw.position.set(0,1.03,.268);
-  oval(jaw,bone,0,0,0,.219,.286,.197);
+  const skull=oval(jaw,bone,0,0,0,.219,.286,.197);
+  skull.geometry=new T.SphereGeometry(1,36,32);
+  const skullV=skull.geometry.attributes.position;
+  for(let n=0;n<skullV.count;n++){
+    const x=skullV.getX(n),y=skullV.getY(n),z=skullV.getZ(n);
+    const flute=.052*Math.cos(x*24+y*2)*Math.max(0,y+.23);
+    skullV.setXYZ(n,x*(1+.17*y),y,z*(1+flute));
+  }
+  skull.geometry.computeVertexNormals();
   oval(jaw,flesh,0,-.081,.154,.152,.22,.087);
   oval(jaw,black,0,-.081,.191,.128,.188,.066);
-  const legs=[];
+  const legs=[],ears=[];
+  const fang=new T.ConeGeometry(1,2,7);
   for(const side of [-1,1]){
-    oval(jaw,bone,side*.219,.078,0,.106,.239,.087).rotation.z=-side*.32;
-    oval(jaw,flesh,side*.235,.09,.052,.078,.17,.065).rotation.z=-side*.32;
-    oval(jaw,black,side*.222,.069,.102,.037,.096,.019).rotation.z=-side*.32;
+    const ear=new T.Group();jaw.add(ear);ears.push(ear);
+    ear.position.set(side*.218,.054,0);
+    oval(ear,bone,0,.03,0,.102,.239,.087);
+    oval(ear,flesh,0,.04,.052,.078,.17,.065);
+    oval(ear,black,0,.023,.102,.037,.096,.019);
+    for(let j=0;j<4;j++)
+      oval(root,bone,side*.218,.72-j*.053,.094-j*.16,.085,.143,.043).rotation.z=-side*.36;
     for(let n=-3;n<=3;n++){
-      oval(jaw,bone,n*.029,-.082+side*(.14-.007*n*n),.236,.011,.044+.014*Math.sin(n*5+side),.012).rotation.z=n*.12*side;
+      const tooth=oval(jaw,bone,n*.029,-.082+side*(.14-.007*n*n),.236,.014,.044+.014*Math.sin(n*5+side),.012);
+      tooth.geometry=fang;
+      tooth.rotation.z=(side===1?Math.PI:0)+n*.12*side;
     }
     for(let i=0;i<3;i++){
       const hinge=new T.Group();root.add(hinge);
       hinge.position.set(side*.21,.61,-.52+i*.399);
       oval(hinge,flesh,side*.186,.077,0,.242,.063,.071).rotation.z=side*.44;
+      oval(hinge,bone,side*.376,.143,0,.073,.072,.068);
       oval(hinge,bone,side*.376,-.191,0,.042,.385,.05).rotation.z=side*.087;
       oval(hinge,black,side*.345,-.536,.063,.069,.038,.143);
       legs.push({hinge,phase:i*Math.PI+side*Math.PI/2});
     }
   }
   let stride=0;
-  function animate(player,phase,beast,time,dt){
+  function animate(player,phase,beast,time,dt,event){
     const changed=phase!=="repeat";
+    blindfold.visible=phase==="seat" && event===5;
     for(const [i,{body,head,side,original,changed:seat}] of riders.entries()){
-      body.visible=phase!=="first";
+      body.visible=phase!=="first" && !(phase==="clear" && event===6 && i===0);
       if(!body.visible)continue;
-      body.position.z=changed?seat:original;
+      body.position.z=changed?(event===5 && side<0?riders[2-i].changed:seat):original;
       head.rotation.x=changed?-.08:1.04;
       head.rotation.z=changed?(i-1)*.56:.08;
       const look=Math.atan2(player.x-body.position.x,player.z-body.position.z);
       const a=look+side*Math.PI/2;
-      head.rotation.y=changed?clamp(Math.atan2(Math.sin(a),Math.cos(a)),-1.43,1.43):0;
+      const turn=changed?clamp(Math.atan2(Math.sin(a),Math.cos(a)),-1.43,1.43):0;
+      head.rotation.y=T.MathUtils.damp(head.rotation.y,turn,5+i,dt);
     }
-    root.visible=phase==="hunt" || phase==="caught" || (phase==="clear" && beast.fade<1.05);
+    root.visible=!!beast && (phase==="hunt" || phase==="caught" || (phase==="clear" && beast.fade<1.05));
     if(!root.visible)return;
     if(phase==="clear")beast.fade+=dt;
     stride+=dt*(beast.quiet?1.6:12);
@@ -482,6 +566,7 @@ function nightPassengers(scene,weather,halo){
     root.rotation.y=T.MathUtils.lerp(Math.atan2(player.x-beast.x,player.z-beast.z),Math.PI/2,tuck);
     jaw.position.y=1.03+.06*Math.sin(stride)+.21*Math.min(1,beast.quiet);
     jaw.rotation.z=.37*Math.sin(time*3.4);
+    ears.forEach((ear,i)=>ear.rotation.z=(i?1:-1)*(-.32-.32*Math.min(1,beast.quiet)+.08*Math.sin(7*time+i)));
     for(const {hinge,phase:offset} of legs)hinge.rotation.x=.59*Math.sin(stride+offset);
   }
   return animate;
@@ -773,14 +858,20 @@ function build(scene, inspector) {
   box(book.x,.557,book.z,.354,.046,.47,0x49251b);
   const page=sign("乘务点名册",.317,.414,book.x,.583,book.z,0,"#401f16","#dfc596");
   page.rotation.set(-Math.PI/2,0,-Math.PI/2);
-  const markers=cabinStops.map(({x,z},i)=>glow(x,i===2?2.31:.66,z+.04,.83,.68,
-    [0x8af6fc,0xffc368,0xff6731][i],.85));
+  const markers=cabinStops.map(({x,z},i)=>glow(x,[.66,.66,2.31,.66,1.77,1.23,1.73][i],z+.04,.83,.68,
+    [0x8af6fc,0xffc368,0xff6731,0xff6731,0xe1f5ff,0xff4226,0xff4822][i],.85));
   const signal=flat(0x74241c);
   box(4.94,2.32,-19.81,.42,.044,.053,signal);
   const stub=sign("07　已检",.277,.147,5.96,.544,-9,0,"#5e2118","#ffdea2");
   stub.rotation.set(-Math.PI/2,0,Math.PI/2);
   stub.visible=false;
-  const cabin={markers,signal,straps,pane,tunnel,stub,oddSeat,strip,cabinLights,
+  const cord=new T.Group();
+  const handle=new T.Mesh(new T.TorusGeometry(.113,.018,8,24),red);
+  handle.position.y=-.56;
+  const tie=new T.Mesh(cube,red);
+  tie.position.y=-.22;tie.scale.set(.03,.45,.026);
+  cord.position.set(4.15,2.31,-15);cord.add(tie,handle);scene.add(cord);
+  const cabin={markers,signal,straps,pane,tunnel,stub,oddSeat,strip,cabinLights,cord,
     animate:nightPassengers(scene,weather,halo)};
   const pass=sign("07   23:47",.39,.19,...ticket,0,"#451e0d","#ffe2aa");
   pass.rotation.set(-Math.PI*.39,.06,.28);
@@ -801,6 +892,10 @@ function build(scene, inspector) {
     c.filter="none";c.globalCompositeOperation="destination-out";
     for(let i=0;i<4200;i++)c.fillRect(Math.random()*256,Math.random()*384,2,5);
   });
+  cabin.print=new T.Mesh(new T.PlaneGeometry(.45,.65),new T.MeshBasicMaterial({
+    map:stain,transparent:true,depthWrite:false}));
+  cabin.print.rotation.y=-Math.PI/2;
+  cabin.print.position.set(6.34,1.74,-13);scene.add(cabin.print);
   const prints=[-.48,.43].map((offset,i)=>{
     const m=new T.Mesh(new T.PlaneGeometry(.29,.45),new T.MeshBasicMaterial({
       map:stain,transparent:true,depthWrite:false,opacity:0}));
@@ -849,6 +944,9 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
   let elapsed=0,stride=0,stage=0,opens=0,width=0,height=0,lineUntil=0;
   let found=0,boardedAt=0,nextRail=0;
   let phase="first",transition=null,beast=null,nextScratch=0;
+  const route=carriageRoute();
+  let round=-1,focus=0;
+  const lastRound=()=>round===route.length-1;
   const caption=document.querySelector(".walk-caption b");
   const platformTitle=caption.textContent;
   const text=(id,value)=>{if($(id).textContent!==value) $(id).textContent=value};
@@ -864,21 +962,34 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
   function changeCabin(next){
     phase=next;
     if(next==="repeat"){
+      round++;
+      focus=0;beast=null;
+      cabin.oddSeat.color.setHex(0x215351);
+      cabin.oddSeat.emissive.setHex(0);
+      cabin.stub.visible=false;
       Object.assign(player,{x:4.94,z:-3.24});
       yaw=0;pitch=-.08;reset();
-      caption.textContent="23:47　07 号车厢";
-      say("又是 07 号。刚才……这节车厢里有人吗？");
+      caption.textContent="23:"+(47-round)+"　07 号车厢";
+      say(["又是 07 号。刚才……这节车厢里有人吗？","车厢号没变。表又往回走了一分钟。","他们坐回去了。连低头的角度都没变。","这一次，门后还能是这里吗？"][round]);
     }else if(next==="seat"){
       if(beast){
         Object.assign(player,{x:4.94,z:-7.74});
         yaw=0;pitch=-.08;reset();beast=null;
         say("它听得见脚步。拿到票根后，停下，别动。");
-      }else say("他们换了座位。只有那张红椅子，谁也不肯坐。");
-      cabin.oddSeat.color.setHex(0xad2018);
-      cabin.oddSeat.emissive.setHex(0x581409);
-      cabin.stub.visible=true;
+      }else say(cabinStops[route[round]].intro);
+      if(route[round]===3){
+        cabin.oddSeat.color.setHex(0xad2018);
+        cabin.oddSeat.emissive.setHex(0x581409);
+        cabin.stub.visible=true;
+      }
       impact.knock("glass",2,.66);
     }
+  }
+  function resolveAnomaly(id){
+    phase="clear";
+    say(cabinStops[id].line);
+    impact.knock(id===4?"glass":id===5?"hand":"iron",2,0);
+    use.hidden=true;
   }
   function push(){
     shoveAt=elapsed;
@@ -908,13 +1019,15 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       impact.knock("iron",1,.72);
       say("广播里，是我自己的声音。『别让第七个人上车。』");
     } else if(stage===3){
-      const id=phase==="seat"?3:cabinGoal(player,found,yaw);
+      const id=phase==="seat"?route[round]:cabinGoal(player,found,yaw);
       if(distance(player,cabinStops[id])>1.84)return;
       if(id===2){
-        if(phase==="clear")return leave(true);
-        if(phase==="first")darken("repeat");
+        if(phase==="clear" && lastRound())return leave(true);
+        if(phase==="first" || phase==="clear")darken("repeat");
         return;
       }
+      if(id===4)return;
+      if(id===5 || id===6)return resolveAnomaly(id);
       if(id===3){
         phase="hunt";cabin.stub.visible=false;use.hidden=true;
         beast={x:4.94,z:-16.8,alert:false,quiet:0,fade:0};
@@ -1135,7 +1248,14 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
         }
         if(t>=1){transition=null;view.style.removeProperty("opacity")}
       }
-      cabin.animate(player,phase,beast,elapsed,dt);
+      const event=route[round];
+      if(phase==="seat" && event===4 && !transition){
+        const glass=cabinStops[4];
+        const angle=Math.atan2(glass.x-player.x,player.z-glass.z)+yaw;
+        focus=watchPane(focus,distance(player,glass),angle,pitch,dt);
+        if(focus===1)resolveAnomaly(4);
+      }
+      cabin.animate(player,phase,beast,elapsed,dt,event);
       if(opens>0 && age>.31){
         opens=Math.max(0,opens-dt*1.14);
         if(opens===0){
@@ -1143,20 +1263,24 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
           impact.knock("iron",2,-Math.cos(yaw));
         }
       }
-      if(elapsed>=nextRail && !transition && phase!=="hunt"){
+      if(elapsed>=nextRail && !transition && phase!=="hunt" && !(event===6 && phase==="seat")){
         nextRail=elapsed+1.37;
         impact.play(59,32,.64,.083,"sine",0);
         impact.crack(.17,.037,.28,480);
       }
-      const rolling=reducedMotion.matches ? 0 : T.MathUtils.smoothstep(age,1.4,4.6);
+      const rolling=reducedMotion.matches || (event===6 && phase==="seat") ? 0 : T.MathUtils.smoothstep(age,1.4,4.6);
       cabin.straps.forEach((rail,i)=>rail.rotation.z=.148*rolling*Math.sin(age*2.3+i*.26));
       cabin.tunnel.offset.x=age*.53;
       cabin.pane.emissiveIntensity=.68*rolling;
     }
+    cabin.print.visible=phase==="seat" && route[round]===4;
+    cabin.print.material.opacity=1-.78*focus;
+    cabin.cord.visible=phase==="seat" && route[round]===6;
+    cabin.cord.rotation.z=reducedMotion.matches ? 0 : .42*Math.sin(elapsed*4);
     const unlocked=found===3 && (phase==="first" || phase==="clear");
     cabin.markers.forEach((m,i)=>{
-      m.visible=stage===3 && (i===3 ? phase==="seat" : i===2 ? unlocked : !(found & (1<<i)));
-      m.material.opacity=reducedMotion.matches ? .8 : .76+.2*Math.sin(elapsed*3+i);
+      m.visible=stage===3 && (i>=3 ? phase==="seat" && i===route[round] : i===2 ? unlocked : !(found & (1<<i)));
+      m.material.opacity=(reducedMotion.matches ? .8 : .76+.2*Math.sin(elapsed*3+i))*(i===4 ? .32 : 1);
     });
     cabin.signal.color.setHex(unlocked?0xff8f49:0x74241c);
     if(stage>=2) {
@@ -1196,7 +1320,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
         if(!still)m.position.y=1.89-.26*T.MathUtils.smoothstep(t,1,3);
       });
     }
-    const id=phase==="seat" || phase==="repeat"?3:cabinGoal(player,found,yaw);
+    const id=phase==="seat" || phase==="repeat"?route[round]:cabinGoal(player,found,yaw);
     const stop=cabinStops[id];
     const goal=stage===3 ? [stop.x,0,stop.z] : stage===2 && Math.abs(player.z+11)<.71 ? [4.94,0,-11] : stage ? door : ticket;
     const dx=goal[0]-player.x,dz=goal[2]-player.z;
@@ -1206,8 +1330,9 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     const near=stage===0 ? dist<1.95 && player.x>-2.9 :
       stage===1 ? dist<2.15 : stage===3 && dist<=1.84 && !transition &&
         (phase==="first" || phase==="seat" || phase==="clear");
-    const cabinHint=phase==="repeat"?"沿过道靠近乘客":phase==="seat"?"调查红色空座":
-      phase==="clear"?"带票根离开 07 号车厢":(id===2?"前往":found?"调查 1/2 · ":"调查 0/2 · ")+stop.label;
+    const cabinHint=phase==="repeat"?"沿过道靠近乘客":phase==="seat"?
+      (id===4?(focus>0?"继续注视手印":"靠近并注视车窗手印"):"调查"+stop.label):
+      phase==="clear"?(lastRound()?"离开 07 号车厢":"再次穿过隔门"):(id===2?"前往":found?"调查 1/2 · ":"调查 0/2 · ")+stop.label;
     const hint=["找到长椅上的车票","去红灯下刷票",opens<1?"车门正在开启":"走进 07 号车厢",
       cabinHint][stage];
     const guidance=near ? (phase==="seat"?"　"+dir:"") :
@@ -1216,8 +1341,8 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       (beast.quiet?"保持静止 · 等它离开":"听客正在靠近 · 停止移动"):hint+guidance);
     if(elapsed>=lineUntil) text("walk-line","");
     const grip=!!threat?.gripping;
-    use.hidden=!!caughtUntil || (!grip && !near && !threat?.canPush);
-    if(!use.hidden)text("walk-use",grip ? (locked()?"按住左键或 E 挣脱":"按住挣脱") : near ? ["拾取车票","刷票","",phase==="clear"?"拉开隔门 · 进入剧情":stop.action][stage] :
+    use.hidden=!!caughtUntil || id===4 || (!grip && !near && !threat?.canPush);
+    if(!use.hidden)text("walk-use",grip ? (locked()?"按住左键或 E 挣脱":"按住挣脱") : near ? ["拾取车票","刷票","",phase==="clear" && lastRound()?"拉开隔门 · 进入剧情":stop.action][stage] :
       locked() ? "左键 / E　推开检票员" : "推开检票员");
     use.classList.toggle("resist",grip);
     use.style.setProperty("--effort",effort.toFixed(3));

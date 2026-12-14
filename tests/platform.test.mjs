@@ -1,6 +1,32 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {moveOnPlatform,pursue,resist,cabinGoal,listen} from "../public/platform.mjs";
+import {moveOnPlatform,pursue,resist,cabinGoal,listen,carriageRoute,watchPane} from "../public/platform.mjs";
+
+test("每局抽取二至四轮，事件不重复，听客可出现在任一轮",()=>{
+  const permutations=new Set();
+  let seed=19;
+  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32);
+  for(let i=0;i<2000;i++){
+    const route=carriageRoute(random);
+    assert.ok(route.length>=2 && route.length<=4);
+    assert.ok(route.includes(3));
+    assert.ok(route.every(id=>[3,4,5,6].includes(id)));
+    assert.equal(new Set(route).size,route.length);
+    permutations.add(route.join(""));
+  }
+  assert.equal(permutations.size,6+18+24);
+});
+
+test("手印需要在近处注视，背对、低头和远离会丢失进度",()=>{
+  for(const fps of [20,60,120]){
+    let focus=0;
+    for(let i=0;i<fps;i++)focus=watchPane(focus,1.6,0,0,1/fps);
+    assert.ok(Math.abs(focus-.8)<.001);
+    for(const [dist,yaw,pitch] of [[3,0,0],[1,Math.PI,0],[1,0,.7]])
+      assert.ok(watchPane(focus,dist,yaw,pitch,.05)<focus);
+    assert.equal(watchPane(focus,1.6,0,0,.3),1);
+  }
+});
 
 test("听客必须先靠近，玩家原地转头不影响静止脱险",()=>{
   for(const fps of [20,60,120]){
