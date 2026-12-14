@@ -1,6 +1,34 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {moveOnPlatform,pursue,resist,cabinGoal} from "../public/platform.mjs";
+import {moveOnPlatform,pursue,resist,cabinGoal,listen} from "../public/platform.mjs";
+
+test("听客必须先靠近，玩家原地转头不影响静止脱险",()=>{
+  for(const fps of [20,60,120]){
+    const beast={x:4.94,z:-16.8,alert:false,quiet:0},p={x:4.94,z:-8};
+    let outcome;
+    for(let i=0;i<fps*5;i++){
+      p.yaw=i/fps;
+      outcome=listen(beast,p,false,1/fps);
+      if(i<fps)assert.equal(beast.quiet,0);
+      if(outcome!=="hunt")break;
+    }
+    assert.equal(outcome,"clear");
+    assert.ok(beast.quiet>=2.1);
+  }
+});
+
+test("移动打断静止计时，持续跑动会被听客追上",()=>{
+  const beast={x:4.94,z:-11,alert:true,quiet:1.5},p={x:4.94,z:-9};
+  assert.equal(listen(beast,p,true,.05),"hunt");
+  assert.equal(beast.quiet,0);
+  let outcome;
+  for(let i=0;i<20;i++){
+    p.z-=.1;
+    outcome=listen(beast,p,true,.05);
+    if(outcome==="caught")break;
+  }
+  assert.equal(outcome,"caught");
+});
 
 test("假停只预警一次，视线能打断随后冲刺，冷却期间恢复正常追赶",()=>{
   const h={x:0,z:-6,grab:0,stun:0},p={x:0,z:0};
