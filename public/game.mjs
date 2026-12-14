@@ -1,5 +1,5 @@
 import { readCheckpoint, achievements, CAMPAIGN_DIFFICULTIES, createCombat, crawlerSurging, punch, punchTarget, shockwave, tick, trainDoorThreat, upcomingDoor, MAX_ENERGY, WAVE_COUNT, endings, resolveEnding, startInspection, dodge } from "./combat.mjs";
-import { GestureInput, RescueGesture, LeanTracker } from "./gestures.mjs";
+import { desktopCameras, GestureInput, RescueGesture, LeanTracker } from "./gestures.mjs";
 import { STEP_RECOVERY } from "./combat.mjs";
 import { ImpactFeedback, drawPressure, PRESSURE_MS, CHARGE_MS } from "./impact.mjs";
 import { drawStationMist, stationBackdrop, stationHorizon } from "./station.mjs";
@@ -18,12 +18,13 @@ const preview = $("camera").parentElement;
 const title = $("menu").querySelector("h1");
 const gauges = document.querySelector(".gauges");
 const systemMotion = matchMedia("(prefers-reduced-motion: reduce)");
-const prefs = { motion: false, voice: 100, effects: 100 };
+const prefs = { camera: "", motion: false, voice: 100, effects: 100 };
 let save = null, storageError = false;
 const badges = new Set();
 try {
   save = readCheckpoint(localStorage.getItem("passenger-run"));
   const settings = JSON.parse(localStorage.getItem("passenger-prefs") || "{}");
+  if (typeof settings.camera === "string") prefs.camera = settings.camera;
   prefs.motion = settings.motion === true;
   for (const key of ["voice", "effects"]) {
     if (Number.isFinite(settings[key])) prefs[key] = Math.min(100, Math.max(0, settings[key]));
@@ -946,7 +947,7 @@ $("camera-reconnect").onclick = async () => {
   reconnect.disabled = manual.disabled = leave.disabled = true;
   setText("camera-recovery-note", "正在重新连接摄像头…");
   try {
-    input = await GestureInput.open($("camera"), $("guide"), message => setText("camera-recovery-note", message));
+    input = await GestureInput.open($("camera"), $("guide"), message => setText("camera-recovery-note", message), prefs.camera);
     mode = interruptedMode;
     interruptedMode = null;
     preview.hidden = false;
@@ -1271,6 +1272,47 @@ $("load-camera").onclick = () => loadJourney(true);
 $("journey-back").onclick = () => $("journey").close();
 
 const options = $("preferences");
+const cameraChoice = $("camera-choice");
+const desktop = location.protocol === "passenger:";
+let cameraListVersion = 0;
+async function refreshCameras() {
+  if (!desktop) return;
+  const version = ++cameraListVersion;
+  let list;
+  try {
+    list = desktopCameras(await navigator.mediaDevices.enumerateDevices());
+  } catch {
+    if (version !== cameraListVersion) return;
+    setText("camera-hint", "无法读取设备，请检查系统摄像头权限。");
+    setText("camera-mode-note", "无法读取摄像头");
+    cameraChoice.disabled = true;
+    return;
+  }
+  if (version !== cameraListVersion) return;
+  const selected = prefs.camera ? list.find(item => item.deviceId === prefs.camera) : list[0];
+  const missing = prefs.camera && !selected;
+  const name = selected?.label.replace(/ *\([a-f0-9]{4}:[a-f0-9]{4}\)$/i, "") || (missing ? "所选摄像头已断开" : "未发现电脑摄像头");
+  cameraChoice.replaceChildren(new Option("自动 · " + (list[0]?.label || "未发现设备"), ""),
+    ...list.map(item => new Option(item.label, item.deviceId)));
+  if (missing) cameraChoice.add(new Option("所选摄像头已断开", prefs.camera));
+  cameraChoice.value = prefs.camera;
+  cameraChoice.disabled = !list.length && !missing;
+  setText("camera-mode-note", name);
+  $("camera-mode-note").title = selected?.label || name;
+  setText("camera-hint", missing ? "请接回设备或重新选择。游戏不会自动换用其他摄像头。" :
+    !selected ? "请接入电脑摄像头，也可以选择键盘模式。" :
+    "下次连接时生效。自动模式优先使用内置摄像头。");
+}
+if (desktop) {
+  $("camera-setting").hidden = false;
+  cameraChoice.onchange = () => {
+    prefs.camera = cameraChoice.value;
+    store("passenger-prefs", prefs);
+    refreshCameras();
+  };
+  navigator.mediaDevices?.addEventListener("devicechange", refreshCameras);
+  refreshCameras();
+}
 function renderSettings() {
   for (const [id, value] of [["score", musicVolume.value], ["voice", prefs.voice], ["effects", prefs.effects]]) {
     const slider = $(id + "-level");
@@ -1283,6 +1325,7 @@ function renderSettings() {
 }
 $("options").onclick = $("pause-options").onclick = () => {
   renderSettings();
+  refreshCameras();
   const list = achievements(clearedChapters, discovered, badges);
   setText("badge-count", "本地成就　" + list.filter(item => item[2]).length + " / " + list.length);
   $("badges").replaceChildren(...list.map(([name, hint, unlocked]) => {
@@ -1322,7 +1365,8 @@ $("score-level").oninput = event => {
   renderSettings();
 };
 $("defaults").onclick = () => {
-  Object.assign(prefs, { motion: false, voice: 100, effects: 100 });
+  Object.assign(prefs, { camera: "", motion: false, voice: 100, effects: 100 });
+  refreshCameras();
   if (!musicEnabled) $("prefs-music").click();
   if (!voiceEnabled) options.querySelector("[data-voice]").click();
   musicVolume.value = 52;
@@ -1418,7 +1462,7 @@ async function openCamera(retryEntry = null) {
   $("start").disabled = $("keyboard").disabled = $("retry-level").disabled = true;
   $("status").textContent = "等待摄像头权限…";
   try {
-    input = await GestureInput.open($("camera"), $("guide"), message => $("status").textContent = message);
+    input = await GestureInput.open($("camera"), $("guide"), message => $("status").textContent = message, prefs.camera);
     if (selectedChapter === null) begin("practice", 0, false, false, state.route.evidence);
     else {
       if (retryEntry) Object.assign(state, retryEntry);
@@ -1629,7 +1673,7 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("pagehide", () => { input?.stop(); input = null; });
 window.addEventListener("keydown", event => {
-  if (game.dataset.screen === "platform") return;
+  if (game.dataset.screen === "platform" || event.target === cameraChoice) return;
   if (scare || $("investigation").open || event.defaultPrevented) return;
   const dialog = options.open ? options : document.querySelector("dialog[open]");
   const menu = dialog || (!$("menu").hidden && $("menu"));

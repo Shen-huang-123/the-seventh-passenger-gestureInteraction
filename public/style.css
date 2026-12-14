@@ -1071,6 +1071,10 @@ body:has(dialog[open]) .menu-sound { visibility: hidden; }
   gap: 6vw;
 }
 #preferences, #journey { background-color: #04090b84; }
+body:has(#camera-setting:not([hidden])) #camera-mode-note { max-width: min(29vw, 260px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+#camera-choice { display: block; width: 100%; margin-top: 8px; padding: 9px; font: inherit; color: #e7dfd1; background: #101918; border: 1px solid #67736d; }
+#camera-choice:focus-visible { outline: 1px solid #d7ab8d; }
+#camera-hint { color: #aabcb8; font-size: .83rem; margin: -4px 0 20px; }
 #preferences section { min-width: 0; }
 #preferences label { display: block; font-size: .95rem; margin-bottom: 16px; }
 #preferences output { float: right; font-variant-numeric: tabular-nums; }

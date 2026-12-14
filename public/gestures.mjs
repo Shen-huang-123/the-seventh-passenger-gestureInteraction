@@ -225,23 +225,31 @@ export class PunchTracker {
 
 // Electron may put a paired phone before the laptop webcam. Never ask for
 // the default stream to discover labels: that would activate the phone.
-export async function cameraConstraints(media,desktop){
+export function desktopCameras(devices){
+  const builtIn=/integrated|built[ -]?in|internal camera|内置|集成/i;
+  const external=/\([a-f0-9]{4}:[a-f0-9]{4}\)|\busb\b|webcam/i;
+  const excluded=/虚拟|手机|virtual|phone|android|droidcam|iriun|epoccam|camo studio|obs camera|\bir camera\b|红外/i;
+  return devices.filter(({kind,label,deviceId})=>
+    kind==="videoinput" && deviceId && deviceId!=="default" && !excluded.test(label) &&
+    (builtIn.test(label) || external.test(label)))
+    .sort((a,b)=>Number(builtIn.test(b.label))-Number(builtIn.test(a.label)));
+}
+
+export async function cameraConstraints(media,desktop,preferred=""){
   const video={width:{ideal:640},height:{ideal:480},frameRate:{ideal:60}};
   if(!desktop)return {audio:false,video:{...video,facingMode:"user"}};
-  const cameras=(await media.enumerateDevices()).filter(({kind,label,deviceId})=>
-    kind==="videoinput" && deviceId && deviceId!=="default" &&
-    !/虚拟|手机|virtual|phone|android|droidcam|iriun|epoccam|camo studio|obs camera|\bir camera\b|红外/i.test(label));
-  const camera=cameras.find(({label})=>/integrated|built[ -]?in|internal camera|内置|集成/i.test(label))
-    ?? cameras.find(({label})=>/\([a-f0-9]{4}:[a-f0-9]{4}\)|\busb\b|webcam/i.test(label));
+  const cameras=desktopCameras(await media.enumerateDevices());
+  const camera=preferred ? cameras.find(item=>item.deviceId===preferred) : cameras[0];
+  if(preferred && !camera)throw new DOMException("所选摄像头已断开。请重新接入，或在设置中选择其他摄像头。","DesktopCameraError");
   if(!camera)throw new DOMException("未找到电脑内置或 USB 摄像头。请检查设备，或使用键盘模式。","DesktopCameraError");
   return {audio:false,video:{...video,deviceId:{exact:camera.deviceId}}};
 }
 
 export class GestureInput {
-  static async open(video, guide, onStatus) {
+  static async open(video, guide, onStatus, preferred="") {
     if (!navigator.mediaDevices?.getUserMedia) throw Error("请从本机启动地址打开游戏。");
     const media=navigator.mediaDevices;
-    const constraints=await cameraConstraints(media,location.protocol==="passenger:");
+    const constraints=await cameraConstraints(media,location.protocol==="passenger:",preferred);
     const stream=await media.getUserMedia(constraints);
     let hand;
     let face;
