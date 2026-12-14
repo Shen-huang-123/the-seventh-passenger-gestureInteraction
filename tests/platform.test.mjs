@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {litFace,inspectTarget,moveOnPlatform,pursue,resist,cabinGoal,listen,carriageRoute,watchPane,footPath,legAngles,balanceAt} from "../public/platform.mjs";
+import {windowGaze,litFace,inspectTarget,moveOnPlatform,pursue,resist,cabinGoal,listen,carriageRoute,watchPane,footPath,legAngles,balanceAt} from "../public/platform.mjs";
 
 test("推开分两步退后，不穿过立柱，退距不随帧率变化",()=>{
   assert.equal(balanceAt(0).travel,0);
@@ -282,4 +282,18 @@ test("听客潜伏时不追击，持续照脸只减速一次，静止依然脱�
   let result="hunt";
   for(let i=0;i<80 && result==="hunt";i++)result=listen(beast,player,false,.05,true);
   assert.equal(result,"clear");
+});
+
+test("空车窗倒影需要持续注视，转身或走远时消退进度回落，消失后不再出现",()=>{
+  const player={x:4.95,z:-7},front=-Math.PI/2;
+  assert.equal(windowGaze(0,player,0,0,.05),0);
+  assert.equal(windowGaze(0,player,front,-.9,.05),0);
+  assert.ok(windowGaze(.5,{x:4.95,z:-14},front,0,.05)<.5);
+  assert.ok(windowGaze(.5,player,0,0,.05)<.5);
+  for(const fps of [30,60,120]){
+    let time=0;
+    for(let i=0;i<fps*1.7;i++)time=windowGaze(time,player,front,0,1/fps);
+    assert.equal(time,1.6);
+    assert.equal(windowGaze(time,player,0,0,.05),1.6);
+  }
 });

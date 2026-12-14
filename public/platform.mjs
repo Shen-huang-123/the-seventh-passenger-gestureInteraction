@@ -554,6 +554,15 @@ function tiles(wall) {
   });
 }
 
+// The phantom only inhabits the empty carriage. A sustained look dispels it.
+export function windowGaze(seconds,player,yaw,pitch,dt){
+  const dx=7.02-player.x,dz=-7-player.z;
+  const distance=Math.hypot(dx,dz);
+  const facing=-(dx*Math.sin(yaw)+dz*Math.cos(yaw))*Math.cos(pitch)/distance;
+  if(seconds>=1.6)return 1.6;
+  return clamp(seconds+dt*(distance<3.9 && facing>.958 ? 1 : -1.8),0,1.6);
+}
+
 function nightPassengers(scene,weather,halo){
   const ball=new T.SphereGeometry(1,16,12);
   const coat=new T.MeshStandardMaterial({color:0x222a2b,roughness:.91});
@@ -589,7 +598,7 @@ function nightPassengers(scene,weather,halo){
   hair.map=hair.bumpMap=fibers;hair.bumpScale=.0008;
   hair.color.setHex(0x251c18);hair.side=T.DoubleSide;
   const skin=new T.MeshStandardMaterial({map:atlas,bumpMap:atlas,bumpScale:.0012,
-    roughness:.68,emissiveMap:atlas,emissive:0x999493});
+    roughness:.76,emissiveMap:atlas,emissive:0x706e6b});
   const tailoring=new T.SphereGeometry(1,36,36);
   const clothV=tailoring.attributes.position;
   for(let n=0;n<clothV.count;n++){
@@ -618,6 +627,67 @@ function nightPassengers(scene,weather,halo){
     geo.computeVertexNormals();
     return geo;
   }
+  // Project the portrait onto the near surface of the pane from the eye
+  // point, preserving depth parallax without a second scene render.
+  const ghost=new T.Mesh(portrait(1),new T.ShaderMaterial({
+    uniforms:{portraitMap:{value:atlas},strength:{value:0}},
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`
+      varying vec2 tex;
+      varying vec3 localPos;
+      varying vec2 pane;
+      void main(){
+        tex=vec2(1.5-uv.x,uv.y);
+        localPos=position;
+        vec3 world=(modelMatrix*vec4(position,1.)).xyz;
+        vec3 ray=world-cameraPosition;
+        vec3 hit=cameraPosition+ray*((6.352-cameraPosition.x)/max(.01,ray.x));
+        pane=hit.zy-vec2(-7.,1.77);
+        gl_Position=projectionMatrix*viewMatrix*vec4(hit,1.);
+      }`,
+    fragmentShader:`
+      uniform sampler2D portraitMap;
+      uniform float strength;
+      varying vec2 tex;
+      varying vec3 localPos;
+      varying vec2 pane;
+      void main(){
+        float edge=1.-smoothstep(.83,1.,max(abs(pane.x)/.91,abs(pane.y)/.57));
+        float mask=smoothstep(.32,.84,localPos.z)*edge;
+        vec3 face=texture2D(portraitMap,tex).rgb;
+        gl_FragColor=vec4(face*vec3(.55,.79,.77),strength*mask);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  }));
+  const silhouette=new T.Mesh(new T.PlaneGeometry(5,6),new T.ShaderMaterial({
+    uniforms:ghost.material.uniforms,vertexShader:ghost.material.vertexShader,
+    transparent:true,depthWrite:false,
+    fragmentShader:`
+      varying vec3 localPos;
+      varying vec2 pane;
+      uniform float strength;
+      void main(){
+        vec2 p=localPos.xy-vec2(0.,.98);
+        float hair=length((p-vec2(.04,.13))*vec2(.97,.91));
+        float neck=length((p+vec2(0.,1.))*vec2(1.77,1.34));
+        float coat=length((p+vec2(.11,2.42))*vec2(.44,.91));
+        float shadow=1.-smoothstep(.78,1.13,min(hair,min(neck,coat)));
+        float edge=1.-smoothstep(.83,1.,max(abs(pane.x)/.91,abs(pane.y)/.57));
+        gl_FragColor=vec4(.023,.036,.041,strength*edge*shadow*smoothstep(-3.,-1.5,p.y));
+      }`
+  }));
+  silhouette.position.set(0,-.98,-.18);
+  silhouette.frustumCulled=false;
+  ghost.add(silhouette);
+  ghost.renderOrder=1;
+  ghost.position.set(7.02,1.62,-7);
+  ghost.rotation.order="YXZ";
+  ghost.scale.set(.148,.209,.149);
+  ghost.frustumCulled=false;
+  ghost.visible=false;
+  scene.add(ghost);
+  let stared=0;
   const riders=[-1,1,-1].map((side,i)=>{
     const body=new T.Group(),head=new T.Group();
     scene.add(body);body.add(head);
@@ -677,7 +747,7 @@ function nightPassengers(scene,weather,halo){
     if(i===0)head.add(blindfold);
     head.scale.set(1-i*.032,1+.048*i,1);
     body.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true});
-    return {body,head,side,chest,shoulders,hands,baseUV,eyes,uv,proximity:0,
+    return {body,head,side,chest,shoulders,hands,baseUV,eyes,uv,proximity:0,gaze:0,blinkAt:2+i*1.13,
       original:body.position.z,changed:[-13.658,-9.658,-9][i]};
   });
   const root=new T.Group(),jaw=new T.Group();
@@ -693,7 +763,9 @@ function nightPassengers(scene,weather,halo){
   const skullV=skull.geometry.attributes.position;
   for(let n=0;n<skullV.count;n++){
     const x=skullV.getX(n),y=skullV.getY(n),z=skullV.getZ(n);
-    const flute=.052*Math.cos(x*24+y*2)*Math.max(0,y+.23);
+    const fold=Math.abs(x)-.48+.27*y;
+    const ridge=.096*Math.exp(-((fold/.11)**2))-.071*Math.exp(-(((fold+.14)/.081)**2));
+    const flute=(.033*Math.cos(x*24+y*2)+ridge)*Math.max(0,y+.23);
     skullV.setXYZ(n,x*(1+.17*y),y,z*(1+flute));
   }
   skull.geometry.computeVertexNormals();
@@ -715,6 +787,12 @@ function nightPassengers(scene,weather,halo){
   sinew.map=sinew.bumpMap=bone.map;
   sinew.roughness=.57;
   sinew.color.setHex(0x9d6954);
+  const gum=flesh.clone();
+  gum.color.setHex(0x74362b);
+  gum.roughness=.27;
+  const enamel=bone.clone();
+  enamel.roughness=.32;
+  enamel.color.setHex(0xc6ac83);
   for(const side of [-1,1]){
     const ear=new T.Group();jaw.add(ear);ears.push(ear);
     ear.position.set(side*.218,.054,0);
@@ -724,7 +802,12 @@ function nightPassengers(scene,weather,halo){
     for(let j=0;j<4;j++)
       oval(root,bone,side*.218,.72-j*.053,.094-j*.16,.085,.143,.043).rotation.z=-side*.36;
     for(let n=-3;n<=3;n++){
-      const tooth=oval(maw,bone,n*.029,side*(.14-.007*n*n),.236,.014,.044+.014*Math.sin(n*5+side),.012);
+      const depth=.251-.0033*n*n;
+      const socket=side*(.142-.006*n*n);
+      const irregular=Math.sin(n*5+side);
+      oval(maw,gum,n*.029,socket,depth-.014,.023,.027,.021);
+      const tooth=oval(maw,enamel,n*.029,socket-side*.017,depth,.012,.041+.013*irregular,.011);
+      tooth.rotation.x=side*(.15+.16*irregular);
       tooth.geometry=fang;
       tooth.rotation.z=(side===1?Math.PI:0)+n*.12*side;
     }
@@ -742,7 +825,17 @@ function nightPassengers(scene,weather,halo){
   const vertical=new T.Vector3(0,1,0),axis=new T.Vector3();
   root.traverse(m=>{if(m.isMesh && m!==shadow)m.castShadow=m.receiveShadow=true});
   let stride=0,awake=0,lastZ=null,pace=0;
-  function animate(player,phase,beast,time,dt,event){
+  function animate(player,phase,beast,time,dt,event,yaw,pitch,lit,still){
+    ghost.visible=false;
+    if(phase==="first" && stared<1.6){
+      stared=windowGaze(stared,player,yaw,pitch,dt);
+      const fade=1-T.MathUtils.smoothstep(stared,.82,1.6);
+      const falloff=1-T.MathUtils.smoothstep(Math.abs(player.z+7),1.7,3.5);
+      ghost.material.uniforms.strength.value=fade*falloff*(lit ? .23 : .51);
+      ghost.rotation.y=-Math.PI/2+clamp(Math.atan2(player.z+7,7.02-player.x),-.68,.68);
+      ghost.rotation.z=still ? -.12 : -.12+.08*Math.sin(time*.86);
+      ghost.visible=fade*falloff>0;
+    }
     const changed=phase!=="repeat";
     awake=changed?awake+dt:0;
     blindfold.visible=phase==="seat" && event===5;
@@ -776,11 +869,14 @@ function nightPassengers(scene,weather,halo){
       const a=look+side*Math.PI/2;
       const turn=changed?clamp(Math.atan2(Math.sin(a),Math.cos(a)),-1.34,1.34):0;
       const attention=i===2?1:1-T.MathUtils.smoothstep(range,3.9,6.8);
-      head.rotation.y=T.MathUtils.damp(head.rotation.y,lift*turn*attention,4.1+i,dt);
-      const glance=clamp(turn-head.rotation.y,-.4,.4)*.021;
-      const blink=Math.pow(Math.max(0,Math.cos(time*(1.16+.17*i)+i*1.7)),380);
+      const target=lift*turn*attention;
+      rider.gaze=T.MathUtils.damp(rider.gaze,target,21+i,dt);
+      head.rotation.y=T.MathUtils.damp(head.rotation.y,rider.gaze*.88,3.7+i,dt);
+      const glance=clamp(rider.gaze-head.rotation.y,-.38,.38)*.019;
+      if(time>rider.blinkAt+.19)rider.blinkAt=time+2.65+Math.random()*3.8;
+      const blink=Math.sin(Math.PI*clamp((time-rider.blinkAt)/.19,0,1))**2;
       for(const [j,weight] of eyes){
-        uv.setXY(j,baseUV[j*2]-glance*weight,baseUV[j*2+1]+blink*weight*.028);
+        uv.setXY(j,baseUV[j*2]-glance*weight*(1-blink),baseUV[j*2+1]+blink*weight*.028);
       }
       uv.needsUpdate=true;
     }
@@ -1668,7 +1764,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
         focus=watchPane(focus,distance(player,glass),angle,pitch,dt);
         if(focus===1)resolveAnomaly(4);
       }
-      cabin.animate(player,phase,beast,elapsed,dt,event);
+      cabin.animate(player,phase,beast,elapsed,dt,event,yaw,pitch,lit,reducedMotion.matches);
       if(opens>0 && age>.31){
         opens=Math.max(0,opens-dt*1.14);
         if(opens===0){
