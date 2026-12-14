@@ -119,8 +119,115 @@ export class RescueGesture {
   }
 }
 
+// Positions are measured in face widths so the same motion works at different distances.
+const bound = (x,lo,hi) => Math.max(lo,Math.min(hi,x));
+export function validProfile(p) {
+  return p?.version===1 && [p.center,p.high].every(v=>Number.isFinite(v) && Math.abs(v)<6) &&
+    [p.up,p.down].every(v=>Number.isFinite(v) && v>=.22 && v<=.56);
+}
+
+export class VerticalCalibration {
+  constructor(){
+    this.samples=[];
+    this.restart();
+  }
+  restart(note){
+    this.note=note ?? (this.direction<0?"胸前握拳，保持不动":"举拳到脸旁，保持不动");
+    this.anchor=null;
+    this.peak=0;
+    this.armed=false;
+    this.count=0;
+  }
+  get direction(){return this.samples.length<2 ? -1 : 1}
+  get prompt(){
+    return this.armed ? (this.direction<0?"↑ 现在向上挥拳":"↓ 现在向下挥拳") : this.note;
+  }
+  sample(hands,head,aspect,now){
+    const hand=hands[0];
+    if(!head || hands.length!==1 || (!hand.curled && !this.armed) || hand.open){
+      if(this.armed && this.count>=2 && now-this.last>100)return this.accept();
+      if(!this.last || now-this.last>220)this.restart(!head?"让脸留在画面内":undefined);
+      return;
+    }
+    if(now-this.last>200)this.restart();
+    this.last=now;
+    const unit=Math.max(.095,head.span)*aspect;
+    if(!this.anchor){
+      if(this.direction>0 && hand.y>.59)return this.restart("举高一点，拳头停在脸旁");
+      if(this.direction<0 && hand.y<.32)return this.restart("拳头放低一点，留出上挥空间");
+      this.anchor={x:hand.x,y:hand.y,unit,center:(hand.y-head.y)/unit,time:now};
+      this.note="保持握拳，等箭头出现";
+      return;
+    }
+    const a=this.anchor;
+    const dy=(hand.y-a.y)/a.unit*this.direction;
+    const dx=Math.abs(hand.x-a.x)*aspect/a.unit;
+    if(!this.armed){
+      if(dx>.24 || Math.abs(dy)>.19)return this.restart();
+      if(now-a.time>=420){this.armed=true;this.cue=now}
+      return;
+    }
+    if(now-this.cue>5200 || dy<-.24 || dx>Math.max(.52,Math.abs(dy)*1.3))
+      return this.restart();
+    if(dy>.23 && dy>dx*.93 && dy<3.1){
+      this.count++;
+      if(dy>this.peak){this.peak=dy;this.peakAt=now}
+    }
+    if(this.count<2 || (dy>this.peak-.1 && now-this.peakAt<145))return;
+    return this.accept();
+  }
+  accept(){
+    this.samples.push({center:this.anchor.center,travel:this.peak});
+    this.restart();
+    if(this.samples.length<4)return;
+    const threshold=i=>bound((this.samples[i].travel+this.samples[i+1].travel)*.21,.22,.56);
+    const origin=i=>(this.samples[i].center+this.samples[i+1].center)/2;
+    return {version:1,center:origin(0),high:origin(2),up:threshold(0),down:threshold(2)};
+  }
+}
+
+// Arm at a steady height, then latch the first excursion until the fist
+// settles again. The return path is never a fresh starting position.
+function personalStroke(track,point,head,aspect,profile){
+  const unit=Math.max(.095,head.span)*aspect;
+  const path=track.path??=[];
+  while(path.length && point.time-path[0].time>225)path.shift();
+  path.push(point);
+  const offset=(point.y-head.y)/unit;
+  const stable=point.curled && point.time-path[0].time>=100 &&
+    path.every(p=>Math.abs(p.y-point.y)<unit*.16 && Math.abs(p.x-point.x)<head.span*.23);
+  if(stable){
+    track.guard={...point,offset};
+    track.outward=false;
+    track.vertical=null;
+  }
+  if(track.outward)return "return";
+  const a=track.guard;
+  if(!a)return null;
+  const dy=(point.y-a.y)/unit,dx=Math.abs(point.x-a.x)*aspect/unit;
+  const travel=Math.abs(dy),sign=Math.sign(dy);
+  if(point.time-a.time>570 || dx>Math.max(.32,travel*1.2)){
+    track.guard=null;
+    track.vertical=null;
+    return null;
+  }
+  if(travel<.12 || travel<dx*.98)return null;
+  const mid=(profile.center+profile.high)/2;
+  const expected=sign<0 ? a.offset>=mid-.11 : a.offset<=mid+.11;
+  if(!expected)return "pending";
+  const threshold=bound((sign<0?profile.up:profile.down)*.72,.25,.35);
+  if(!track.vertical || track.vertical.sign!==sign)track.vertical={sign,first:point.time};
+  if(travel<threshold || travel/(point.time-a.time)<.00135 ||
+      (point.time===track.vertical.first && travel<.5))return "pending";
+  track.outward=true;
+  track.guard=null;
+  path.length=0;
+  return sign<0?"uppercut":"downcut";
+}
+
 export class PunchTracker {
-  constructor() {
+  constructor(profile=null) {
+    this.profile=validProfile(profile)?profile:null;
     this.tracks = new Map();
     this.recovery = new Map();
     this.releaseUntil = 0;
@@ -180,7 +287,7 @@ export class PunchTracker {
       }
       if (track.position && (now - track.last > 125 || distance(hand,track.position,aspect) > .43)) {
         track.history = [];
-        track.strike = track.pending = null;
+        track.strike = track.pending = track.path = track.outward = track.guard = track.vertical = null;
       }
       track.position = {x:hand.x,y:hand.y};
       if (hand.curled) track.lastFist = now;
@@ -188,6 +295,19 @@ export class PunchTracker {
       const span = Math.max(.095, head.span);
       track.lane = laneAt((point.x - head.x) / span, track.lane);
       aims.add(track.lane);
+
+      if (this.profile) {
+        const kind = personalStroke(track,point,head,aspect,this.profile);
+        if (kind) {
+          track.pending = track.strike = null;
+          track.history = [];
+          if (kind !== "pending" && kind !== "return" && now >= (this.recovery.get(hand.label) ?? 0)) {
+            punches.push({lane:track.lane,kind,intent:kind});
+            this.recovery.set(hand.label,now+420);
+          }
+          continue;
+        }
+      }
 
       // Wait through the beginning of finger extension. A changing palm can
       // otherwise look like rapid depth growth before the open pose is stable.
@@ -202,7 +322,7 @@ export class PunchTracker {
         const end = point.size >= peak.size * .8 && travel(point) > travel(peak) ? point : peak;
         track.pending.peak = end;
         if (point.size > track.pending.deep.size) track.pending.deep = point;
-        if (now - since < 60) continue;
+        if (now - since < (this.profile && track.pending.approaching ? 105 : 60)) continue;
         const {deep, approaching} = track.pending;
         track.pending = null;
         const x = (end.x - start.x) / span;
@@ -217,7 +337,7 @@ export class PunchTracker {
         } else if (Math.abs(x) >= .39 && Math.abs(x) > Math.abs(y) * 1.09) {
           axis = "x";
           kind = x < 0 ? "leftHook" : "rightHook";
-        } else if (Math.abs(y) >= .30 && Math.abs(y) > Math.abs(x) * 1.09) {
+        } else if (!this.profile && Math.abs(y) >= .30 && Math.abs(y) > Math.abs(x) * 1.09) {
           axis = "y";
           kind = y < 0 ? "uppercut" : "downcut";
         } else if (growth >= Math.max(.045, start.size / span * .115) &&
@@ -280,7 +400,7 @@ export class PunchTracker {
             p.size <= point.size + .01 * span)
           && (!recent || (point.size - recent.size) / span >= growth * .20);
         const lateral = Math.abs(dx) > Math.abs(dy) * 1.09 && sweep("x");
-        const vertical = Math.abs(dy) > Math.abs(dx) * 1.09 && sweep("y");
+        const vertical = !this.profile && Math.abs(dy) > Math.abs(dx) * 1.09 && sweep("y");
         if (!vertical && !lateral && !forward) continue;
         track.pending = { start, peak: point, deep: point, approaching: forward && !vertical && !lateral, lane: track.lane, since: now };
         track.history = [];
@@ -352,7 +472,9 @@ export class GestureInput {
     this.lastHand = -Infinity;
     this.lastFace = -Infinity;
     this.head = null;
-    this.punchTracker = new PunchTracker();
+    let profile;
+    try { profile=JSON.parse(localStorage.getItem("passenger-vertical")); } catch {}
+    this.punchTracker = new PunchTracker(profile);
     this.lastHead = -Infinity;
     this.palmBlast = new PalmBlastTracker();
     this.guide.width = video.videoWidth;
@@ -436,6 +558,15 @@ export class GestureInput {
     const { width, height } = this.guide;
     ctx.clearRect(0, 0, width, height);
     for (const h of hands) {
+      const profile=this.punchTracker.profile;
+      const guard=this.punchTracker.tracks.get(h.label)?.guard;
+      if(profile && guard && h.curled){
+        const offset=guard.offset-(profile.center+profile.high)/2;
+        ctx.fillStyle="#fff0cb";
+        ctx.font="bold 28px sans-serif";
+        ctx.textAlign="center";
+        ctx.fillText(offset>.11?"↑":offset<-.11?"↓":"↕",h.x*width,h.y*height-19);
+      }
       ctx.fillStyle = h.curled ? "#ffcc83" : "#87e7d5";
       ctx.beginPath();
       ctx.arc(h.x * width, h.y * height, 7, 0, Math.PI * 2);

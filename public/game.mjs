@@ -1,5 +1,5 @@
 import { readCheckpoint, achievements, CAMPAIGN_DIFFICULTIES, createCombat, crawlerSurging, punch, punchTarget, shockwave, tick, trainDoorThreat, upcomingDoor, MAX_ENERGY, WAVE_COUNT, endings, resolveEnding, startInspection, dodge } from "./combat.mjs";
-import { desktopCameras, GestureInput, RescueGesture, LeanTracker } from "./gestures.mjs";
+import { VerticalCalibration, PunchTracker, desktopCameras, GestureInput, RescueGesture, LeanTracker } from "./gestures.mjs";
 import { STEP_RECOVERY } from "./combat.mjs";
 import { ImpactFeedback, drawPressure, PRESSURE_MS, CHARGE_MS } from "./impact.mjs";
 import { drawStationMist, stationBackdrop, stationHorizon } from "./station.mjs";
@@ -810,6 +810,7 @@ function begin(selected, level = 0, carry = false, endless = false, evidence = n
   doorThreat = false;
   exitLightAt = null;
   calibration = null;
+  renderPersonal();
   $("calibration").hidden = true;
   nextAmbience = 0;
   const previous = state;
@@ -1202,6 +1203,47 @@ function takeHand() {
 }
 $("rescue-grab").onclick = takeHand;
 
+function renderPersonal() {
+  const learning = calibration instanceof VerticalCalibration;
+  const saved = input?.punchTracker?.profile;
+  $("practice").classList.toggle("learning", learning);
+  $("personal-clear").hidden = !saved;
+  $("calibration-record").hidden = learning;
+  setText("personal-calibrate", learning ? "取消校准" : saved ? "重新校准拳路" : "个人拳路校准");
+  if (!learning && !calibration) $("calibration").hidden = true;
+}
+$("personal-calibrate").onclick = () => {
+  calibration = calibration instanceof VerticalCalibration ? null : new VerticalCalibration();
+  renderPersonal();
+  if (calibration) {
+    $("calibration").hidden = false;
+    setText("calibration-progress", "只举一只手，等箭头出现再挥拳");
+  }
+};
+$("personal-clear").onclick = () => {
+  input.punchTracker = new PunchTracker();
+  store("passenger-vertical", null);
+  calibration = null;
+  renderPersonal();
+};
+function learnPunch(sample, now) {
+  const profile = calibration.sample(sample.hands,input.head,input.guide.width / input.guide.height,now);
+  sample.punches = [];
+  sample.blast = false;
+  if (!profile) {
+    setText("calibration-progress", calibration.prompt);
+    return;
+  }
+  input.punchTracker = new PunchTracker(profile);
+  input.palmBlast.reset();
+  calibration = null;
+  renderPersonal();
+  $("calibration").hidden = false;
+  $("calibration-record").hidden = true;
+  store("passenger-vertical", profile);
+  setText("calibration-progress",storageError ? "本次生效，未能确认保存。" : "已保存。握拳停稳，看取景框里的箭头挥拳。");
+}
+
 function showCalibration() {
   const { results, detected } = calibration;
   const expected = calibrationMoves[Math.floor(results.length / 10)];
@@ -1221,6 +1263,7 @@ function showCalibration() {
 
 $("calibrate").onclick = () => {
   calibration = { results: [], detected: null };
+  renderPersonal();
   $("calibration").hidden = false;
   showCalibration();
 };
@@ -2454,6 +2497,11 @@ function updateCameraHud(tracked) {
   setText("tracking", !tracked ? "未检测到脸" : gesture.handCount ? `已检测 ${gesture.handCount} 只手` : "已检测到脸");
   if (practicing) {
     $("fight").disabled = !tracked;
+    if (calibration instanceof VerticalCalibration) {
+      setText("practice-title", "个人校准　" + (calibration.samples.length+1) + " / 4");
+      setText("practice-note","上挥从胸前开始，下砸从脸旁开始。各两次，挥完慢慢收回。");
+      return;
+    }
     const complete = practiced.size === practiceCards.size;
     setText("practice-title", !tracked ? "先对准摄像头" : complete ? "手势就绪" : "试挥拳和张掌");
     setText("practice-note", !tracked ? "让脸进入取景框，留出双手挥拳的空间。"
@@ -2663,6 +2711,7 @@ function frame(now) {
       if (sample) {
         lastSample = now;
         gesture = sample;
+        if (mode === "practice" && calibration instanceof VerticalCalibration) learnPunch(sample,now);
         if (mode === "camera") {
           const side = lean.sample(sample.faceX, sample.faceSpan, now, state.boss ? state.boss.phase === "enter" : state.elapsed < .65);
           if (side) evade(side);
@@ -2674,7 +2723,7 @@ function frame(now) {
           attackUntil = now + 490;
         }
         if (mode === "practice") {
-          if (calibration && calibration.results.length < 40 && !calibration.detected && sample.punches.length) {
+          if (calibration?.results && calibration.results.length < 40 && !calibration.detected && sample.punches.length) {
             calibration.detected = sample.punches[0].kind;
             showCalibration();
           }

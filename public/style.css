@@ -697,7 +697,10 @@ body:has(dialog[open]) #footwork { visibility: hidden; }
 #rescue-grab { min-height: 48px; padding-inline: 14px; color: var(--control-warm); border-bottom: 1px solid currentColor; }
 #calibration { margin-block: 8px; padding: 8px 0; border-block: 1px solid var(--line); }
 #calibration-progress { margin: 0 0 7px; color: var(--paper); font-size: .8rem; line-height: 1.55; }
-#calibration-record, #calibrate { min-height: 36px; padding: 4px 10px; font-size: .8rem; }
+#personal-calibrate { color: #f4d3a5; }
+.practice.learning :is(.gesture-list,.practice-progress,#calibrate,#personal-clear,#fight) { display: none; }
+.practice.learning #calibration-progress { font-size: 1rem; color: #f6dba8; }
+#personal-calibrate, #personal-clear, #calibration-record, #calibrate { min-height: 36px; padding: 4px 10px; font-size: .8rem; }
 .gesture-list [data-done="true"] { border-color: var(--teal); }
 .gesture-list [data-done="true"] b, .gesture-list [data-done="true"] .gesture-state { color: var(--teal); }
 .preview.calibrating { width: min(43vw, 600px, 67vh); top: 20%; bottom: auto; }

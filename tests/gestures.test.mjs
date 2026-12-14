@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {PalmBlastTracker,PunchTracker} from "../public/gestures.mjs";
+import {VerticalCalibration,validProfile,PalmBlastTracker,PunchTracker} from "../public/gestures.mjs";
 
 const head={x:.5,y:.3,span:.2};
 const fist={label:"Left",x:.45,y:.6,size:.10,curled:true,open:false};
@@ -86,4 +86,36 @@ test("蓄满张掌时清除双手待判定动作，标签变化也不会同帧�
 });
 test("大幅前伸在收回时手臂偏移仍判为直拳",()=>{
   assert.deepEqual(moves([{}, {size:.113}, {size:.135}, {x:.56,size:.116}, {x:.57,size:.10}]),["straight"]);
+});
+
+test("个人校准独立采集两组上下动作，拒绝反向和纯横移",()=>{
+  const c=new VerticalCalibration();
+  let now=0,profile;
+  function frame(y,x=.45){
+    now+=50;
+    profile=c.sample([{...fist,y,x}],head,1,now);
+  }
+  function hold(y=.6){for(let i=0;i<12;i++)frame(y)}
+  hold();frame(.71);
+  hold();frame(.6,.7);
+  assert.equal(c.samples.length,0);
+  for(const d of [-.16,-.14,.09,.1]){
+    const y=d<0 ? .6 : .4;
+    hold(y);
+    for(const v of [.5,.85,1,.5])frame(y+d*v);
+  }
+  assert.ok(validProfile(profile));
+  assert.ok(profile.up>profile.down);
+  assert.equal(validProfile({...profile,down:-1}),false);
+});
+test("校准后按起手高度区分上下，慢慢回位不会发出反向拳",()=>{
+  for(const sign of [-1,1]){
+    const tracker=new PunchTracker({version:1,center:1.5,high:.5,up:.25,down:.25});
+    const punches=[];
+    for(const [i,d] of [0,0,0,0,.04,.055,.11,.12,.09,.07,.05,.03,.01,0].entries()){
+      const hand={...fist,y:(sign>0 ? .4 : fist.y)+sign*d,size:.1+d*.48};
+      punches.push(...tracker.sample([hand],head,i*50).punches);
+    }
+    assert.deepEqual(punches.map(p=>p.kind),[sign<0?"uppercut":"downcut"]);
+  }
 });
