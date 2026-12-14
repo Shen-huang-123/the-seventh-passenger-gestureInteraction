@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {doorRush,doorBounce,gripMotion,windowGaze,litFace,inspectTarget,moveOnPlatform,pursue,resist,cabinGoal,listen,carriageRoute,watchPane,footPath,legAngles,balanceAt} from "../public/platform.mjs";
+import {shelterAt,searchCar,doorRush,doorBounce,gripMotion,windowGaze,litFace,inspectTarget,moveOnPlatform,pursue,resist,cabinGoal,listen,carriageRoute,watchPane,footPath,legAngles,balanceAt} from "../public/platform.mjs";
 
 test("推开分两步退后，不穿过立柱，退距不随帧率变化",()=>{
   assert.equal(balanceAt(0).travel,0);
@@ -323,4 +323,30 @@ test("只有近处且站稳的检票员能撞门，门缝短暂打开后完全�
   assert.equal(doorBounce(.34),1);
   assert.equal(doorBounce(.68),0);
   assert.equal(doorBounce(2),0);
+});
+
+test("两处门边可躲藏，暗处能等到绿灯，开灯和滞留过道都会暴露",()=>{
+  assert.equal(shelterAt(-11.6),-11);
+  assert.equal(shelterAt(-4.4),-5);
+  assert.equal(shelterAt(-8),null);
+  for(const fps of [30,60,120]){
+    for(const z of [-11,-5]){
+      for(const [hide,light,result] of [[true,false,"escape"],[true,true,"caught"],[false,false,"caught"]]){
+        const beast={x:4.94,z:-19.25,wait:4.8,attention:0,quiet:0,exposure:0};
+        let status="search";
+        for(let i=0;i<fps*17 && status==="search";i++){
+          status=searchCar(beast,{z},hide,light,1/fps);
+        }
+        assert.equal(status,result);
+      }
+    }
+  }
+});
+test("短暂误开手电后关灯不会累计暴露，跑到车尾也不能跳过搜寻",()=>{
+  const beast={x:4.94,z:-12,wait:0,attention:0,quiet:0,exposure:0};
+  for(let i=0;i<6;i++)assert.equal(searchCar(beast,{z:-11},true,true,.05),"search");
+  assert.equal(searchCar(beast,{z:-11},true,false,.05),"search");
+  assert.equal(beast.exposure,0);
+  beast.z=-3.6;
+  assert.equal(searchCar(beast,{z:-2.44},false,false,.05),"caught");
 });

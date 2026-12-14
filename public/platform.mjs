@@ -45,6 +45,25 @@ export function carriageRoute(random=Math.random){
   return route;
 }
 
+const bays=[-11,-5];
+export function shelterAt(z){
+  return bays.find(center=>Math.abs(z-center)<=.69)??null;
+}
+export function searchCar(beast,player,hidden,lit,dt){
+  beast.wait=Math.max(0,beast.wait-dt);
+  if(beast.wait>0)return "search";
+  const gap=player.z-beast.z;
+  const probing=hidden && Math.abs(gap)<1.14;
+  beast.quiet=probing ? beast.quiet+dt : 0;
+  beast.x=T.MathUtils.damp(beast.x,hidden && Math.abs(gap)<2 ? 5.22 : 4.94,4,dt);
+  beast.attention=T.MathUtils.damp(beast.attention,probing ? -.82 : .24*Math.sin(beast.z*1.6),5,dt);
+  beast.z=Math.min(-3.54,beast.z+dt*(probing ? .88 : 2.05));
+  const range=Math.abs(player.z-beast.z);
+  beast.exposure=hidden && lit && range<3 ? beast.exposure+dt : 0;
+  if((!hidden && range<1.18) || beast.exposure>=.48)return "caught";
+  return beast.z>=-3.54 ? "escape" : "search";
+}
+
 export function watchPane(focus,range,angle,pitch,dt){
   return range<2.5 && Math.cos(angle)>.92 && Math.abs(pitch)<.43 ?
     Math.min(1,focus+dt/1.25) : Math.max(0,focus-dt*1.5);
@@ -868,7 +887,7 @@ function nightPassengers(scene,weather,halo){
     blindfold.visible=phase==="seat" && event===5;
     for(const [i,rider] of riders.entries()){
       const {body,head,side,chest,shoulders,hands,baseUV,eyes,uv,original,changed:seat}=rider;
-      body.visible=phase!=="first" && !(phase==="clear" && event===6 && i===0);
+      body.visible=phase!=="first" && phase!=="search" && phase!=="escape" && !beast?.patrol && !(phase==="clear" && event===6 && i===0);
       if(!body.visible)continue;
       body.position.z=changed?(event===5 && side<0?riders[2-i].changed:seat):original;
       const breath=Math.sin(time*(1.49+i*.21)+i*2);
@@ -907,9 +926,9 @@ function nightPassengers(scene,weather,halo){
       }
       uv.needsUpdate=true;
     }
-    root.visible=!!beast && (phase==="hunt" || phase==="caught" || (phase==="clear" && beast.fade<1.05));
+    root.visible=!!beast && (phase==="hunt" || phase==="search" || phase==="caught" || ((phase==="clear" || phase==="escape") && beast.fade<1.05));
     if(!root.visible){lastZ=null;pace=0;return}
-    if(phase==="clear")beast.fade+=dt;
+    if(phase==="clear" || phase==="escape")beast.fade+=dt;
     const travel=lastZ===null?0:Math.abs(beast.z-lastZ);
     lastZ=beast.z;
     stride+=travel/1.22;
@@ -929,6 +948,10 @@ function nightPassengers(scene,weather,halo){
     jaw.rotation.z=.09*Math.sin(time*2.3)+.33*listening-.35*bearing;
     jaw.rotation.y=.86*bearing+.27*Math.sin(beast.quiet*3.6)*listening;
     jaw.rotation.x=-.1-.17*listening+.54*flinch;
+    if(beast.patrol){
+      jaw.position.y-=.29*listening;
+      jaw.rotation.x+=.49*listening;
+    }
     jaw.rotation.y-=.67*flinch;
     jaw.position.y-=.14*flinch;
     maw.scale.y=.94+.063*Math.sin(time*5.7)+.14*pace-.21*listening;
@@ -1307,6 +1330,7 @@ function build(scene, inspector) {
     rail.add(loops,belts);scene.add(rail);
     return rail;
   });
+  const endSigns=[];
   for(const side of [-1,1]){
     const end=-11+side*8.95;
     box(4.94,1.43,end,3.16,2.86,.13,lining);
@@ -1314,13 +1338,15 @@ function build(scene, inspector) {
     box(4.94,1.16,end-side*.125,1.25,2.3,.055,steel);
     box(4.94,1.62,end-side*.166,.86,.99,.06,glass);
     box(5.4,1.12,end-side*.22,.05,.39,.065,brass);
-    sign(side<0?"08   /   前方车厢":"06   /   禁止通行",1.6,.26,4.94,2.59,end-side*.12,
-      side<0?0:Math.PI,side<0?"#f0ddac":"#ff7654");
+    endSigns.push(sign(side<0?"08   /   前方车厢":"06   /   禁止通行",1.6,.26,4.94,2.59,end-side*.12,
+      side<0?0:Math.PI,side<0?"#f0ddac":"#ff7654"));
   }
+  const ceilingEffects=[];
   for(const z of [-16,-6]){
     cabinLights.push(lamp(4.94,2.58,z,0xb0d9db,9.5,5.45));
-    glow(4.94,2.68,z,2.42,.49,0xb9efee,.28);
-    sheen(4.94,z,.96,5.2,0xbddfed,.22).position.y=.048;
+    const shine=sheen(4.94,z,.96,5.2,0xbddfed,.22);
+    shine.position.y=.048;
+    ceilingEffects.push([glow(4.94,2.68,z,2.42,.49,0xb9efee,.28),shine]);
   }
   sign("← 点名处　　07　　失物座 →",2.08,.26,6.45,2.16,-11,-Math.PI/2);
   const [phone,book]=cabinStops;
@@ -1362,7 +1388,10 @@ function build(scene, inspector) {
   const fracture=new T.LineSegments(fractureGeometry,new T.LineBasicMaterial({
     color:0xb6d6cf,transparent:true,opacity:.61,depthWrite:false}));
   fracture.visible=false;scene.add(fracture);
-  const cabin={fracture,markers,signal,straps,windows,sweep,stub,oddSeat,strip,cabinLights,cord,
+  const refuge=bays.map(z=>glow(3.93,.87,z,.86,1.57,0x5ccee5,1));
+  const exitSigns=[-1,1].map(side=>sign(side<0?"08　紧急出口":"06　紧急出口",1.62,.27,
+    4.94,2.59,-11+side*8.8,side<0?0:Math.PI,"#deffeb","#11604a"));
+  const cabin={refuge,endSigns,exitSigns,ceilingEffects,fracture,markers,signal,straps,windows,sweep,stub,oddSeat,strip,cabinLights,cord,
     animate:nightPassengers(scene,weather,halo)};
   const pass=sign("07   23:47",.39,.19,...ticket,0,"#451e0d","#ffe2aa");
   pass.rotation.set(-Math.PI*.39,.06,.28);
@@ -1474,6 +1503,9 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
   let rushing=false,slamAt=null,faultAt=-10,faultLamp=-1;
   let phase="first",transition=null,beast=null,nextScratch=0;
   const route=carriageRoute();
+  const exitSide=Math.random()<.5 ? -1 : 1;
+  const exitZ=-11+exitSide*8.78;
+  let hiding=false,crouch=0;
   let round=-1,focus=0;
   const lastRound=()=>round===route.length-1;
   const caption=document.querySelector(".walk-caption b");
@@ -1506,7 +1538,15 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
   }
   function changeCabin(next){
     phase=next;
-    if(next==="repeat"){
+    if(next==="search"){
+      hiding=false;
+      setLight(false);
+      Object.assign(player,{x:4.94,z:-17.76});
+      yaw=Math.PI;pitch=-.09;reset();
+      beast={patrol:true,x:4.94,z:-19.25,wait:4.8,exposure:0,quiet:0,attention:0,hidden:0,recoil:0,fade:0};
+      nextScratch=elapsed+1;
+      say("身后有爪子刮地的声音。快躲进蓝灯下，别开手电。");
+    }else if(next==="repeat"){
       cabin.fracture.visible=false;
       round++;
       focus=0;beast=null;
@@ -1550,6 +1590,22 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
   }
   function interact() {
     if(use.hidden || caughtUntil || threat?.gripping || transition) return;
+    if(phase==="escape"){
+      if(Math.hypot(player.x-4.94,player.z-exitZ)<1.84)return leave(true);
+      return;
+    }
+    if(phase==="search"){
+      const bay=shelterAt(player.z);
+      if(bay===null)return;
+      hiding=!hiding;
+      Object.assign(player,{x:hiding?3.95:4.94,z:bay});
+      if(hiding){
+        if(!reducedMotion.matches){yaw=-Math.PI/2;pitch=.06}
+        say(lit?"手电还亮着，快关掉！":"别出声。等它走远，出口才会亮。");
+      }else say("你离开了藏身处。");
+      impact.knock("hand",0,0);
+      return;
+    }
     if(threat?.canPush && !(stage===1 && distance(player,{x:door[0],z:door[2]})<2.15)){
       return push();
     }
@@ -1591,7 +1647,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       const id=phase==="seat"?route[round]:cabinGoal(player,found,yaw);
       if(distance(player,cabinStops[id])>1.84)return;
       if(id===2){
-        if(phase==="clear" && lastRound())return leave(true);
+        if(phase==="clear" && lastRound())return darken("search");
         if(phase==="first" || phase==="clear")darken("repeat");
         return;
       }
@@ -1711,7 +1767,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     yaw+=axis("ArrowLeft","ArrowRight")*dt*1.8;
     pitch=clamp(pitch+axis("ArrowUp","ArrowDown")*dt*1.25,-1.27,1.27);
     const x=axis("KeyD","KeyA")+sx,z=axis("KeyS","KeyW")+sz;
-    const speed=caughtUntil || threat?.gripping || transition ? 0 : dt*(stage===3?2.42:3.15)/Math.max(1,Math.hypot(x,z));
+    const speed=hiding || caughtUntil || threat?.gripping || transition ? 0 : dt*(stage===3?2.42:3.15)/Math.max(1,Math.hypot(x,z));
     const prevX=player.x,prevZ=player.z;
     moveOnPlatform(player,(x*Math.cos(yaw)+z*Math.sin(yaw))*speed,
       (z*Math.cos(yaw)-x*Math.sin(yaw))*speed,opens===1,stage===3);
@@ -1812,6 +1868,28 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     if(stage===3){
       const age=elapsed-boardedAt;
       if(phase==="repeat" && player.z< -6.15 && !transition)darken("seat");
+      if(phase==="search" && !transition){
+        const outcome=searchCar(beast,player,hiding,lit,dt);
+        if(elapsed>=nextScratch){
+          const pan=Math.sin(Math.atan2(beast.x-player.x,player.z-beast.z)+yaw);
+          nextScratch=elapsed+(beast.wait ? .95 : beast.quiet ? .67 : .38);
+          impact.crack(.19,.08,pan,beast.quiet?510:1080);
+          if(beast.quiet)impact.inhale(pan);
+          else impact.play(96,31,.19,.12,"sine",pan);
+        }
+        if(outcome==="caught"){
+          phase="caught";
+          say(hiding?"它看见了手电的光。":"过道里没有地方躲。");
+          impact.knock("hand",2,0);
+          darken("search");
+        }else if(outcome==="escape"){
+          phase="escape";
+          if(hiding)player.x=4.94;
+          hiding=false;
+          impact.knock("iron",1,0);
+          say("锁舌弹开了。只有一扇门亮着绿灯。");
+        }
+      }
       if(phase==="hunt"){
         const moving=Math.hypot(player.x-prevX,player.z-prevZ)>.001;
         const adapted=beast.adapted;
@@ -1846,6 +1924,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
         }
         if(t>=1){transition=null;view.style.removeProperty("opacity")}
       }
+      if(beast?.patrol)cabinLevel*=phase==="escape" ? .4 : .075;
       const event=route[round];
       if(phase==="seat" && event===4 && !transition){
         const glass=cabinStops[4];
@@ -1881,11 +1960,11 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
           impact.knock("iron",2,-Math.cos(yaw));
         }
       }
-      if(elapsed>=nextRail && !rushing && !transition && phase!=="hunt" && !(event===6 && phase==="seat")){
+      if(elapsed>=nextRail && !beast?.patrol && !rushing && !transition && phase!=="hunt" && !(event===6 && phase==="seat")){
         nextRail=elapsed+1.37;
         impact.crack(.17,.029,.28,480);
       }
-      trainSpeed=event===6 && phase==="seat" ? 0 : T.MathUtils.smoothstep(age,1.4,4.6);
+      trainSpeed=beast?.patrol || (event===6 && phase==="seat") ? 0 : T.MathUtils.smoothstep(age,1.4,4.6);
       const rolling=reducedMotion.matches ? 0 : trainSpeed;
       cabin.straps.forEach((rail,i)=>rail.rotation.z=.148*rolling*Math.sin(age*2.3+i*.26));
       // A single tunnel fixture travels from the front of the train to the rear.
@@ -1912,6 +1991,15 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       m.visible=stage===3 && (i>=3 ? phase==="seat" && i===route[round] : i===2 ? unlocked : !(found & (1<<i)));
       m.material.opacity=(reducedMotion.matches ? .8 : .76+.2*Math.sin(elapsed*3+i))*(i===4 ? .32 : 1);
     });
+    cabin.refuge.forEach(m=>{m.visible=phase==="search" && !hiding});
+    cabin.exitSigns.forEach((m,i)=>{
+      m.visible=phase==="escape" && exitSide===i*2-1;
+      cabin.endSigns[i].visible=!m.visible;
+    });
+    for(const [halo,shine] of cabin.ceilingEffects){
+      halo.material.opacity=.28*cabinLevel;
+      shine.material.opacity=.22*cabinLevel;
+    }
     cabin.signal.color.setHex(unlocked?0xff8f49:0x74241c);
     if(stage>=2) {
       if(stage===2)opens=Math.min(1,opens+dt*.84);
@@ -1929,7 +2017,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     props.radioGlow.material.color.copy(props.led.color);
     props.radioGlow.material.opacity=talking && !still ? .69+.14*Math.sin(14*elapsed) : .48;
     const inside=stage===3;
-    const busy=rushing || !!transition || !!caughtUntil || stage===1 || stage===2 || phase==="hunt" ||
+    const busy=!!beast?.patrol || rushing || !!transition || !!caughtUntil || stage===1 || stage===2 || phase==="hunt" ||
       phase==="seat" || phase==="repeat" || elapsed<lineUntil || (knockAt!==null && taps<3);
     const event=direct(dt,inside?"car":"platform",busy,still,inside && !cabin.fracture.visible && !opens);
     if(event && event.age===0){
@@ -2022,30 +2110,32 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     }
     const id=phase==="seat" || phase==="repeat"?route[round]:cabinGoal(player,found,yaw);
     const stop=cabinStops[id];
-    const goal=stage===3 ? [stop.x,0,stop.z] : stage===2 && Math.abs(player.z+11)<.71 ? [4.94,0,-11] : stage ? door : ticket;
+    const search=phase==="search",escape=phase==="escape";
+    const bay=player.z> -10.31 ? -5 : -11;
+    const goal=search ? [3.95,0,bay] : escape ? [4.94,0,exitZ] : stage===3 ? [stop.x,0,stop.z] : stage===2 && Math.abs(player.z+11)<.71 ? [4.94,0,-11] : stage ? door : ticket;
     const dx=goal[0]-player.x,dz=goal[2]-player.z;
     const dist=Math.hypot(dx,dz);
     const relative=Math.atan2(dx,-dz)+yaw;
     const dir=Math.cos(relative)>.94 ? "↑" : Math.cos(relative)<-.91 ? "↶" : Math.sin(relative)>0 ? "→" : "←";
-    const near=stage===0 ? dist<1.95 && player.x>-2.9 :
+    const near=search ? !transition && shelterAt(player.z)!==null : escape ? dist<1.84 : stage===0 ? dist<1.95 && player.x>-2.9 :
       stage===1 ? dist<2.15 : stage===3 && dist<=1.84 && !transition &&
         (phase==="first" || phase==="seat" || phase==="clear");
-    const cabinHint=phase==="repeat"?"沿过道靠近乘客":phase==="seat"?
+    const cabinHint=search ? "躲进蓝灯门边" : escape ? (exitSide<0?"前往 08 号出口":"前往 06 号出口") : phase==="repeat"?"沿过道靠近乘客":phase==="seat"?
       (id===4?(focus>0?"继续注视手印":"靠近并注视车窗手印"):"调查"+stop.label):
-      phase==="clear"?(lastRound()?"离开 07 号车厢":"再次穿过隔门"):(id===2?"前往":found?"调查 1/2 · ":"调查 0/2 · ")+stop.label;
+      phase==="clear"?(lastRound()?"检查隔门":"再次穿过隔门"):(id===2?"前往":found?"调查 1/2 · ":"调查 0/2 · ")+stop.label;
     const hint=["找到长椅上的车票","去红灯下刷票",opens<1?"车门正在开启":"走进 07 号车厢",
       cabinHint][stage];
     const guidance=near ? (phase==="seat"?"　"+dir:"") :
       stage===2 && opens<1 ? "" : "　"+dir+" "+Math.ceil(dist)+" m";
     const grip=!!threat?.gripping;
-    text("walk-task",caughtUntil?"车票还在手里……":grip?(effort>.65?"快挣脱了，别松手":"挣脱检票员"):transition?"灯灭了……":phase==="hunt"?
+    text("walk-task",caughtUntil?"车票还在手里……":grip?(effort>.65?"快挣脱了，别松手":"挣脱检票员"):transition?"灯灭了……":hiding?(lit?"快关手电！":"保持躲藏，等绿灯亮"):phase==="hunt"?
       (beast.hidden>0?"座位下有动静 · 停下":beast.recoil>0?"它在避光 · 别动":beast.quiet?"保持静止 · 等它离开":"听客正在靠近 · 停止移动"):hint+guidance);
     if(elapsed>=lineUntil) text("walk-line","");
     inspect=near || transition || grip || threat?.canPush ? null : inspectTarget(player,yaw,pitch,stage,phase);
     if(inspect==="intercom" && (talking || opens>0 || rushing))inspect=null;
     const inspectLabel=inspect==="intercom"?"接通对讲机":!opened?"打开失物柜":!lit?"打开手电":readSlip?"重读签收单":"查看签收单";
     use.hidden=!!caughtUntil || id===4 || (!inspect && !grip && !near && !threat?.canPush);
-    if(!use.hidden)text("walk-use",inspect ? inspectLabel : grip ? (locked()?"按住左键或 E 挣脱":"按住挣脱") : near ? ["拾取车票","刷票","",phase==="clear" && lastRound()?"拉开隔门 · 进入剧情":stop.action][stage] :
+    if(!use.hidden)text("walk-use",search ? (hiding?"离开藏身处":"蹲下躲藏") : escape ? "推门逃生 · 进入剧情" : inspect ? inspectLabel : grip ? (locked()?"按住左键或 E 挣脱":"按住挣脱") : near ? ["拾取车票","刷票","",phase==="clear" && lastRound()?"试着拉开隔门":stop.action][stage] :
       locked() ? "左键 / E　推开检票员" : "推开检票员");
     use.classList.toggle("resist",grip);
     use.style.setProperty("--effort",effort.toFixed(3));
@@ -2062,7 +2152,8 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     const step=still ? 0 : gait*Math.sin(stride*7.48);
     const tilt=still ? 0 : .009*chase*gait*Math.sin(stride*3.74);
     const kick=still ? 0 : .041*hit-.033*force;
-    camera.position.set(player.x,1.61+step*(.016+.007*chase)-.032*hit-.005*pulse,player.z);
+    crouch=still ? Number(hiding) : T.MathUtils.damp(crouch,Number(hiding),10,dt);
+    camera.position.set(player.x,1.61-.79*crouch+step*(.016+.007*chase)-.032*hit-.005*pulse,player.z);
     camera.rotation.set(pitch+kick,yaw,tilt+.023*lead*hit,"YXZ");
     if(lit){
       direction.set(0,0,-1).applyQuaternion(camera.quaternion);
