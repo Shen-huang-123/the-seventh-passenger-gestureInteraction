@@ -123,16 +123,23 @@ export class PunchTracker {
   constructor() {
     this.tracks = new Map();
     this.recovery = new Map();
+    this.releaseUntil = 0;
   }
 
   reset() {
     this.tracks.clear();
     this.recovery.clear();
+    this.releaseUntil = 0;
   }
 
-  sample(hands, head, now, aspect = 1) {
+  sample(hands, head, now, aspect = 1, releasing = false) {
     const punches = [];
     const aims = new Set();
+    if (releasing) {
+      this.tracks.clear();
+      this.releaseUntil = now + 280;
+    }
+    if (now < this.releaseUntil) return { punches, aims: [] };
     for (const [label, track] of this.tracks) {
       if (now - track.last > 210) this.tracks.delete(label);
     }
@@ -155,8 +162,9 @@ export class PunchTracker {
         continue;
       }
       const point = {
-        x: hand.x - head.x,
-        y: hand.y - head.y,
+        // Compare motion in camera coordinates, not against intermittent face updates.
+        x: hand.x,
+        y: hand.y,
         size: hand.size,
         time: now,
         curled: hand.curled,
@@ -172,14 +180,58 @@ export class PunchTracker {
       }
       if (track.position && (now - track.last > 125 || distance(hand,track.position,aspect) > .43)) {
         track.history = [];
-        track.strike = null;
+        track.strike = track.pending = null;
       }
       track.position = {x:hand.x,y:hand.y};
       if (hand.curled) track.lastFist = now;
       track.last = now;
       const span = Math.max(.095, head.span);
-      track.lane = laneAt(point.x / span, track.lane);
+      track.lane = laneAt((point.x - head.x) / span, track.lane);
       aims.add(track.lane);
+
+      // Wait through the beginning of finger extension. A changing palm can
+      // otherwise look like rapid depth growth before the open pose is stable.
+      if (track.pending) {
+        const { start, peak, since, lane } = track.pending;
+        if (!hand.curled || now - since > 165) {
+          track.pending = null;
+          track.history = [];
+          continue;
+        }
+        const travel = p => Math.hypot(p.x - start.x, (p.y - start.y) / aspect);
+        const end = point.size >= peak.size * .8 && travel(point) > travel(peak) ? point : peak;
+        track.pending.peak = end;
+        if (point.size > track.pending.deep.size) track.pending.deep = point;
+        if (now - since < 60) continue;
+        const {deep, approaching} = track.pending;
+        track.pending = null;
+        const x = (end.x - start.x) / span;
+        const y = (end.y - start.y) / (span * aspect);
+        const growth = (deep.size - start.size) / span;
+        let axis, kind;
+        const forward = approaching && deep.size >= start.size * 1.21 &&
+          travel(deep) < (deep.size - start.size) * 3.3;
+        if (forward) {
+          axis = "size";
+          kind = "straight";
+        } else if (Math.abs(x) >= .39 && Math.abs(x) > Math.abs(y) * 1.09) {
+          axis = "x";
+          kind = x < 0 ? "leftHook" : "rightHook";
+        } else if (Math.abs(y) >= .30 && Math.abs(y) > Math.abs(x) * 1.09) {
+          axis = "y";
+          kind = y < 0 ? "uppercut" : "downcut";
+        } else if (growth >= Math.max(.045, start.size / span * .115) &&
+                   Math.max(Math.abs(x),Math.abs(y)) < .34 && point.size >= start.size * 1.04) {
+          axis = "size";
+          kind = "straight";
+        } else {
+          track.history = [point];
+          continue;
+        }
+        punches.push({ lane, kind, intent: kind });
+        track.strike = { start, end: {...(axis === "size" ? deep : end)}, axis };
+        this.recovery.set(hand.label, now + 225);
+      }
 
       if (track.strike) {
         const { start, end, axis } = track.strike;
@@ -227,33 +279,14 @@ export class PunchTracker {
             p.size >= start.size + .21 * (point.size - start.size) &&
             p.size <= point.size + .01 * span)
           && (!recent || (point.size - recent.size) / span >= growth * .20);
-        let axis;
-        let kind;
-        if (Math.abs(dy) >= Math.abs(dx) * 1.10 && sweep("y")) {
-          axis = "y";
-          kind = dy < 0 ? "uppercut" : "downcut";
-        } else if (Math.abs(dx) > Math.abs(dy) * 1.15 && sweep("x")) {
-          axis = "x";
-          kind = dx < 0 ? "leftHook" : "rightHook";
-        } else if (forward) {
-          // Give an emerging sweep another frame before a size increase claims the punch.
-          const direction = Math.max(Math.abs(dx), Math.abs(dy)) / span;
-          if (direction > .23 && direction > growth * 2.3) continue;
-          if (duration < 72 && direction >= .12) continue;
-          axis = "size";
-          kind = "straight";
-        } else {
-          continue;
-        }
-        const sideways = axis === "x" && Math.abs(dx) >= Math.abs(dy) * 1.4;
-        const intent = axis === "x" && forward && !sideways && growth > .22 ? "straight" : kind;
-        punches.push({ lane: track.lane, kind, intent });
-        track.strike = { start, end: point, axis };
-        this.recovery.set(hand.label, now + 260);
+        const lateral = Math.abs(dx) > Math.abs(dy) * 1.09 && sweep("x");
+        const vertical = Math.abs(dy) > Math.abs(dx) * 1.09 && sweep("y");
+        if (!vertical && !lateral && !forward) continue;
+        track.pending = { start, peak: point, deep: point, approaching: forward && !vertical && !lateral, lane: track.lane, since: now };
         track.history = [];
         break;
       }
-      if (!track.strike) track.history.push(point);
+      if (!track.pending) track.history.push(point);
     }
     return { punches, aims: [...aims] };
   }
@@ -388,9 +421,11 @@ export class GestureInput {
       this.punchTracker.reset();
       this.palmBlast.reset();
     }
-    const attack = this.head ? this.punchTracker.sample(hands, this.head, now, aspect) : { punches: [], aims: [] };
     const blastHand = this.head && this.palmBlast.sample(hands, ready, now);
     const blast = Boolean(blastHand);
+    // A charged release owns the transition, even if handedness changes.
+    const releasing = blast || (ready && !this.palmBlast.fired && !!this.palmBlast.candidate);
+    const attack = this.head ? this.punchTracker.sample(hands, this.head, now, aspect, releasing) : { punches: [], aims: [] };
     this.draw(hands, ready);
     return { ...attack, blast, blastHand, hands, frame: compositeHands ? this.frame : null, faceSpan: this.head?.span,
       faceX: this.head?.x, handCount: hands.length, hasFace: Boolean(this.head) };

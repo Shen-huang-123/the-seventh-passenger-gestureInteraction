@@ -7,7 +7,7 @@ const fist={label:"Left",x:.45,y:.6,size:.10,curled:true,open:false};
 const palm={...fist,open:true,curled:false};
 function moves(frames){
   const tracker=new PunchTracker();
-  return frames.flatMap((point,i)=>tracker.sample([{...fist,...point}],head,i*50).punches.map(p=>p.kind));
+  return [...frames,frames.at(-1),frames.at(-1)].flatMap((point,i)=>tracker.sample([{...fist,...point}],head,i*50).punches.map(p=>p.kind));
 }
 
 test("连续小幅前伸可出直拳，单帧尺寸跳变和轻微抖动不出拳",()=>{
@@ -23,7 +23,7 @@ test("横扫、上勾及下砸可用短行程识别，快速回收不追加反�
 test("双手独立触发，回收后同手可以再出拳",()=>{
   const tracker=new PunchTracker();
   const hits=[];
-  for(const [i,d] of [0,.05,.10,0,0,0,0,0,.05,.10].entries()){
+  for(const [i,d] of [0,.05,.10,.1,.1,0,0,0,0,.05,.10,.10,.10].entries()){
     const hands=[{...fist,x:.45-d},{...fist,label:"Right",x:.55+d}];
     hits.push(...tracker.sample(hands,head,i*50).punches.map(p=>p.kind));
   }
@@ -58,4 +58,32 @@ test("手的左右标签互换时不会产生两次相反的挥拳",()=>{
 test("张掌握回及撤手不触发直拳，横向移动时不会提前算成直拳",()=>{
   assert.deepEqual(moves([palm,{}, {size:.11}, {size:.13}, {size:.14}]),[]);
   assert.deepEqual(moves([{}, {x:.48,size:.106}, {x:.51,size:.113}, {x:.57,size:.115}]),["rightHook"]);
+});
+
+test("未蓄满时，握拳转张掌不会误出直拳，另一手仍能打出",()=>{
+  const tracker=new PunchTracker();
+  const hits=[];
+  for(const [i,size] of [.1,.107,.115,.12,.121].entries()){
+    const hands=[{...(i>=3?palm:fist),size},{...fist,label:"Right",x:.7,size}];
+    hits.push(...tracker.sample(hands,head,i*40).punches);
+  }
+  assert.deepEqual(hits.map(h=>h.kind),["straight"]);
+});
+test("早期尺寸变化后按主位移方向确认，头部检测跳变不算挥拳",()=>{
+  for(const [axis,sign,kind] of [["x",-1,"leftHook"],["x",1,"rightHook"],["y",-1,"uppercut"],["y",1,"downcut"]]){
+    assert.deepEqual(moves([{}, {size:.107}, {size:.116}, {[axis]:fist[axis]+sign*.05}, {[axis]:fist[axis]+sign*.14}]),[kind]);
+  }
+  const tracker=new PunchTracker();
+  for(let i=0;i<8;i++)assert.equal(tracker.sample([fist],{...head,y:.3+i*.05},i*40).punches.length,0);
+});
+
+test("蓄满张掌时清除双手待判定动作，标签变化也不会同帧出拳",()=>{
+  const tracker=new PunchTracker();
+  for(let i=0;i<10;i++){
+    const h={...fist,size:.1+i*.01,label:i>3?"Right":"Left"};
+    assert.equal(tracker.sample([h],head,i*40,1,i===3).punches.length,0);
+  }
+});
+test("大幅前伸在收回时手臂偏移仍判为直拳",()=>{
+  assert.deepEqual(moves([{}, {size:.113}, {size:.135}, {x:.56,size:.116}, {x:.57,size:.10}]),["straight"]);
 });
