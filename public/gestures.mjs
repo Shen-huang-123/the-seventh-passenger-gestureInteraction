@@ -73,23 +73,25 @@ export class PalmBlastTracker {
   sample(hands, ready, now) {
     const open = hands.find(hand => hand.open && this.candidate?.label === hand.label)
       ?? hands.find(hand => hand.open);
-    if (!open) {
-      if (now - this.lastOpen > 120 || hands.some(hand => hand.label === this.candidate?.label && hand.curled)) {
-        this.reset();
+    // Brief occlusion or a single bad pose must not re-arm a held palm.
+    if (this.fired) {
+      if (!open && now - this.lastOpen < 280) return false;
+      if (open && now - this.lastOpen < 280) {
+        this.lastOpen = now;
+        return false;
       }
-      return false;
+      this.reset();
     }
-    if (now - this.lastOpen > 120) this.reset();
-    this.lastOpen = now;
-    if (!ready || this.fired) {
+    if (!open || !ready) {
       this.candidate = null;
       return false;
     }
-    if (this.candidate?.label !== open.label) {
-      this.candidate = { label: open.label, time: now };
-      return false;
+    if (now - this.lastOpen > 130 || this.candidate?.label !== open.label) {
+      this.candidate = { label: open.label, time: now, frames: 0 };
     }
-    if (now - this.candidate.time < 45) return false;
+    this.lastOpen = now;
+    this.candidate.frames++;
+    if (this.candidate.frames < 3 || now - this.candidate.time < 110) return false;
     this.fired = true;
     return open;
   }
@@ -120,10 +122,12 @@ export class RescueGesture {
 export class PunchTracker {
   constructor() {
     this.tracks = new Map();
+    this.recovery = new Map();
   }
 
   reset() {
     this.tracks.clear();
+    this.recovery.clear();
   }
 
   sample(hands, head, now, aspect = 1) {
@@ -132,10 +136,22 @@ export class PunchTracker {
     for (const [label, track] of this.tracks) {
       if (now - track.last > 210) this.tracks.delete(label);
     }
+    // Handedness can flip for a frame when wrists cross. Prefer continuity
+    // only if both assignments are known and the difference is unambiguous.
+    if (hands.length === 2) {
+      const [a,b] = hands;
+      const left = this.tracks.get(a.label)?.position;
+      const right = this.tracks.get(b.label)?.position;
+      if (left && right && distance(a,right,aspect) + distance(b,left,aspect) + .12 <
+          distance(a,left,aspect) + distance(b,right,aspect)) {
+        hands = [{...a,label:b.label},{...b,label:a.label}];
+      }
+    }
     for (const hand of hands) {
       if (hand.size < .025) continue;
       if (hand.open) {
         this.tracks.delete(hand.label);
+        this.recovery.set(hand.label, Math.max(this.recovery.get(hand.label) ?? 0, now + 230));
         continue;
       }
       const point = {
@@ -143,6 +159,7 @@ export class PunchTracker {
         y: hand.y - head.y,
         size: hand.size,
         time: now,
+        curled: hand.curled,
       };
       let track = this.tracks.get(hand.label);
       if (!hand.curled) {
@@ -153,6 +170,11 @@ export class PunchTracker {
         track = { history: [], lastFist: now, last: now, strike: null };
         this.tracks.set(hand.label, track);
       }
+      if (track.position && (now - track.last > 125 || distance(hand,track.position,aspect) > .43)) {
+        track.history = [];
+        track.strike = null;
+      }
+      track.position = {x:hand.x,y:hand.y};
       if (hand.curled) track.lastFist = now;
       track.last = now;
       const span = Math.max(.095, head.span);
@@ -172,12 +194,18 @@ export class PunchTracker {
         continue;
       }
 
-      track.history = track.history.filter(previous => now - previous.time <= 190);
+      // Do not turn the return swing into a second strike. Keep the other hand independent.
+      if (now < (this.recovery.get(hand.label) ?? 0)) {
+        track.history = [point];
+        continue;
+      }
+      track.history = track.history.filter(previous => now - previous.time <= 210);
       const recent = track.history.find(previous => now - previous.time <= 90);
       for (const start of track.history) {
         const duration = now - start.time;
-        if (duration < 24) continue;
-        const quick = duration < 42;
+        if (duration < 32 || !start.curled || !hand.curled) continue;
+        const mid = track.history.find(p => p.time > start.time && p.time < now);
+        const quick = !mid || duration < 55;
         const growth = (point.size - start.size) / span;
         const dx = point.x - start.x;
         const dy = (point.y - start.y) / aspect;
@@ -185,14 +213,20 @@ export class PunchTracker {
           const vertical = axis === "y";
           const basis = span * (vertical ? aspect : 1);
           const delta = (point[axis] - start[axis]) / basis;
-          const threshold = vertical ? (quick ? .41 : .33) : (quick ? .58 : .46);
-          return Math.abs(delta) >= threshold && Math.abs(delta) / duration >= (vertical ? .003 : .0042)
+          const threshold = vertical ? (quick ? .44 : .30) : (quick ? .59 : .40);
+          if (!mid && duration < 70) return false;
+          if (mid && !track.history.some(p => (p[axis] - start[axis]) * Math.sign(delta) >= .045 * basis)) return false;
+          return Math.abs(delta) >= threshold && Math.abs(delta) / duration >= (vertical ? .0027 : .0036)
             && point.size >= start.size * (vertical ? .69 : .78)
             && (!recent || (point[axis] - recent[axis]) / basis * Math.sign(delta) >= Math.abs(delta) * .32);
         };
-        const forward = growth >= Math.max(quick ? .085 : .05, start.size / span * (quick ? .20 : .13))
-          && growth / duration >= .00045
-          && (!recent || (point.size - recent.size) / span >= growth * .25);
+        // A real approach grows across frames. Reject a solitary size spike.
+        const forward = mid && growth >= Math.max(.045, start.size / span * .115)
+          && growth / duration >= .0004
+          && track.history.some(p => p.time > start.time &&
+            p.size >= start.size + .21 * (point.size - start.size) &&
+            p.size <= point.size + .01 * span)
+          && (!recent || (point.size - recent.size) / span >= growth * .20);
         let axis;
         let kind;
         if (Math.abs(dy) >= Math.abs(dx) * 1.10 && sweep("y")) {
@@ -204,16 +238,18 @@ export class PunchTracker {
         } else if (forward) {
           // Give an emerging sweep another frame before a size increase claims the punch.
           const direction = Math.max(Math.abs(dx), Math.abs(dy)) / span;
-          if (duration < 68 && direction >= .23) break;
+          if (direction > .23 && direction > growth * 2.3) continue;
+          if (duration < 72 && direction >= .12) continue;
           axis = "size";
           kind = "straight";
         } else {
           continue;
         }
         const sideways = axis === "x" && Math.abs(dx) >= Math.abs(dy) * 1.4;
-        const intent = axis === "x" && forward && !sideways ? "straight" : kind;
+        const intent = axis === "x" && forward && !sideways && growth > .22 ? "straight" : kind;
         punches.push({ lane: track.lane, kind, intent });
         track.strike = { start, end: point, axis };
+        this.recovery.set(hand.label, now + 260);
         track.history = [];
         break;
       }
