@@ -2,6 +2,41 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {moveOnPlatform,pursue,resist} from "../public/platform.mjs";
 
+test("假停只预警一次，视线能打断随后冲刺，冷却期间恢复正常追赶",()=>{
+  const h={x:0,z:-6,grab:0,stun:0},p={x:0,z:0};
+  const tick=yaw=>pursue(h,p,yaw,0,.05,()=>.1);
+  assert.ok(tick(Math.PI).warning);
+  for(let i=0;i<10;i++){
+    const state=tick(Math.PI);
+    assert.ok(state.bracing && !state.warning);
+    assert.equal(h.z,-6);
+  }
+  assert.ok(tick(Math.PI).step>.2);
+  const before=h.z;
+  assert.equal(tick(0).step,0);
+  assert.equal(h.z,before);
+  assert.equal(h.move,null);
+  assert.ok(tick(Math.PI).step<.12);
+});
+
+test("侧绕分左右，贴柱时选择畅通路径，进车后停止追逐",()=>{
+  const p={x:0,z:0};
+  for(const roll of [.6,.9]){
+    const h={x:0,z:-5,stun:0,grab:0};
+    pursue(h,p,Math.PI,0,.05,()=>roll);
+    assert.equal(Math.sign(h.x),roll>.75?-1:1);
+    const safe=pursue(h,{x:3.2,z:-11},Math.PI,0,.05);
+    assert.equal(safe.step,0);
+    assert.equal(h.move,null);
+  }
+  const h={x:-1.18,z:-6.6,stun:0,grab:0};
+  for(let i=0;i<100;i++){
+    pursue(h,p,Math.PI,0,.05,()=>.9);
+    assert.ok(Math.abs(h.x+1.9)>=.7 || Math.abs(h.z+6)>=.7);
+  }
+  assert.ok(h.grab>0);
+});
+
 test("扑击前可退开，抓牢后不能单击推开，超时才判失败",()=>{
   const h={x:0,z:-1.25,grab:0,stun:0},p={x:0,z:0};
   for(let i=0;i<10;i++)assert.ok(pursue(h,p,0,0,.05).canPush);

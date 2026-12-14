@@ -55,7 +55,34 @@ export function resist(progress,held,dt) {
   return clamp(progress+dt*(held ? 1/1.08 : -.16),0,1);
 }
 
-export function pursue(hunter,player,yaw,pitch,dt) {
+// Commit to a single route per approach. A glance interrupts even the rush.
+function approach(h,player,range,dt,random){
+  h.rest=Math.max(0,(h.rest??0)-dt);
+  if(!h.move && !h.rest && range>3.6 && range<8.5){
+    const roll=random();
+    h.move=roll<.5?"feint":"circle";
+    h.side=roll<.75?-1:1;
+    h.clock=0;
+  }
+  const mode=h.move, start=h.clock===0 && !!mode;
+  let speed=range<3.5?2.78:2.15,goal=player;
+  if(mode){
+    h.clock+=dt;
+    if(mode==="feint"){
+      speed=h.clock<.56 ? 0 : 4.35;
+    }else if(range>2.6){
+      const dx=(player.x-h.x)/range,dz=(player.z-h.z)/range;
+      const offset={x:h.x+dx*1.9-h.side*dz*1.6,z:h.z+dz*1.9+h.side*dx*1.6};
+      if(offset.x> -4.2 && offset.x<2.8 && offset.z> -34 && offset.z<9 && clear(h,offset)){
+        goal=offset;speed=2.85;
+      }
+    }
+    if(h.clock>=1.36 || range<2.6){h.move=null;h.rest=3.6}
+  }
+  return {goal,speed,warning:start && mode==="feint",bracing:speed===0};
+}
+
+export function pursue(hunter,player,yaw,pitch,dt,random=Math.random) {
   if(hunter.recoil>0){
     const retreat=Math.min(dt*4.6,hunter.recoil);
     moveOnPlatform(hunter,retreat*hunter.rx,retreat*hunter.rz,false);
@@ -71,13 +98,19 @@ export function pursue(hunter,player,yaw,pitch,dt) {
   const grabbing=active && visible && range<1.32;
   hunter.grab=grabbing ? hunter.grab+dt : 0;
   const gripping=hunter.grab>=windup;
-  const step=active && !watched && !grabbing ? dt*(range<3.5?2.78:2.15) : 0;
+  const chase=active && !watched && !grabbing;
+  if(!chase || !visible){
+    if(hunter.move)hunter.rest=2.4;
+    hunter.move=null;
+  }
+  const plan=chase && visible ? approach(hunter,player,range,dt,random) : null;
+  const step=chase ? Math.min(dt*(plan?.speed??2.15),visible?range-1.2:Infinity) : 0;
   if(step){
-    const to=waypoint(hunter,player);
+    const to=waypoint(hunter,plan?.goal??player);
     const scale=Math.min(1,step/Math.max(.001,distance(hunter,to)));
     moveOnPlatform(hunter,(to.x-hunter.x)*scale,(to.z-hunter.z)*scale,false);
   }
-  return {step,range,pan:Math.sin(angle),watched,gripping,
+  return {step,range,pan:Math.sin(angle),watched,gripping,warning:plan?.warning,bracing:plan?.bracing,
     canPush:active && watched && range<2.35 && !gripping,
     caught:hunter.grab>=windup+gripLimit};
 }
@@ -89,7 +122,17 @@ function conductor(image,halo) {
   map.colorSpace=T.SRGBColorSpace;
   if(image.naturalWidth)map.needsUpdate=true;
   else image.addEventListener("load",()=>{map.needsUpdate=true},{once:true});
-  const cloth=new T.MeshStandardMaterial({map,roughness:.78,emissiveMap:map,emissive:0x999999});
+  const cloth=new T.MeshStandardMaterial({map,roughness:.84,bumpMap:map,bumpScale:.003,
+    emissiveMap:map,emissive:0x686868});
+  const mask=cloth.clone(),hide=cloth.clone();
+  mask.roughness=.43;mask.bumpScale=.002;mask.emissive.setHex(0x98938b);
+  hide.roughness=.49;hide.metalness=.12;
+  const bronze=new T.MeshStandardMaterial({color:0xb29059,roughness:.38,metalness:.52});
+  const button=new T.SphereGeometry(1,12,8);
+  function stud(parent,x,y,z,r){
+    const m=new T.Mesh(button,bronze);
+    m.position.set(x,y,z);m.scale.set(r,r,r*.52);parent.add(m);
+  }
   function joint(parent,x,y,z){
     const g=new T.Group();g.position.set(x,y,z);parent.add(g);return g;
   }
@@ -101,14 +144,43 @@ function conductor(image,halo) {
     m.position.set(x,y,z);m.scale.set(w/2,h/2,d/2);parent.add(m);return m;
   }
   const spine=joint(root,0,1.08,0),head=joint(spine,0,.79,.19);
-  part(spine,0,.39,0,.85,1.14,.53,539,523,473,642);
+  const coat=part(spine,0,.39,0,.85,1.14,.53,539,523,473,642);
+  // Keep the portrait's outstretched hand out of the right waist panel.
+  const coatUV=coat.geometry.attributes.uv;
+  for(let i=0;i<coatUV.count;i++){
+    const u=coatUV.getX(i),v=coatUV.getY(i);
+    const fold=T.MathUtils.smoothstep(u,.55,.625)*(1-T.MathUtils.smoothstep(v,.596,.655));
+    coatUV.setX(i,T.MathUtils.lerp(u,1.035-u,fold));
+  }
   part(spine,0,-.06,-.06,.76,.71,.48,557,814,410,427);
-  part(head,0,.135,.04,.34,.57,.35,510,276,188,334);
-  part(head,0,.414,.02,.49,.19,.43,504,67,280,116);
-  part(head,0,.354,.15,.46,.059,.33,514,123,220,34);
+  const face=part(head,0,.135,.04,.34,.57,.35,510,276,188,334);
+  face.material=mask;
+  // Sculpt the eye sockets, nose bridge and open jaw under the painted detail.
+  const vertices=face.geometry.attributes.position;
+  for(let i=0;i<vertices.count;i++){
+    const x=vertices.getX(i),y=vertices.getY(i),z=vertices.getZ(i);
+    if(z<=0)continue;
+    const socket=Math.exp(-((Math.abs(x)-.44)**2*24+(y-.59)**2*75));
+    const nose=Math.exp(-(x*x*49+(y-.35)**2*56));
+    const mouth=Math.exp(-(x*x*20+(y+.35)**2*5));
+    vertices.setXYZ(i,x*(1-.19*Math.max(0,-y)),y,z*(1-.27*socket+.21*nose-.39*mouth));
+  }
+  face.geometry.computeVertexNormals();
+  part(head,0,.414,.02,.49,.19,.43,504,67,280,116).material=hide;
+  part(head,0,.354,.15,.46,.059,.33,514,123,220,34).material=hide;
+  stud(head,0,.416,.234,.027);
+  for(const y of [.17,.29,.41,.53])stud(spine,0,y,.265*Math.sqrt(1-((y-.39)/.57)**2),.018);
   const limbs=[-1,1].map(s=>{
     const arm=joint(spine,s*.397,.682,.025),leg=joint(root,s*.185,1.09,0);
+    part(spine,s*.305,.654,0,.32,.31,.33,395,485,115,205);
+    const skirt=joint(spine,s*.25,.15,-.059);
+    const panel=part(skirt,s*.052,-.439,0,.31,1.03,.445,337,804,91,388);
+    panel.rotation.z=s*.124;
+    const strip=part(skirt,s*.172,-.526,.098,.042,.58,.018,261,790,24,217);
+    strip.rotation.z=s*.15;
     part(arm,0,-.233,0,.277,.637,.29,394,554,82,236);
+    part(arm,0,-.02,0,.285,.137,.282,703,248,123,72).material=hide;
+    stud(arm,0,-.01,.14,.019);
     const elbow=joint(arm,0,-.49,0);
     part(elbow,0,-.232,0,.194,.594,.214,389,564,64,257);
     part(elbow,0,-.426,0,.2,.072,.22,520,88,152,28);
@@ -122,14 +194,16 @@ function conductor(image,halo) {
     part(leg,0,-.256,0,.324,.72,.336,393,810,172,345);
     const knee=joint(leg,0,-.51,0);
     part(knee,0,-.221,0,.184,.58,.21,391,1250,115,325);
-    part(knee,0,-.46,.077,.232,.225,.417,406,1442,192,145);
-    return {s,leg,knee,arm,elbow,fingers};
+    part(knee,0,-.46,.077,.232,.225,.417,406,1442,192,145).material=hide;
+    return {s,leg,knee,arm,elbow,fingers,skirt};
   });
+  root.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true});
   const shadow=new T.Mesh(new T.PlaneGeometry(1.65,1.22),new T.MeshBasicMaterial({
     map:halo,color:0,transparent:true,opacity:.94,depthWrite:false}));
   shadow.rotation.x=-Math.PI/2;shadow.position.y=.018;root.add(shadow);
-  let phase=0,pace=0,reach=0;
-  root.userData.pose=(time,step,range,stun,grab,dt)=>{
+  let phase=0,pace=0,reach=0,brace=0;
+  root.userData.pose=(time,step,range,stun,grab,dt,bracing)=>{
+    brace=T.MathUtils.damp(brace,bracing?1:0,12,dt);
     phase+=step*4.15;
     pace=T.MathUtils.damp(pace,step>0?1:0,10,dt);
     reach=T.MathUtils.damp(reach,clamp((2.65-range)*.75,0,1),9,dt);
@@ -137,13 +211,15 @@ function conductor(image,halo) {
     const gather=Math.sin(Math.PI*clamp(grab/.52,0,1));
     const lunge=T.MathUtils.smoothstep(grab,.42,windup+.06);
     const pull=lunge*Math.sin(time*10);
-    spine.rotation.x=.155+reach*.29-stun*.56-gather*.3+lunge*.24+pull*.045;
+    spine.rotation.x=.155+reach*.29-stun*.56-gather*.3+lunge*.24+pull*.045+brace*.32;
     spine.rotation.y=gait*.13;
     spine.rotation.z=.05*gait+.09*pull-.16*stun;
-    spine.position.y=1.08+.025*pace*Math.cos(phase*2)+.008*Math.sin(time*4)-gather*.087;
+    spine.position.y=1.08+.025*pace*Math.cos(phase*2)+.008*Math.sin(time*4)-gather*.087-brace*.14;
     head.rotation.z=-.24+.08*Math.sin(time*2)+stun*.47+.19*gather;
-    head.rotation.x=.12-.25*lunge+.08*pull;
-    for(const {s,leg,knee,arm,elbow,fingers} of limbs){
+    head.rotation.x=.12-.25*lunge+.08*pull-brace*.5;
+    for(const {s,leg,knee,arm,elbow,fingers,skirt} of limbs){
+      skirt.rotation.x=-spine.rotation.x+.07+pace*.14-s*Math.sin(phase-.55)*pace*.19;
+      skirt.rotation.z=s*(.09+.035*Math.sin(time*3+s)+stun*.24);
       leg.rotation.x=-s*gait*.51;
       knee.rotation.x=.08+.61*pace*Math.max(0,s*Math.cos(phase))+.22*gather;
       arm.rotation.z=s*(.163+stun*.78+gather*.61-lunge*.49);
@@ -215,7 +291,10 @@ function firstPerson(){
     return {side,wrist,palm,fingers};
   });
   let guard=0;
-  function animate(dt,aspect,time,stride,danger,grip,effort,thrust,still){
+  const cool=new T.Color(0xc6e9fb),warm=new T.Color(0xff5731);
+  function animate(dt,aspect,time,stride,danger,grip,effort,thrust,still,red,brightness){
+    rim.color.copy(cool).lerp(warm,red);
+    rim.intensity=1.05+brightness*1.45+red*1.7;
     camera.aspect=aspect;camera.updateProjectionMatrix();
     guard=T.MathUtils.damp(guard,grip ? 1 : danger ? .65 : 0,12,dt);
     const tremor=still?0:Math.sin(time*19)*guard*.009;
@@ -336,6 +415,10 @@ function build(scene, inspector) {
   stone.bumpScale=.004;
   body.bumpMap=body.map;
   body.bumpScale=.008;
+  plaster.bumpMap=plaster.map;
+  plaster.bumpScale=.012;
+  stone.specular.setHex(0x909eaa);
+  stone.shininess=76;
   for (const [map,u,v] of [[stone.map,3,15],[wall.map,15,1.5]]) {
     map.wrapS=map.wrapT=T.RepeatWrapping;
     map.repeat.set(u,v);
@@ -389,10 +472,11 @@ function build(scene, inspector) {
       map:reflection,color,transparent:true,opacity,blending:T.AdditiveBlending,depthWrite:false,
     }));
     plane.position.set(x,.012,z);plane.rotation.x=-Math.PI/2;scene.add(plane);
+    return plane;
   }
   sheen(2.07,-10,2.1,8,0xff4524,.78);
   for (const [i,z] of pillars.entries()) {
-    sheen(.25,z+.85,2.4,7.5,0xbddfed,.44);
+    const streak=sheen(.25,z+.85,2.4,7.5,0xbddfed,.44);
     box(-1.9,1.95,z,.78,3.9,.78,plaster);
     shadow(-1.9,z,3.9,3.9);
     for (const [y,h] of [[.28,.56],[1.36,.2],[3.68,.42]]) box(-1.9,y,z,.83,h,.83,metal);
@@ -401,7 +485,7 @@ function build(scene, inspector) {
     const tube=flat(0xcbf3f0);
     box(.25,3.46,z,1.8,.035,.22,tube);
     const haze=glow(.25,3.35,z,4,1.65,0xb2e3ee,.35);
-    lights.push([lamp(.25,3.23,z,0xc6edff,17,8.2),haze,tube]);
+    lights.push([lamp(.25,3.23,z,0xc6edff,17,8.2),haze,tube,streak]);
     for (const x of [-.51,1.01]) box(x,3.75,z,.027,.5,.027,metal);
     sign("七 号 线    ·    末 班 车",3.25,.55,-4.59,2.35,z-2.2,Math.PI/2);
   }
@@ -488,12 +572,21 @@ function build(scene, inspector) {
   });
   const figure=conductor(inspector,halo);
   scene.add(figure);
+  // Only one shadow map for the entire platform. Follow the nearest overhead pool.
+  const key=new T.SpotLight(0xd6ecff,0,8,1.07,.77,1.65);
+  key.castShadow=true;
+  key.shadow.mapSize.set(512,512);
+  key.shadow.bias=-.00048;
+  key.shadow.normalBias=.018;
+  key.shadow.camera.near=.2;
+  scene.add(key,key.target);
   for (const [material,poses] of batches) {
     const mesh=new T.InstancedMesh(cube,material,poses.length);
+    mesh.receiveShadow=material===stone || material===plaster || material===wall || material===body;
     poses.forEach((matrix,i)=>mesh.setMatrixAt(i,matrix));
     scene.add(mesh);
   }
-  return {lights,sliders,pass,glint,amber,figure,prints};
+  return {lights,sliders,pass,glint,amber,figure,prints,key};
 }
 
 export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
@@ -502,7 +595,9 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(68,1,.04,60);
   scene.background=new T.Color(0x0e171a);
   scene.fog=new T.FogExp2(0x142124,.065);
-  const {lights,sliders,pass,glint,amber,figure,prints}=build(scene,inspector);
+  const {lights,sliders,pass,glint,amber,figure,prints,key}=build(scene,inspector);
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=T.PCFShadowMap;
   const arms=firstPerson();
   impact.prepareCombatSounds();
   renderer.autoClear=false;
@@ -664,7 +759,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     }
     if(caughtUntil && elapsed>=caughtUntil){
       Object.assign(player,{x:-1.1,z:-2.4});
-      Object.assign(hunter,{x:.12,z:-10,stun:2.5,grab:0});
+      Object.assign(hunter,{x:.12,z:-10,stun:2.5,grab:0,move:null,rest:0});
       stage=1;opens=0;pitch=-.05;yaw=0;caughtUntil=0;effort=0;threat=null;reset();
       for(const [panel,side] of sliders)panel.position.z=-11+side*.5;
       say("车票还在手里。盯住它，靠近时推开它。");
@@ -675,7 +770,13 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       const {range,pan,step,caught}=threat;
       figure.position.set(hunter.x,0,hunter.z);
       figure.rotation.y=Math.atan2(player.x-hunter.x,player.z-hunter.z);
-      figure.userData.pose(elapsed,step,range,clamp(hunter.stun-2,0,1),hunter.grab,dt);
+      figure.userData.pose(elapsed,step,range,clamp(hunter.stun-2,0,1),hunter.grab,dt,threat.bracing);
+      if(threat.warning){
+        impact.knock("iron",0,pan);
+        impact.play(178,41,.5,.13,"triangle",pan);
+        say("脚步停了……回头盯住它！");
+        lineUntil=elapsed+1.3;
+      }
       const volume=clamp(2.2/Math.max(1,range),.12,1);
       foot+=step;
       if(foot>.757){
@@ -714,17 +815,25 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       for(const [panel,side] of sliders)panel.position.z=-11+side*(.5+opens*opens*(3-2*opens));
     }
     const still=reducedMotion.matches;
-    if(!still) {
-      glint.material.opacity=.83+.17*Math.sin(elapsed*2.8);
-      lights.forEach(([light,sprite,tube],i)=>{
+    glint.material.opacity=still ? .83 : .83+.17*Math.sin(elapsed*2.8);
+    let brightness=0,power=0,sourceZ=0;
+    lights.forEach(([light,sprite,tube,streak],i)=>{
         const age=elapsed-pickedAt-(lights.length-1-i)*.29;
         const outage=T.MathUtils.smoothstep(age,0,.19)*(1-T.MathUtils.smoothstep(age,.97,1.82));
-        const dim=caughtUntil ? .12 : (1-outage*.955)*(i===2?1-.45*Math.pow(.5+.5*Math.sin(elapsed*1.6),12):1);
+        const dim=still ? 1 : caughtUntil ? .12 : (1-outage*.955)*(i===2?1-.45*Math.pow(.5+.5*Math.sin(elapsed*1.6),12):1);
         light.intensity=17*dim;
         sprite.material.opacity=.35*dim;
         tube.color.setHex(0xcbf3f0).multiplyScalar(dim);
-      });
-    }
+        streak.material.opacity=.44*dim;
+        const z=light.position.z;
+        brightness+=dim*Math.exp(-.105*(z-player.z)**2);
+        const weight=dim*Math.exp(-.12*(z-hunter.z)**2);
+        power+=weight;sourceZ+=weight*z;
+    });
+    key.visible=figure.visible;
+    key.position.set(.25,3.4,sourceZ/Math.max(.00001,power));
+    key.target.position.set(hunter.x,.7,hunter.z);
+    key.intensity=power*12;
     if(stage && player.z<-5.7 && knockAt===null)knockAt=elapsed;
     if(knockAt!==null){
       const age=elapsed-knockAt;
@@ -760,7 +869,8 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     const shake=still || !grip ? 0 : .011*Math.sin(elapsed*21);
     camera.position.set(player.x,1.61+(still?0:.019*Math.sin(stride*7.48)),player.z);
     camera.rotation.set(pitch+shake-(still?0:force*.043),yaw,shake,"YXZ");
-    arms.animate(dt,camera.aspect,elapsed,stride,threat?.range<3,grip,effort,force,still);
+    const red=1-T.MathUtils.smoothstep(Math.hypot(player.x-2.52,player.z+11),.6,5);
+    arms.animate(dt,camera.aspect,elapsed,stride,threat?.range<3,grip,effort,force,still,red,brightness);
     renderer.clear();
     renderer.render(scene,camera);
     renderer.clearDepth();
@@ -776,6 +886,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       for(const obj of [node.geometry,node.material,node.material?.map])if(obj)resources.add(obj);
     });
     for(const obj of resources)obj.dispose();
+    key.shadow.dispose();
     renderer.dispose();
   }
   try {update(0)} catch(error){dispose();throw error}
