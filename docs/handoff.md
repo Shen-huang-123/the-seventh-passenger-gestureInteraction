@@ -6,6 +6,8 @@
 
 ## 接手时先看
 
+三维车厢的 night-faces.png 是一张 ImageGen 原创材质图集，左上、右上、左下依次对应三名乘客，右下是听客骨质与关节材质。替换时同步复核 portrait 的眼窝、嘴唇、视线纹理坐标和蒙眼布。footPath 以行进距离驱动检票员与听客的落脚周期，legAngles 解算检票员髋膝角。调整步长时同步检查落脚音效和 tests/platform.test.mjs。实体手机性能尚待实测。
+
 站台与 07 号车厢共享场景和镜头。platform.mjs 的 stage 依次为 0 找票、1 刷票、2 开门、3 车内。门完全打开且 x 达到 4.12 后进入 stage 3，停止追逐、自动关门，moveOnPlatform 的 boarded 参数切换至 cabinBounds。车内沿 z 轴延伸，三处门厅比座位区宽。cabinStops 定义手机、点名册、隔门和红座，found 的低两位记录本次调查进度。车厢不写入剧情存档。吊环与车窗掠光遵循减少动态效果设置。
 
 车厢 phase 先为 first。进入站台时 carriageRoute 随机生成 2～4 轮无重复事件，编号对应 cabinStops 下标。3 红座听客必有，另外从 4 手印、5 蒙眼乘客、6 红吊环中抽取。查齐初始线索开门进入 repeat，round 由 -1 加到 0，每次进入 repeat 时推进一轮、时钟倒退一分钟。沿过道走触发停电换座进入 seat。手印靠 watchPane 判断注视，其余事件用互动键。红座取票根进入 hunt，listen 按实际位移判断脚步，听客靠近后连续静止 2.1 秒进入 clear。被捕经 caught 回到 seat，保留路线、轮次、found。仅最后一轮 clear 后开门调用 leave(true)。nightPassengers 负责三名乘客与听客的模型及动作。

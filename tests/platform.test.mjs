@@ -1,6 +1,30 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {moveOnPlatform,pursue,resist,cabinGoal,listen,carriageRoute,watchPane} from "../public/platform.mjs";
+import {moveOnPlatform,pursue,resist,cabinGoal,listen,carriageRoute,watchPane,footPath,legAngles} from "../public/platform.mjs";
+
+test("检票员和听客的支撑脚保持落点，摆动脚沿弧线回到下一步",()=>{
+  for(const length of [.71,.61]){
+    for(let i=0;i<=50;i++){
+      const t=i/100;
+      const p=footPath(t,length,.14);
+      assert.equal(p.y,0);
+      assert.ok(Math.abs(2*t*length+p.z-length/2)<1e-8);
+    }
+    assert.equal(footPath(.75,length,.14).y,.14);
+    assert.deepEqual(footPath(1,length,.14),footPath(0,length,.14));
+  }
+});
+
+test("检票员大腿与小腿的角度能还原整步脚踝位置",()=>{
+  for(let i=0;i<100;i++){
+    const t=i/100;
+    const {y,z}=footPath(t,.71,.142);
+    const drop=1.04-.048*Math.cos(t*4*Math.PI)-.019-.115-y;
+    const {hip,knee}=legAngles(drop,z,.51,.46);
+    assert.ok(Math.abs(.51*Math.cos(hip)+.46*Math.cos(hip+knee)-drop)<1e-6);
+    assert.ok(Math.abs(-.51*Math.sin(hip)-.46*Math.sin(hip+knee)-z)<1e-6);
+  }
+});
 
 test("每局抽取二至四轮，事件不重复，听客可出现在任一轮",()=>{
   const permutations=new Set();

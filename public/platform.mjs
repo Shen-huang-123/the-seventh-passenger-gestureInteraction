@@ -15,7 +15,7 @@ const cabinStops=[
   {x:4.94,z:-19.82,label:"车厢尽头的门",action:"拉开隔门"},
   {x:5.956,z:-9,label:"红色空座",action:"拿起座位上的票根",intro:"他们换了座位。只有那张红椅子，谁也不肯坐。"},
   {x:6.34,z:-13,label:"有手印的车窗",intro:"玻璃外面有只手。它在等我看它。",line:"我没眨眼。可玻璃里的我，闭上了眼睛。"},
-  {x:3.78,z:-9,label:"蒙眼乘客",action:"解下红布",intro:"他们都在看我。只有一个人的眼睛被蒙住了。",line:"红布下面没有眼睛。她把我的名字念了一遍。"},
+  {x:3.78,z:-9,label:"蒙眼乘客",action:"解下红布",intro:"他们都在看我。只有一个人的眼睛被蒙住了。",line:"红布还没完全解开，她的眼睛就已经盯住了我。"},
   {x:4.15,z:-15,label:"下垂的红吊环",action:"拉动吊环",intro:"车已经停了。怎么还有一只吊环在晃？",line:"广播响了：“下车一人。” 刚才坐在那里的乘客不见了。"}
 ];
 
@@ -173,6 +173,24 @@ export function pursue(hunter,player,yaw,pitch,dt,random=Math.random) {
     caught:hunter.grab>=windup+gripLimit};
 }
 
+// Positive Z faces forward. During stance the foot travels backwards at world
+// speed. Solve the upper and lower limb angles from the ankle, in metres.
+export function footPath(cycle,length,lift){
+  const t=cycle-Math.floor(cycle);
+  if(t<.5)return {z:length*(.5-t*2),y:0};
+  const u=2*t-1;
+  return {z:length*(u*u*(3-2*u)-.5),y:lift*Math.sin(Math.PI*u)**2};
+}
+
+export function legAngles(drop,z,upper,lower){
+  const d=clamp(Math.hypot(drop,z),Math.abs(upper-lower)+.0001,upper+lower-.0001);
+  const knee=Math.acos((d*d-upper*upper-lower*lower)/(2*upper*lower));
+  const hip=-Math.atan2(z,drop)-Math.atan2(lower*Math.sin(knee),upper+lower*Math.cos(knee));
+  return {hip,knee};
+}
+
+const stepLength=.71;
+
 // Each joint has its own volume. Map the original portrait onto local front UVs.
 function conductor(image,halo) {
   const root=new T.Group();
@@ -255,17 +273,19 @@ function conductor(image,halo) {
     part(leg,0,-.256,0,.324,.72,.336,393,810,172,345);
     const knee=joint(leg,0,-.51,0);
     part(knee,0,-.221,0,.184,.58,.21,391,1250,115,325);
-    part(knee,0,-.46,.077,.232,.225,.417,406,1442,192,145).material=hide;
-    return {s,leg,knee,arm,elbow,fingers,skirt};
+    const ankle=joint(knee,0,-.46,0);
+    part(ankle,0,0,.077,.232,.225,.417,406,1442,192,145).material=hide;
+    return {s,leg,knee,ankle,arm,elbow,fingers,skirt};
   });
   root.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true});
   const shadow=new T.Mesh(new T.PlaneGeometry(1.65,1.22),new T.MeshBasicMaterial({
     map:halo,color:0,transparent:true,opacity:.94,depthWrite:false}));
   shadow.rotation.x=-Math.PI/2;shadow.position.y=.018;root.add(shadow);
-  let phase=0,pace=0,reach=0,brace=0;
-  root.userData.pose=(time,step,range,stun,grab,dt,bracing)=>{
+  let phase=0,pace=0,reach=0,brace=0,lean=0;
+  root.userData.pose=(time,step,range,stun,grab,dt,bracing,turn)=>{
     brace=T.MathUtils.damp(brace,bracing?1:0,12,dt);
-    phase+=step*4.15;
+    phase+=step*Math.PI/stepLength;
+    lean=T.MathUtils.damp(lean,clamp(turn,-.68,.68),10,dt);
     pace=T.MathUtils.damp(pace,step>0?1:0,10,dt);
     reach=T.MathUtils.damp(reach,clamp((2.65-range)*.75,0,1),9,dt);
     const gait=Math.sin(phase)*pace;
@@ -273,20 +293,30 @@ function conductor(image,halo) {
     const lunge=T.MathUtils.smoothstep(grab,.42,windup+.06);
     const pull=lunge*Math.sin(time*10);
     spine.rotation.x=.155+reach*.29-stun*.56-gather*.3+lunge*.24+pull*.045+brace*.32;
-    spine.rotation.y=gait*.13;
+    spine.rotation.y=gait*.13+lean*.33;
     spine.rotation.z=.05*gait+.09*pull-.16*stun;
-    spine.position.y=1.08+.025*pace*Math.cos(phase*2)+.008*Math.sin(time*4)-gather*.087-brace*.14;
+    const hips=1.04-.048*pace*Math.cos(phase*2)-.019*pace-gather*.087-brace*.14;
+    spine.position.y=hips+.008*Math.sin(time*4);
+    spine.position.x=.043*gait;
+    head.rotation.y=lean*.8-spine.rotation.y*.41;
     head.rotation.z=-.24+.08*Math.sin(time*2)+stun*.47+.19*gather;
     head.rotation.x=.12-.25*lunge+.08*pull-brace*.5;
-    for(const {s,leg,knee,arm,elbow,fingers,skirt} of limbs){
+    for(const {s,leg,knee,ankle,arm,elbow,fingers,skirt} of limbs){
       skirt.rotation.x=-spine.rotation.x+.07+pace*.14-s*Math.sin(phase-.55)*pace*.19;
       skirt.rotation.z=s*(.09+.035*Math.sin(time*3+s)+stun*.24);
-      leg.rotation.x=-s*gait*.51;
-      knee.rotation.x=.08+.61*pace*Math.max(0,s*Math.cos(phase))+.22*gather;
+      leg.position.y=hips;
+      const foot=footPath(phase/(2*Math.PI)+(s>0 ? .5 : 0),stepLength,.142);
+      const angles=legAngles(hips-.115-foot.y*pace,foot.z*pace+s*.085*(1-pace),.51,.46);
+      leg.rotation.x=angles.hip;
+      knee.rotation.x=angles.knee;
+      ankle.rotation.x=-angles.hip-angles.knee+.9*foot.y*pace;
       arm.rotation.z=s*(.163+stun*.78+gather*.61-lunge*.49);
-      arm.rotation.x=-.43+s*gait*.36-reach*1.16+stun*.5+gather*.52-lunge*.43+s*pull*.09;
+      arm.rotation.x=-.43+foot.z*pace*.96-reach*1.16+stun*.5+gather*.52-lunge*.43+s*pull*.09;
       elbow.rotation.x=-.58+.39*reach-.56*gather;
-      fingers.forEach((finger,i)=>finger.rotation.x=-.3+.24*reach-.93*lunge+.09*Math.sin(time*4+i+s));
+      fingers.forEach((finger,i)=>{
+        finger.rotation.x=-.3+.24*reach-.93*lunge+.09*Math.sin(time*4+i+s);
+        finger.children[0].rotation.x=-.35+.26*reach-.76*lunge+.11*Math.sin(time*3.4-i);
+      });
     }
   };
   root.visible=false;
@@ -416,11 +446,14 @@ function tiles(wall) {
 function nightPassengers(scene,weather,halo){
   const ball=new T.SphereGeometry(1,16,12);
   const coat=new T.MeshStandardMaterial({color:0x222a2b,roughness:.91});
-  const bone=new T.MeshStandardMaterial({color:0xc5b695,roughness:.56,emissive:0x211713});
+  const bone=new T.MeshStandardMaterial({color:0xcac0ac,roughness:.54,emissive:0x130e0a});
   const black=new T.MeshStandardMaterial({color:0x0a0708,roughness:.46});
   const flesh=new T.MeshStandardMaterial({color:0x703f32,roughness:.36});
   weather(coat,"./assets/concrete-floor.jpg",.73);
-  weather(bone,"./assets/concrete-floor.jpg",.59);
+  const atlas=new T.TextureLoader().load("./assets/night-faces.png",()=>{bone.map.needsUpdate=true});
+  atlas.colorSpace=T.SRGBColorSpace;
+  bone.map=atlas.clone();
+  bone.map.repeat.set(.474,.474);bone.map.offset.set(.513,.013);
   weather(flesh,"./assets/rusted-metal.jpg",.7);
   for(const skin of [bone,flesh,coat]){
     skin.bumpMap=skin.map;skin.bumpScale=.003;
@@ -436,16 +469,44 @@ function nightPassengers(scene,weather,halo){
   silk.bumpMap=coat.map;silk.bumpScale=.002;
   const hair=black.clone();
   hair.roughness=.68;
-  const porcelain=new T.SphereGeometry(1,42,30);
-  const v=porcelain.attributes.position;
-  for(let n=0;n<v.count;n++){
-    const x=v.getX(n),y=v.getY(n),z=v.getZ(n);
-    const ridge=Math.exp(-75*x*x-12*(y+.035)**2);
-    const socket=Math.exp(-24*(Math.abs(x)-.446)**2-40*(y-.22)**2);
-    const cheeks=Math.exp(-12*(Math.abs(x)-.58)**2-30*(y+.13)**2);
-    v.setXYZ(n,x*(1-.29*Math.max(0,-y)),y,z+Math.max(0,z)*(.203*ridge-.18*socket+.1*cheeks));
+  const fibers=paint(256,256,c=>{
+    for(let j=0;j<256;j++){
+      const shade=87+Math.floor(Math.random()*165);
+      c.fillStyle="rgb("+shade+","+shade+","+shade+")";c.fillRect(j,0,1,256);
+    }
+  });
+  hair.map=hair.bumpMap=fibers;hair.bumpScale=.0008;
+  hair.color.setHex(0x251c18);hair.side=T.DoubleSide;
+  const skin=new T.MeshStandardMaterial({map:atlas,bumpMap:atlas,bumpScale:.0012,
+    roughness:.68,emissiveMap:atlas,emissive:0x999493});
+  const tailoring=new T.SphereGeometry(1,36,36);
+  const clothV=tailoring.attributes.position;
+  for(let n=0;n<clothV.count;n++){
+    const x=clothV.getX(n),y=clothV.getY(n),z=clothV.getZ(n);
+    const fold=Math.sin(y*33+Math.abs(x)*5)*.047*Math.exp(-((y+.33)**2)*9);
+    const width=1+.34*Math.exp(-((y-.64)**2)*10)+.27*Math.max(0,-y);
+    clothV.setXYZ(n,x*width,y,z*(1+fold+.16*Math.abs(y)));
   }
-  porcelain.computeVertexNormals();
+  tailoring.computeVertexNormals();
+  function portrait(i){
+    const geo=new T.SphereGeometry(1,64,48);
+    const {position:v,uv}=geo.attributes;
+    for(let n=0;n<v.count;n++){
+      const x=v.getX(n),y=v.getY(n),z=v.getZ(n),ax=Math.abs(x);
+      const bulge=(cx,cy,w,h)=>Math.exp(-(((ax-cx)/w)**2+((y-cy)/h)**2));
+      const bridge=.19*bulge(0,.014,.122,.335)+.205*bulge(0,-.161,.148,.105);
+      const eyes=.094*bulge(.45,.37,.34,.108)-.135*bulge(.46,.207,.287,.123);
+      const cheek=.139*bulge(.52,-.045,.32,.24)-.067*bulge(.52,-.362,.22,.19);
+      const mouth=.105*bulge(0,-.473,.41,.132)-.052*bulge(0,-.482,.285,.025);
+      const chin=.173*bulge(0,-.75,.42,.18);
+      v.setXYZ(n,x*(1-(.21-i*.026)*Math.max(0,-y)),y,z+Math.max(0,z)*(bridge+eyes+cheek+mouth+chin));
+      const u=clamp(.5+x*(.49+.04*(1-z)),.015,.985);
+      const t=clamp(.417-y*.786,.018,.983);
+      uv.setXY(n,((i%2)+u)*.5,1-(Math.floor(i/2)+t)*.5);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  }
   const riders=[-1,1,-1].map((side,i)=>{
     const body=new T.Group(),head=new T.Group();
     scene.add(body);body.add(head);
@@ -454,8 +515,9 @@ function nightPassengers(scene,weather,halo){
     const jacket=coat.clone();
     jacket.color.setHex([0x343b39,0x4e332c,0x243342][i]);
     const chest=oval(body,jacket,0,.33,0,.235,.417,.169);
+    chest.geometry=tailoring;
     chest.rotation.x=.16;
-    oval(body,jacket,0,.573,.046,.287,.116,.142);
+    const shoulders=oval(body,jacket,0,.573,.046,.277,.116,.142);
     oval(body,black,0,.671,.057,.104,.103,.104);
     for(let k=0;k<3;k++)oval(body,black,0,.261+k*.081,.163+k*.012,.014,.014,.009);
     for(const s of [-1,1]){
@@ -469,30 +531,36 @@ function nightPassengers(scene,weather,halo){
       for(let k=0;k<4;k++)
         oval(body,bone,s*(.126+.02*k),.115,.422,.009,.056-.004*k,.012).rotation.x=-.65;
     }
-    head.position.set(0,.7,.067);
+    head.position.set(0,.69,.067);
     // Shape the fringe and longer locks from a continuous cap instead of beads.
-    const cap=new T.SphereGeometry(.15,64,20,0,Math.PI*2,0,Math.PI/2);
+    const cap=new T.SphereGeometry(.15,112,32,0,Math.PI*2,0,Math.PI/2);
     const locks=cap.attributes.position;
     for(let k=0;k<locks.count;k++){
       const x=locks.getX(k),y=locks.getY(k),z=locks.getZ(k);
       const a=Math.atan2(x,z),edge=1-y/.15;
       const front=T.MathUtils.smoothstep(z,.049,.128);
-      const cut=(.305+.08*i)*(1-front)+front*(.022+.042*Math.sin(4*a+i));
-      const strand=.007*Math.cos(23*a)+.004*Math.sin(11*a);
-      locks.setXYZ(k,x*(1+strand*4),.232+y*.59-edge**2*(cut+strand*2),z*1.09+.012);
+      const cut=[.36,.167,.421][i]*(1-front)+front*(.035+.025*Math.sin(4*a+i));
+      const strand=.002*Math.cos(23*a)+.002*Math.sin(11*a);
+      locks.setXYZ(k,x*(1+strand*4),.232+y*.59-edge**2*(cut+strand*2),z*1.11+.014);
     }
     cap.computeVertexNormals();
     head.add(new T.Mesh(cap,hair));
-    oval(head,black,0,.111,0,.134,.17,.122);
-    oval(head,bone,0,.084,.059,.113,.158,.113).geometry=porcelain;
-    oval(head,black,0,.026,.161,.022+i*.006,.042-i*.013,.008);
-    for(const s of [-1,1]){
-      oval(head,black,s*.05,.117,.143,.032,.012,.016).rotation.z=s*.17;
-      oval(head,black,s*.052,.074,.156,.004,.038,.005).rotation.z=s*.09;
+    oval(head,hair,0,.111,-.018,.123,.17,.122);
+    oval(body,jacket,0,.637,.056,.131,.086,.14);
+    const face=oval(head,skin,0,.084,.042,.115,.157,.119);
+    face.geometry=portrait(i);
+    const baseUV=face.geometry.attributes.uv.array.slice();
+    const eyes=[];
+    const {position,uv}=face.geometry.attributes;
+    for(let j=0;j<position.count;j++){
+      const x=Math.abs(position.getX(j)),y=position.getY(j);
+      if(position.getZ(j)>0 && Math.abs(x-.464)<.22 && Math.abs(y-.21)<.085)
+        eyes.push([j,Math.exp(-(((x-.464)/.128)**2+((y-.21)/.049)**2))]);
     }
+    uv.setUsage(T.DynamicDrawUsage);
     if(i===0)head.add(blindfold);
     head.scale.set(1-i*.032,1+.048*i,1);
-    return {body,head,side,original:body.position.z,changed:[-13.658,-9.658,-9][i]};
+    return {body,head,side,chest,shoulders,baseUV,eyes,uv,original:body.position.z,changed:[-13.658,-9.658,-9][i]};
   });
   const root=new T.Group(),jaw=new T.Group();
   root.visible=false;scene.add(root);root.add(jaw);
@@ -511,52 +579,87 @@ function nightPassengers(scene,weather,halo){
     skullV.setXYZ(n,x*(1+.17*y),y,z*(1+flute));
   }
   skull.geometry.computeVertexNormals();
-  oval(jaw,flesh,0,-.081,.154,.152,.22,.087);
-  oval(jaw,black,0,-.081,.191,.128,.188,.066);
+  const maw=new T.Group();jaw.add(maw);
+  maw.position.y=-.081;
+  oval(maw,flesh,0,0,.154,.152,.22,.087);
+  oval(maw,black,0,0,.191,.128,.188,.066);
   const legs=[],ears=[];
   const fang=new T.ConeGeometry(1,2,7);
+  const cartilage=new T.SphereGeometry(1,36,32);
+  const earV=cartilage.attributes.position;
+  for(let n=0;n<earV.count;n++){
+    const x=earV.getX(n),y=earV.getY(n),z=earV.getZ(n);
+    const rim=Math.exp(-((x*x+y*y-.74)**2)*41);
+    earV.setXYZ(n,x*(1-.43*y-.17*y*y),y,z*(.6+.69*rim+.08*Math.sin(y*27+x*6)));
+  }
+  cartilage.computeVertexNormals();
+  const sinew=flesh.clone();
+  sinew.map=sinew.bumpMap=bone.map;
+  sinew.roughness=.57;
+  sinew.color.setHex(0x9d6954);
   for(const side of [-1,1]){
     const ear=new T.Group();jaw.add(ear);ears.push(ear);
     ear.position.set(side*.218,.054,0);
-    oval(ear,bone,0,.03,0,.102,.239,.087);
-    oval(ear,flesh,0,.04,.052,.078,.17,.065);
-    oval(ear,black,0,.023,.102,.037,.096,.019);
+    oval(ear,bone,0,.03,0,.102,.259,.087).geometry=cartilage;
+    oval(ear,flesh,0,.029,.046,.076,.189,.058).geometry=cartilage;
+    oval(ear,black,0,.015,.076,.031,.087,.017);
     for(let j=0;j<4;j++)
       oval(root,bone,side*.218,.72-j*.053,.094-j*.16,.085,.143,.043).rotation.z=-side*.36;
     for(let n=-3;n<=3;n++){
-      const tooth=oval(jaw,bone,n*.029,-.082+side*(.14-.007*n*n),.236,.014,.044+.014*Math.sin(n*5+side),.012);
+      const tooth=oval(maw,bone,n*.029,side*(.14-.007*n*n),.236,.014,.044+.014*Math.sin(n*5+side),.012);
       tooth.geometry=fang;
       tooth.rotation.z=(side===1?Math.PI:0)+n*.12*side;
     }
     for(let i=0;i<3;i++){
       const hinge=new T.Group();root.add(hinge);
       hinge.position.set(side*.21,.61,-.52+i*.399);
-      oval(hinge,flesh,side*.186,.077,0,.242,.063,.071).rotation.z=side*.44;
-      oval(hinge,bone,side*.376,.143,0,.073,.072,.068);
-      oval(hinge,bone,side*.376,-.191,0,.042,.385,.05).rotation.z=side*.087;
-      oval(hinge,black,side*.345,-.536,.063,.069,.038,.143);
-      legs.push({hinge,phase:i*Math.PI+side*Math.PI/2});
+      const upper=oval(hinge,sinew,0,0,0,.059,.226,.062);
+      const joint=oval(hinge,sinew,0,0,0,.056,.079,.051);
+      joint.rotation.z=-side*.64;
+      const shin=oval(hinge,bone,0,0,0,.043,.365,.046);
+      const toe=oval(hinge,black,0,0,0,.063,.038,.148);
+      legs.push({side,upper,joint,shin,toe,offset:(i+(side>0?1:0))*.5});
     }
   }
-  let stride=0;
+  const vertical=new T.Vector3(0,1,0),axis=new T.Vector3();
+  let stride=0,awake=0,lastZ=null,pace=0;
   function animate(player,phase,beast,time,dt,event){
     const changed=phase!=="repeat";
+    awake=changed?awake+dt:0;
     blindfold.visible=phase==="seat" && event===5;
-    for(const [i,{body,head,side,original,changed:seat}] of riders.entries()){
+    for(const [i,{body,head,side,chest,shoulders,baseUV,eyes,uv,original,changed:seat}] of riders.entries()){
       body.visible=phase!=="first" && !(phase==="clear" && event===6 && i===0);
       if(!body.visible)continue;
       body.position.z=changed?(event===5 && side<0?riders[2-i].changed:seat):original;
-      head.rotation.x=changed?-.08:1.04;
-      head.rotation.z=changed?(i-1)*.56:.08;
+      const breath=Math.sin(time*(1.49+i*.21)+i*2);
+      const lift=T.MathUtils.smoothstep(awake,.24+i*.21,1.01+i*.27);
+      chest.scale.z=.169+.004*breath;
+      shoulders.position.y=.573+.005*breath;
+      head.position.y=.685+.006*breath+.021*lift;
+      head.position.z=.067+.086*(1-lift);
+      const incline=Math.atan2(.196,Math.max(.65,distance(player,body.position)));
+      shoulders.rotation.y=.16*head.rotation.y;
+      chest.rotation.y=.12*head.rotation.y;
+      head.rotation.x=1.01*(1-lift)-incline*lift+.017*breath;
+      head.rotation.z=.08+(i-1)*.246*lift+.031*Math.sin(time*.87+i);
       const look=Math.atan2(player.x-body.position.x,player.z-body.position.z);
       const a=look+side*Math.PI/2;
-      const turn=changed?clamp(Math.atan2(Math.sin(a),Math.cos(a)),-1.43,1.43):0;
-      head.rotation.y=T.MathUtils.damp(head.rotation.y,turn,5+i,dt);
+      const turn=changed?clamp(Math.atan2(Math.sin(a),Math.cos(a)),-1.34,1.34):0;
+      head.rotation.y=T.MathUtils.damp(head.rotation.y,lift*turn,4.1+i,dt);
+      const glance=clamp(turn-head.rotation.y,-.4,.4)*.021;
+      const blink=Math.pow(Math.max(0,Math.cos(time*(1.16+.17*i)+i*1.7)),380);
+      for(const [j,weight] of eyes){
+        uv.setXY(j,baseUV[j*2]-glance*weight,baseUV[j*2+1]+blink*weight*.028);
+      }
+      uv.needsUpdate=true;
     }
     root.visible=!!beast && (phase==="hunt" || phase==="caught" || (phase==="clear" && beast.fade<1.05));
-    if(!root.visible)return;
+    if(!root.visible){lastZ=null;pace=0;return}
     if(phase==="clear")beast.fade+=dt;
-    stride+=dt*(beast.quiet?1.6:12);
+    const travel=lastZ===null?0:Math.abs(beast.z-lastZ);
+    lastZ=beast.z;
+    stride+=travel/1.22;
+    pace=T.MathUtils.damp(pace,travel>dt?1:0,12,dt);
     const tuck=T.MathUtils.smoothstep(beast.fade,0,.48);
     const scuttle=T.MathUtils.smoothstep(beast.fade,.27,1.05);
     const benchZ=clamp(Math.round((beast.z+9)/2)*2-9,-19,-5);
@@ -564,10 +667,24 @@ function nightPassengers(scene,weather,halo){
     root.scale.y=1-.77*tuck;
     root.position.set(T.MathUtils.lerp(beast.x,6.42,scuttle),.036*tuck,T.MathUtils.lerp(beast.z,targetZ,scuttle));
     root.rotation.y=T.MathUtils.lerp(Math.atan2(player.x-beast.x,player.z-beast.z),Math.PI/2,tuck);
-    jaw.position.y=1.03+.06*Math.sin(stride)+.21*Math.min(1,beast.quiet);
-    jaw.rotation.z=.37*Math.sin(time*3.4);
+    jaw.position.y=1.03+.043*pace*Math.sin(stride*4*Math.PI)+.21*Math.min(1,beast.quiet);
+    jaw.rotation.z=.24*Math.sin(time*2.3)+.23*Math.min(1,beast.quiet);
+    jaw.rotation.y=.16*Math.sin(time*3.6)*Math.min(1,beast.quiet);
+    maw.scale.y=.94+.063*Math.sin(time*5.7)+.14*pace;
     ears.forEach((ear,i)=>ear.rotation.z=(i?1:-1)*(-.32-.32*Math.min(1,beast.quiet)+.08*Math.sin(7*time+i)));
-    for(const {hinge,phase:offset} of legs)hinge.rotation.x=.59*Math.sin(stride+offset);
+    for(const {side,upper,joint,shin,toe,offset} of legs){
+      const foot=footPath(stride+offset,.61,.162);
+      const z=foot.z*pace,up=foot.y*pace;
+      toe.position.set(.33*side,-.53+up,z);
+      joint.position.set(side*(.389+.086*up),.105+.46*up,z*.46);
+      upper.position.copy(joint.position).multiplyScalar(.5);
+      upper.scale.y=joint.position.length()*.58;
+      upper.quaternion.setFromUnitVectors(vertical,axis.copy(joint.position).normalize());
+      shin.position.addVectors(joint.position,toe.position).multiplyScalar(.5);
+      axis.subVectors(joint.position,toe.position);
+      shin.scale.y=axis.length()*.548;
+      shin.quaternion.setFromUnitVectors(vertical,axis.normalize());
+    }
   }
   return animate;
 }
@@ -1010,6 +1127,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     if(stage===0){
       stage=1;
       pickedAt=elapsed;
+      figure.rotation.y=Math.atan2(player.x-hunter.x,player.z-hunter.z);
       figure.visible=true;
       pass.visible=glint.visible=amber.visible=false;
       impact.knock("glass",0,.85);
@@ -1171,11 +1289,18 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     }
     if(figure.visible && !caughtUntil && stage<3) {
       const wasHeld=threat?.gripping;
+      const fromX=hunter.x,fromZ=hunter.z;
       threat=pursue(hunter,player,yaw,pitch,dt);
-      const {range,pan,step,caught}=threat;
+      const {range,pan,caught}=threat;
+      const step=threat.step?Math.hypot(hunter.x-fromX,hunter.z-fromZ):0;
       figure.position.set(hunter.x,0,hunter.z);
-      figure.rotation.y=Math.atan2(player.x-hunter.x,player.z-hunter.z);
-      figure.userData.pose(elapsed,step,range,clamp(hunter.stun-2,0,1),hunter.grab,dt,threat.bracing);
+      const gaze=Math.atan2(player.x-hunter.x,player.z-hunter.z);
+      const heading=step>0?Math.atan2(hunter.x-fromX,hunter.z-fromZ):gaze;
+      const delta=heading-figure.rotation.y;
+      figure.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*10));
+      const turn=gaze-figure.rotation.y;
+      figure.userData.pose(elapsed,step,range,clamp(hunter.stun-2,0,1),hunter.grab,dt,threat.bracing,
+        Math.atan2(Math.sin(turn),Math.cos(turn)));
       if(threat.warning){
         impact.knock("iron",0,pan);
         impact.play(178,41,.5,.13,"triangle",pan);
@@ -1184,8 +1309,8 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       }
       const volume=clamp(2.2/Math.max(1,range),.12,1);
       foot+=step;
-      if(foot>.757){
-        foot-=.757;
+      if(foot>=stepLength){
+        foot-=stepLength;
         impact.play(127,29,.27,.18*volume,"sine",pan);
         impact.crack(.16,.09*volume,pan,790);
       }
