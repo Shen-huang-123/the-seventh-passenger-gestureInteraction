@@ -1,6 +1,38 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {moveOnPlatform,pursue,resist,cabinGoal,listen,carriageRoute,watchPane,footPath,legAngles} from "../public/platform.mjs";
+import {moveOnPlatform,pursue,resist,cabinGoal,listen,carriageRoute,watchPane,footPath,legAngles,balanceAt} from "../public/platform.mjs";
+
+test("推开分两步退后，不穿过立柱，退距不随帧率变化",()=>{
+  assert.equal(balanceAt(0).travel,0);
+  assert.ok(balanceAt(.31).travel>.6 && balanceAt(.31).travel<.8);
+  assert.equal(balanceAt(.63).travel,1.22);
+  for(const fps of [20,60,120]){
+    for(const blocked of [true,false]){
+      const h={x:blocked?-1.9:0,z:-4.7,grab:0,stun:3.2,recoil:1.22,rx:0,rz:-1};
+      for(let i=0;i<fps;i++)pursue(h,{x:0,z:0},0,0,1/fps);
+      assert.equal(h.recoil,0);
+      if(blocked)assert.ok(h.z>=-5.3 && h.z<-5);
+      else assert.ok(Math.abs(h.z+5.92)<1e-6);
+      assert.ok(Math.abs(h.stun-2.2)<1e-6);
+    }
+  }
+});
+
+test("听客朝最后一步偏头，静止转向不会产生新声源",()=>{
+  for(const side of [-1,1]){
+    const b={x:4.94,z:-10,quiet:0},p={x:4.94+side*.45,z:-8};
+    listen(b,p,true,.05);
+    const start=b.soundAngle;
+    assert.ok(side*b.attention>0);
+    for(let i=0;i<40;i++){
+      p.yaw=i;
+      listen(b,p,false,.05);
+    }
+    assert.equal(b.soundAngle,start);
+    assert.ok(Math.abs(b.attention)<.02);
+    assert.equal(listen(b,p,false,.11),"clear");
+  }
+});
 
 test("检票员和听客的支撑脚保持落点，摆动脚沿弧线回到下一步",()=>{
   for(const length of [.71,.61]){

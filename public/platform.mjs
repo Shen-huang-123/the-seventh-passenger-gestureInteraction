@@ -39,6 +39,12 @@ export function watchPane(focus,range,angle,pitch,dt){
 // before silence counts, so standing still cannot skip the encounter offscreen.
 export function listen(beast,player,moved,dt){
   const gap=player.z-beast.z;
+  if(moved || beast.soundAngle===undefined){
+    beast.soundAngle=Math.atan2(player.x-beast.x,Math.max(.25,gap));
+    beast.sinceStep=0;
+  }else beast.sinceStep+=dt;
+  const aim=beast.soundAngle*(1-T.MathUtils.smoothstep(beast.sinceStep,.42,1.82));
+  beast.attention=T.MathUtils.damp(beast.attention??0,aim,moved?13:5,dt);
   if(gap<=2.65)beast.alert=true;
   beast.quiet=beast.alert && !moved ? beast.quiet+dt : 0;
   const speed=!beast.alert ? 3.1 : moved ? 3.65 : clamp(gap-1.24,0,.32);
@@ -140,11 +146,24 @@ function approach(h,player,range,dt,random){
   return {goal,speed,warning:start && mode==="feint",bracing:speed===0};
 }
 
+const pushDuration=3.2, pushDistance=1.22;
+export function balanceAt(age){
+  const ease=T.MathUtils.smoothstep;
+  const first=ease(age,.065,.31),second=ease(age,.29,.63);
+  return {
+    travel:pushDistance*(.56*first+.44*second),
+    flinch:ease(age,.025,.16)*(1-ease(age,.19,.73)),
+    crouch:ease(age,.23,.68)*(1-ease(age,.87,1.74)),
+    recover:Math.sin(Math.PI*ease(age,.74,1.83))
+  };
+}
+
 export function pursue(hunter,player,yaw,pitch,dt,random=Math.random) {
   if(hunter.recoil>0){
-    const retreat=Math.min(dt*4.6,hunter.recoil);
+    const age=pushDuration-hunter.stun;
+    const retreat=Math.min(balanceAt(age+dt).travel-balanceAt(age).travel,hunter.recoil);
     moveOnPlatform(hunter,retreat*hunter.rx,retreat*hunter.rz,false);
-    hunter.recoil-=retreat;
+    hunter.recoil=age+dt>=.63?0:hunter.recoil-retreat;
   }
   const range=distance(hunter,player);
   const angle=Math.atan2(hunter.x-player.x,player.z-hunter.z)+yaw;
@@ -282,37 +301,40 @@ function conductor(image,halo) {
     map:halo,color:0,transparent:true,opacity:.94,depthWrite:false}));
   shadow.rotation.x=-Math.PI/2;shadow.position.y=.018;root.add(shadow);
   let phase=0,pace=0,reach=0,brace=0,lean=0;
-  root.userData.pose=(time,step,range,stun,grab,dt,bracing,turn)=>{
+  root.userData.pose=(time,step,range,sincePush,grab,dt,bracing,turn)=>{
+    const {flinch:stun,crouch,recover}=balanceAt(sincePush);
     brace=T.MathUtils.damp(brace,bracing?1:0,12,dt);
     phase+=step*Math.PI/stepLength;
     lean=T.MathUtils.damp(lean,clamp(turn,-.68,.68),10,dt);
     pace=T.MathUtils.damp(pace,step>0?1:0,10,dt);
-    reach=T.MathUtils.damp(reach,clamp((2.65-range)*.75,0,1),9,dt);
+    reach=T.MathUtils.damp(reach,clamp((2.65-range)*.75,0,1)*T.MathUtils.smoothstep(sincePush,.41,1.47),9,dt);
     const gait=Math.sin(phase)*pace;
     const gather=Math.sin(Math.PI*clamp(grab/.52,0,1));
     const lunge=T.MathUtils.smoothstep(grab,.42,windup+.06);
     const pull=lunge*Math.sin(time*10);
-    spine.rotation.x=.155+reach*.29-stun*.56-gather*.3+lunge*.24+pull*.045+brace*.32;
-    spine.rotation.y=gait*.13+lean*.33;
+    spine.rotation.x=.155+reach*.29-stun*.56-gather*.3+lunge*.12+pull*.029+brace*.32+.36*crouch;
+    spine.rotation.y=gait*.13+lean*.33-.25*stun+.12*recover;
     spine.rotation.z=.05*gait+.09*pull-.16*stun;
-    const hips=1.04-.048*pace*Math.cos(phase*2)-.019*pace-gather*.087-brace*.14;
+    const hips=1.04-.048*pace*Math.cos(phase*2)-.019*pace-gather*.087-brace*.14-.144*crouch-.048*stun;
     spine.position.y=hips+.008*Math.sin(time*4);
-    spine.position.x=.043*gait;
+    spine.position.x=.043*gait+.084*stun-.064*crouch;
     head.rotation.y=lean*.8-spine.rotation.y*.41;
     head.rotation.z=-.24+.08*Math.sin(time*2)+stun*.47+.19*gather;
-    head.rotation.x=.12-.25*lunge+.08*pull-brace*.5;
+    head.rotation.x=.12-.34*lunge+.036*pull-brace*.5-.21*stun+.26*crouch-.33*recover;
     for(const {s,leg,knee,ankle,arm,elbow,fingers,skirt} of limbs){
       skirt.rotation.x=-spine.rotation.x+.07+pace*.14-s*Math.sin(phase-.55)*pace*.19;
       skirt.rotation.z=s*(.09+.035*Math.sin(time*3+s)+stun*.24);
       leg.position.y=hips;
       const foot=footPath(phase/(2*Math.PI)+(s>0 ? .5 : 0),stepLength,.142);
-      const angles=legAngles(hips-.115-foot.y*pace,foot.z*pace+s*.085*(1-pace),.51,.46);
+      const backstep=Math.sin(Math.PI*T.MathUtils.smoothstep(sincePush,s>0 ? .065 : .29,s>0 ? .31 : .63));
+      const lift=foot.y*pace+.115*backstep;
+      const angles=legAngles(hips-.115-lift,foot.z*pace+s*(.085*(1-pace)+.126*crouch)-.117*backstep,.51,.46);
       leg.rotation.x=angles.hip;
       knee.rotation.x=angles.knee;
-      ankle.rotation.x=-angles.hip-angles.knee+.9*foot.y*pace;
+      ankle.rotation.x=-angles.hip-angles.knee+.9*lift;
       arm.rotation.z=s*(.163+stun*.78+gather*.61-lunge*.49);
       arm.rotation.x=-.43+foot.z*pace*.96-reach*1.16+stun*.5+gather*.52-lunge*.43+s*pull*.09;
-      elbow.rotation.x=-.58+.39*reach-.56*gather;
+      elbow.rotation.x=-.58+.39*reach-.56*gather-.43*crouch+.12*s*recover;
       fingers.forEach((finger,i)=>{
         finger.rotation.x=-.3+.24*reach-.93*lunge+.09*Math.sin(time*4+i+s);
         finger.children[0].rotation.x=-.35+.26*reach-.76*lunge+.11*Math.sin(time*3.4-i);
@@ -324,7 +346,7 @@ function conductor(image,halo) {
 }
 
 // A separate depth pass keeps the player's sleeves clear of nearby walls.
-function firstPerson(){
+function firstPerson(inspector){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(68,1,.015,3);
   scene.add(new T.HemisphereLight(0xbce0ec,0x52403a,1.15));
   const rim=new T.DirectionalLight(0xffc192,2.1);
@@ -343,7 +365,38 @@ function firstPerson(){
   for(const mat of [fabric,leather,rubber]){
     mat.map=weave;mat.bumpMap=weave;mat.bumpScale=.001;
   }
+  const cloth=new T.CylinderGeometry(.055,.09,.52,40,78);
+  const clothV=cloth.attributes.position;
+  for(let j=0;j<clothV.count;j++){
+    const x=clothV.getX(j),y=clothV.getY(j),z=clothV.getZ(j);
+    const a=Math.atan2(x,z);
+    const crease=Math.sin(y*108+1.7*Math.sin(a*2)+Math.cos(y*41+a));
+    const gather=(.025+.055*T.MathUtils.smoothstep(y,-.19,.21))*crease;
+    const r=1+gather+.028*Math.cos(a*5+y*14);
+    clothV.setXYZ(j,x*r,y,z*r);
+  }
+  cloth.computeVertexNormals();
+  const mitt=new T.SphereGeometry(1,36,24);
+  const palmV=mitt.attributes.position;
+  for(let j=0;j<palmV.count;j++){
+    const x=palmV.getX(j),y=palmV.getY(j),z=palmV.getZ(j);
+    const pad=1+.15*y+.08*Math.cos(12*x)*Math.max(y,0);
+    const pleat=.038*Math.sin(25*y+Math.cos(4*x));
+    palmV.setXYZ(j,x*pad,y,z*(1+pleat));
+  }
+  mitt.computeVertexNormals();
   const ball=new T.SphereGeometry(1,14,10);
+  // The world hands are behind the view model. Render the wrapping digits in
+  // wrist space, using the same skin patch as the conductor's fingers.
+  const knuckleMap=new T.Texture(inspector);
+  knuckleMap.colorSpace=T.SRGBColorSpace;
+  knuckleMap.offset.set(.121,.765);
+  knuckleMap.repeat.set(.052,.079);
+  if(inspector.naturalWidth)knuckleMap.needsUpdate=true;
+  else inspector.addEventListener("load",()=>{knuckleMap.needsUpdate=true},{once:true});
+  const pale=material(0xc4b8a8,.57);
+  pale.map=pale.bumpMap=knuckleMap;pale.bumpScale=.00065;
+  const nail=material(0x5f5343,.48);
   function shape(parent,geo,mat,x,y,z,w,h,d){
     const m=new T.Mesh(geo,mat);
     m.position.set(x,y,z);m.scale.set(w,h,d);parent.add(m);return m;
@@ -352,16 +405,26 @@ function firstPerson(){
     const wrist=new T.Group();scene.add(wrist);
     const sleeve=new T.Group();wrist.add(sleeve);
     sleeve.rotation.x=-.87;sleeve.rotation.z=side*.38;
-    shape(sleeve,new T.CylinderGeometry(.055,.09,.52,20),fabric,0,-.29,0,1,1,1);
-    for(let i=0;i<6;i++){
-      const radius=.055+i*.003;
-      const fold=shape(sleeve,ball,i===0?rubber:fabric,0,-.045-i*.034,0,radius,.028,radius);
-      fold.rotation.z=.14*Math.sin(i*4);
-    }
+    shape(sleeve,cloth,fabric,0,-.29,0,1,1,1);
+    shape(sleeve,ball,rubber,0,-.045,0,.057,.028,.057);
     shape(sleeve,new T.CylinderGeometry(.051,.055,.037,20),rubber,0,-.02,0,1,1,1);
-    shape(sleeve,new T.BoxGeometry(.036,.02,.009),metal,0,-.022,.052,1,1,1);
+    shape(sleeve,new T.BoxGeometry(.036,.02,.005),metal,0,-.022,.052,1,1,1);
+    shape(sleeve,new T.BoxGeometry(.027,.013,.005),rubber,0,-.022,.054,1,1,1);
+    const grasp=new T.Group();sleeve.add(grasp);
+    const hooks=[];
+    shape(grasp,ball,pale,side*.073,-.059,-.008,.033,.066,.051);
+    for(let i=0;i<4;i++){
+      const base=new T.Group(),tip=new T.Group();
+      base.position.set(side*.067,-.008-i*.029,.004);
+      grasp.add(base);base.add(tip);
+      tip.position.z=.057;
+      shape(base,ball,pale,0,0,.028,.014,.014,.039);
+      shape(tip,ball,pale,0,0,.028,.013,.013,.038-i*.001);
+      shape(tip,ball,nail,side*.011,0,.047,.004,.009,.013);
+      hooks.push({base,tip});
+    }
     const palm=new T.Group();wrist.add(palm);
-    shape(palm,ball,leather,0,.044,0,.053,.077,.033);
+    shape(palm,mitt,leather,0,.044,0,.053,.077,.033);
     for(let i=0;i<4;i++)
       shape(palm,ball,leather,(i-1.5)*.022,.078,.019,.013,.019,.011);
     for(const k of [-1,1])
@@ -379,26 +442,40 @@ function firstPerson(){
       shape(tip,ball,rubber,0,len*.36,0,.012,len*.66,.013);
       fingers.push({base,tip});
     }
-    return {side,wrist,palm,fingers};
+    return {side,wrist,palm,fingers,thumb,hooks,grasp};
   });
-  let guard=0;
+  let guard=0,clasp=0;
   const cool=new T.Color(0xc6e9fb),warm=new T.Color(0xff5731);
   function animate(dt,aspect,time,stride,danger,grip,effort,thrust,still,red,brightness){
     rim.color.copy(cool).lerp(warm,red);
     rim.intensity=1.05+brightness*1.45+red*1.7;
     camera.aspect=aspect;camera.updateProjectionMatrix();
-    guard=T.MathUtils.damp(guard,grip ? 1 : danger ? .65 : 0,12,dt);
+    guard=T.MathUtils.damp(guard,grip ? 1 : thrust>.01 ? .88 : danger ? .65 : 0,12,dt);
+    clasp=T.MathUtils.damp(clasp,grip?1:0,grip?17:22,dt);
     const tremor=still?0:Math.sin(time*19)*guard*.009;
-    for(const {side,wrist,palm,fingers} of hands){
+    for(const {side,wrist,palm,fingers,thumb,hooks,grasp} of hands){
+      const tug=grip && !still ? side*Math.sin(time*10)*(.38+.62*effort) : 0;
+      grasp.visible=clasp>.025;
+      if(grasp.visible){
+        grasp.position.x=side*(1-clasp)*.31;
+        grasp.position.z=-(1-clasp)*.21;
+        grasp.rotation.z=side*(.05+tug*.08);
+        hooks.forEach(({base,tip},i)=>{
+          base.rotation.y=-side*(.26*clasp-.032*i);
+          tip.rotation.y=-side*(1.39*clasp-.21*effort-.043*i);
+          tip.rotation.x=.066*(i-1.5);
+        });
+      }
       const sway=still?0:Math.sin(stride*3.74+side*1.57)*.019+.004*Math.sin(time*3);
-      const extension=thrust+effort*.35;
-      wrist.position.set(side*Math.min(.21+guard*.035,.186*aspect),
+      const extension=thrust*(1+side*.064)+effort*.35+tug*.125;
+      wrist.position.set(side*Math.min(.21+guard*.035-thrust*.048,.186*aspect),
         -.342+guard*.222+extension*.082+sway+side*tremor,-.41-extension*.23-guard*.035);
-      wrist.rotation.z=side*(.17+.14*guard);
-      palm.rotation.x=-.51+.32*guard+side*tremor*5;
+      wrist.rotation.z=side*(.17+.14*guard+.13*tug);
+      thumb.rotation.z=side*(.64+.28*thrust-.22*effort);
+      palm.rotation.x=-.51+.32*guard+side*tremor*5+.21*thrust;
       palm.rotation.y=-side*.42;
       fingers.forEach(({base,tip},i)=>{
-        const curl=clamp(.68-.45*guard+.34*effort-.55*thrust,0,1);
+        const curl=clamp(.68-.45*guard+.34*effort-.55*thrust+.11*tug+.028*i,0,1);
         base.rotation.z=-side*(i-1.5)*(.06+.105*guard);
         base.rotation.x=-curl;
         tip.rotation.x=-.15-1.27*curl;
@@ -520,16 +597,21 @@ function nightPassengers(scene,weather,halo){
     const shoulders=oval(body,jacket,0,.573,.046,.277,.116,.142);
     oval(body,black,0,.671,.057,.104,.103,.104);
     for(let k=0;k<3;k++)oval(body,black,0,.261+k*.081,.163+k*.012,.014,.014,.009);
+    const hands=[];
     for(const s of [-1,1]){
       oval(body,coat,s*.113,.063,.19,.105,.096,.296);
       oval(body,black,s*.113,-.18,.397,.081,.27,.08);
       oval(body,black,s*.113,-.429,.45,.086,.065,.143);
       oval(body,black,s*.072,.54,.18,.038,.142,.019).rotation.z=-s*.42;
       oval(body,jacket,s*.215,.447,.066,.082,.215,.084).rotation.x=-.25;
-      oval(body,jacket,s*.199,.25,.214,.068,.185,.07).rotation.x=-1.02;
-      oval(body,bone,s*.161,.161,.363,.046,.071,.031).rotation.x=-.91;
+      const forearm=new T.Group();
+      forearm.position.set(s*.206,.335,.105);
+      body.add(forearm);hands.push(forearm);
+      oval(forearm,jacket,-s*.007,-.085,.109,.068,.185,.07).rotation.x=-1.02;
+      oval(forearm,bone,-s*.045,-.174,.258,.046,.071,.031).rotation.x=-.91;
+      oval(forearm,bone,-s*.086,-.187,.288,.017,.037,.018).rotation.z=-s*.58;
       for(let k=0;k<4;k++)
-        oval(body,bone,s*(.126+.02*k),.115,.422,.009,.056-.004*k,.012).rotation.x=-.65;
+        oval(forearm,bone,s*(-.08+.02*k),-.22,.317,.009,.056-.004*k,.012).rotation.x=-.65;
     }
     head.position.set(0,.69,.067);
     // Shape the fringe and longer locks from a continuous cap instead of beads.
@@ -560,7 +642,8 @@ function nightPassengers(scene,weather,halo){
     uv.setUsage(T.DynamicDrawUsage);
     if(i===0)head.add(blindfold);
     head.scale.set(1-i*.032,1+.048*i,1);
-    return {body,head,side,chest,shoulders,baseUV,eyes,uv,original:body.position.z,changed:[-13.658,-9.658,-9][i]};
+    return {body,head,side,chest,shoulders,hands,baseUV,eyes,uv,proximity:0,
+      original:body.position.z,changed:[-13.658,-9.658,-9][i]};
   });
   const root=new T.Group(),jaw=new T.Group();
   root.visible=false;scene.add(root);root.add(jaw);
@@ -627,25 +710,37 @@ function nightPassengers(scene,weather,halo){
     const changed=phase!=="repeat";
     awake=changed?awake+dt:0;
     blindfold.visible=phase==="seat" && event===5;
-    for(const [i,{body,head,side,chest,shoulders,baseUV,eyes,uv,original,changed:seat}] of riders.entries()){
+    for(const [i,rider] of riders.entries()){
+      const {body,head,side,chest,shoulders,hands,baseUV,eyes,uv,original,changed:seat}=rider;
       body.visible=phase!=="first" && !(phase==="clear" && event===6 && i===0);
       if(!body.visible)continue;
       body.position.z=changed?(event===5 && side<0?riders[2-i].changed:seat):original;
       const breath=Math.sin(time*(1.49+i*.21)+i*2);
       const lift=T.MathUtils.smoothstep(awake,.24+i*.21,1.01+i*.27);
+      const range=distance(player,body.position);
+      const near=lift*(1-T.MathUtils.smoothstep(range,1.13,3.45));
+      rider.proximity=T.MathUtils.damp(rider.proximity,near,near>rider.proximity?3.4:1.65,dt);
+      const response=rider.proximity;
+      // Each passenger keeps a distinct posture: recoil, study, lean in.
+      const bend=[-.087,.063,.185][i]*response;
       chest.scale.z=.169+.004*breath;
-      shoulders.position.y=.573+.005*breath;
-      head.position.y=.685+.006*breath+.021*lift;
-      head.position.z=.067+.086*(1-lift);
-      const incline=Math.atan2(.196,Math.max(.65,distance(player,body.position)));
+      chest.rotation.x=.16+bend;
+      shoulders.position.z=.046+bend*.27;
+      shoulders.position.y=.573+.005*breath+.018*response;
+      hands[0].rotation.x=-response*(i===1 ? .36 : .105);
+      hands[1].rotation.y=-response*(i===0 ? .31 : .096);
+      head.position.y=.685+.006*breath+.021*lift-.025*response;
+      head.position.z=.067+.086*(1-lift)+bend*.54;
+      const incline=Math.atan2(.196,Math.max(.65,range));
       shoulders.rotation.y=.16*head.rotation.y;
       chest.rotation.y=.12*head.rotation.y;
       head.rotation.x=1.01*(1-lift)-incline*lift+.017*breath;
-      head.rotation.z=.08+(i-1)*.246*lift+.031*Math.sin(time*.87+i);
+      head.rotation.z=.08+(i-1)*(.145*lift+.18*response)+.031*Math.sin(time*.87+i);
       const look=Math.atan2(player.x-body.position.x,player.z-body.position.z);
       const a=look+side*Math.PI/2;
       const turn=changed?clamp(Math.atan2(Math.sin(a),Math.cos(a)),-1.34,1.34):0;
-      head.rotation.y=T.MathUtils.damp(head.rotation.y,lift*turn,4.1+i,dt);
+      const attention=i===2?1:1-T.MathUtils.smoothstep(range,3.9,6.8);
+      head.rotation.y=T.MathUtils.damp(head.rotation.y,lift*turn*attention,4.1+i,dt);
       const glance=clamp(turn-head.rotation.y,-.4,.4)*.021;
       const blink=Math.pow(Math.max(0,Math.cos(time*(1.16+.17*i)+i*1.7)),380);
       for(const [j,weight] of eyes){
@@ -666,12 +761,19 @@ function nightPassengers(scene,weather,halo){
     const targetZ=[-17,-11,-5].includes(benchZ)?benchZ-2:benchZ;
     root.scale.y=1-.77*tuck;
     root.position.set(T.MathUtils.lerp(beast.x,6.42,scuttle),.036*tuck,T.MathUtils.lerp(beast.z,targetZ,scuttle));
-    root.rotation.y=T.MathUtils.lerp(Math.atan2(player.x-beast.x,player.z-beast.z),Math.PI/2,tuck);
+    const bearing=beast.attention??0;
+    root.rotation.y=T.MathUtils.lerp(bearing*.42,Math.PI/2,tuck);
     jaw.position.y=1.03+.043*pace*Math.sin(stride*4*Math.PI)+.21*Math.min(1,beast.quiet);
-    jaw.rotation.z=.24*Math.sin(time*2.3)+.23*Math.min(1,beast.quiet);
-    jaw.rotation.y=.16*Math.sin(time*3.6)*Math.min(1,beast.quiet);
-    maw.scale.y=.94+.063*Math.sin(time*5.7)+.14*pace;
-    ears.forEach((ear,i)=>ear.rotation.z=(i?1:-1)*(-.32-.32*Math.min(1,beast.quiet)+.08*Math.sin(7*time+i)));
+    const listening=T.MathUtils.smoothstep(beast.quiet,.1,.84);
+    jaw.rotation.z=.09*Math.sin(time*2.3)+.33*listening-.35*bearing;
+    jaw.rotation.y=.86*bearing+.27*Math.sin(beast.quiet*3.6)*listening;
+    jaw.rotation.x=-.1-.17*listening;
+    maw.scale.y=.94+.063*Math.sin(time*5.7)+.14*pace-.21*listening;
+    ears.forEach((ear,i)=>{
+      const side=i?1:-1;
+      ear.rotation.z=side*(-.32-.32*listening+.053*Math.sin(7*time+i))+.37*bearing;
+      ear.rotation.y=.38*bearing-side*(.26*listening+.11);
+    });
     for(const {side,upper,joint,shin,toe,offset} of legs){
       const foot=footPath(stride+offset,.61,.162);
       const z=foot.z*pace,up=foot.y*pace;
@@ -1047,7 +1149,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
   const {lights,sliders,pass,glint,amber,figure,prints,key,cabin}=build(scene,inspector);
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFShadowMap;
-  const arms=firstPerson();
+  const arms=firstPerson(inspector);
   impact.prepareCombatSounds();
   renderer.autoClear=false;
   const player={x:0,z:5.6};
@@ -1112,7 +1214,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     shoveAt=elapsed;
     effort=0;
     const dir=Math.atan2(hunter.x-player.x,hunter.z-player.z);
-    Object.assign(hunter,{stun:3.2,grab:0,recoil:1.22,rx:Math.sin(dir),rz:Math.cos(dir)});
+    Object.assign(hunter,{stun:pushDuration,grab:0,recoil:pushDistance,rx:Math.sin(dir),rz:Math.cos(dir)});
     threat=null;
     impact.knock("iron",2,0);
     impact.play(145,32,.2,.19,"sine",0);
@@ -1299,8 +1401,15 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       const delta=heading-figure.rotation.y;
       figure.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*10));
       const turn=gaze-figure.rotation.y;
-      figure.userData.pose(elapsed,step,range,clamp(hunter.stun-2,0,1),hunter.grab,dt,threat.bracing,
+      const sincePush=elapsed-shoveAt;
+      figure.userData.pose(elapsed,step,range,sincePush,hunter.grab,dt,threat.bracing,
         Math.atan2(Math.sin(turn),Math.cos(turn)));
+      for(const landing of [.31,.63]){
+        if(sincePush>=landing && sincePush-dt<landing){
+          impact.play(108,36,.145,landing<.5 ? .14 : .09,"sine",pan);
+          impact.crack(.087,.04,pan,530);
+        }
+      }
       if(threat.warning){
         impact.knock("iron",0,pan);
         impact.play(178,41,.5,.13,"triangle",pan);
@@ -1319,7 +1428,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
         if(!reducedMotion.matches){
           const angle=Math.atan2(player.x-hunter.x,player.z-hunter.z)-yaw;
           yaw+=Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-dt*9));
-          pitch=T.MathUtils.damp(pitch,.24,8,dt);
+          pitch=T.MathUtils.damp(pitch,.16,8,dt);
         }
         beat-=dt;
         if(beat<=0){
