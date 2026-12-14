@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {inspectTarget,moveOnPlatform,pursue,resist,cabinGoal,listen,carriageRoute,watchPane,footPath,legAngles,balanceAt} from "../public/platform.mjs";
+import {litFace,inspectTarget,moveOnPlatform,pursue,resist,cabinGoal,listen,carriageRoute,watchPane,footPath,legAngles,balanceAt} from "../public/platform.mjs";
 
 test("推开分两步退后，不穿过立柱，退距不随帧率变化",()=>{
   assert.equal(balanceAt(0).travel,0);
@@ -263,4 +263,23 @@ test("调查需在正面近距离看向物件，离开对应阶段后失效",()=
   assert.equal(inspectTarget(radio,-Math.PI/2,-.27,3,"first"),"intercom");
   assert.equal(inspectTarget(radio,-Math.PI/2,-.27,3,"clear"),null);
   assert.equal(inspectTarget(radio,-Math.PI/2,1,3,"first"),null);
+});
+
+test("听客潜伏时不追击，持续照脸只减速一次，静止依然脱险",()=>{
+  const player={x:4.94,z:-9};
+  const beast={x:4.94,z:-15,hidden:1.08,quiet:0,recoil:0};
+  assert.equal(litFace(beast,player,0,-.1),true);
+  assert.equal(litFace(beast,player,Math.PI,0),false);
+  assert.equal(litFace(beast,player,0,.55),false);
+  for(let i=0;i<22;i++)listen(beast,player,false,.05,true);
+  assert.equal(beast.z,-15);
+  assert.equal(beast.recoil,0);
+  for(let i=0;i<4;i++)listen(beast,player,false,.05,true);
+  assert.ok(beast.recoil>0);
+  assert.ok(beast.z<-14.4);
+  for(let i=0;i<20;i++)listen(beast,player,false,.05,i>1);
+  assert.equal(beast.recoil,0);
+  let result="hunt";
+  for(let i=0;i<80 && result==="hunt";i++)result=listen(beast,player,false,.05,true);
+  assert.equal(result,"clear");
 });

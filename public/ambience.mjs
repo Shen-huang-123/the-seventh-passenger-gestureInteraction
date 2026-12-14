@@ -2,7 +2,7 @@
 // across a story beat, a fight or a change of room.
 export function eventDirector(random=Math.random){
   let current=null,room="",delay=0,previous="";
-  return (dt,location,busy,still)=>{
+  return (dt,location,busy,still,glass=false)=>{
     if(room!==location){
       room=location;
       current=null;
@@ -21,7 +21,7 @@ export function eventDirector(random=Math.random){
     }
     delay-=dt;
     if(delay>0)return null;
-    const options=["breath","steps","surge"].filter(kind=>
+    const options=["breath","steps","surge",...(glass && location==="car"?["glass"]:[])].filter(kind=>
       kind!==previous && !(still && kind==="surge"));
     previous=options[Math.floor(random()*options.length)];
     delay=12+random()*10;

@@ -33,3 +33,11 @@ test("追逐、剧情、换场打断环境事件，解除后不会立刻补播",
   assert.equal(tick(2,"car",false,false),null);
   assert.equal(stationSound({}),null);
 });
+
+test("破窗只在允许的空闲车厢出现",()=>{
+  for(const [room,enabled] of [["platform",true],["car",false],["car",true]]){
+    const tick=eventDirector(()=>.99);
+    assert.equal(tick(8,room,false,false,enabled).kind==="glass",room==="car" && enabled);
+    assert.equal(tick(.05,room,true,false,enabled),null);
+  }
+});

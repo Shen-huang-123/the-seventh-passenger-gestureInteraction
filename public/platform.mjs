@@ -52,7 +52,26 @@ export function watchPane(focus,range,angle,pitch,dt){
 
 // The listener follows footsteps, never camera motion. It must reach the player
 // before silence counts, so standing still cannot skip the encounter offscreen.
-export function listen(beast,player,moved,dt){
+// Only the first sustained hit buys time. Looking around never counts as a step.
+export function litFace(beast,player,yaw,pitch){
+  const dx=beast.x-player.x,dz=beast.z-player.z,dy=-.58;
+  const range=Math.hypot(dx,dy,dz);
+  return range<7 && dy*Math.sin(pitch)-(dx*Math.sin(yaw)+dz*Math.cos(yaw))*Math.cos(pitch)>range*.968;
+}
+
+export function listen(beast,player,moved,dt,illuminated=false){
+  if(beast.hidden>0){
+    beast.hidden=Math.max(0,beast.hidden-dt);
+    return "hunt";
+  }
+  if(!beast.adapted){
+    beast.exposure=illuminated ? (beast.exposure??0)+dt : 0;
+    if(beast.exposure>=.16){
+      beast.adapted=true;
+      beast.recoil=.62;
+    }
+  }
+  beast.recoil=Math.max(0,(beast.recoil??0)-dt);
   const gap=player.z-beast.z;
   if(moved || beast.soundAngle===undefined){
     beast.soundAngle=Math.atan2(player.x-beast.x,Math.max(.25,gap));
@@ -63,7 +82,7 @@ export function listen(beast,player,moved,dt){
   if(gap<=2.65)beast.alert=true;
   beast.quiet=beast.alert && !moved ? beast.quiet+dt : 0;
   const speed=!beast.alert ? 3.1 : moved ? 3.65 : clamp(gap-1.24,0,.32);
-  beast.z+=dt*speed;
+  beast.z+=dt*speed*(beast.recoil>0 ? .18 : 1);
   beast.x=T.MathUtils.damp(beast.x,clamp(player.x,4.72,5.16),4,dt);
   if(player.z-beast.z<.86)return "caught";
   return beast.quiet>=2.1?"clear":"hunt";
@@ -772,8 +791,10 @@ function nightPassengers(scene,weather,halo){
     lastZ=beast.z;
     stride+=travel/1.22;
     pace=T.MathUtils.damp(pace,travel>dt?1:0,12,dt);
-    const tuck=T.MathUtils.smoothstep(beast.fade,0,.48);
-    const scuttle=T.MathUtils.smoothstep(beast.fade,.27,1.05);
+    const hiding=T.MathUtils.smoothstep(beast.hidden,0,.87);
+    const flinch=Math.sin(Math.PI*beast.recoil/.62);
+    const tuck=Math.max(hiding,T.MathUtils.smoothstep(beast.fade,0,.48));
+    const scuttle=Math.max(hiding,T.MathUtils.smoothstep(beast.fade,.27,1.05));
     const benchZ=clamp(Math.round((beast.z+9)/2)*2-9,-19,-5);
     const targetZ=[-17,-11,-5].includes(benchZ)?benchZ-2:benchZ;
     root.scale.y=1-.77*tuck;
@@ -784,11 +805,13 @@ function nightPassengers(scene,weather,halo){
     const listening=T.MathUtils.smoothstep(beast.quiet,.1,.84);
     jaw.rotation.z=.09*Math.sin(time*2.3)+.33*listening-.35*bearing;
     jaw.rotation.y=.86*bearing+.27*Math.sin(beast.quiet*3.6)*listening;
-    jaw.rotation.x=-.1-.17*listening;
+    jaw.rotation.x=-.1-.17*listening+.54*flinch;
+    jaw.rotation.y-=.67*flinch;
+    jaw.position.y-=.14*flinch;
     maw.scale.y=.94+.063*Math.sin(time*5.7)+.14*pace-.21*listening;
     ears.forEach((ear,i)=>{
       const side=i?1:-1;
-      ear.rotation.z=side*(-.32-.32*listening+.053*Math.sin(7*time+i))+.37*bearing;
+      ear.rotation.z=side*(-.32-.32*listening-.44*flinch+.053*Math.sin(7*time+i))+.37*bearing;
       ear.rotation.y=.38*bearing-side*(.26*listening+.11);
     });
     for(const {side,upper,joint,shin,toe,offset} of legs){
@@ -1145,7 +1168,26 @@ function build(scene, inspector) {
   const tie=new T.Mesh(cube,red);
   tie.position.y=-.22;tie.scale.set(.03,.45,.026);
   cord.position.set(4.15,2.31,-15);cord.add(tie,handle);scene.add(cord);
-  const cabin={markers,signal,straps,windows,sweep,stub,oddSeat,strip,cabinLights,cord,
+  // Fractures sit just in front of the glass and stay until the next loop.
+  const paths=[];
+  for(let i=0;i<12;i++){
+    const angle=(i+Math.random()*.7)*Math.PI/6;
+    const length=.24+Math.random()*.25;
+    let y=0,z=0;
+    for(let j=1;j<=6;j++){
+      const a=angle+(Math.random()-.5)*.16;
+      const ny=Math.sin(a)*length*j/6,nz=Math.cos(a)*length*j/4;
+      paths.push(0,y,z,0,ny,nz);
+      if(j===3)paths.push(0,ny,nz,0,ny+.11*Math.sin(a+1),nz+.14*Math.cos(a+1));
+      y=ny;z=nz;
+    }
+  }
+  const fractureGeometry=new T.BufferGeometry();
+  fractureGeometry.setAttribute("position",new T.Float32BufferAttribute(paths,3));
+  const fracture=new T.LineSegments(fractureGeometry,new T.LineBasicMaterial({
+    color:0xb6d6cf,transparent:true,opacity:.61,depthWrite:false}));
+  fracture.visible=false;scene.add(fracture);
+  const cabin={fracture,markers,signal,straps,windows,sweep,stub,oddSeat,strip,cabinLights,cord,
     animate:nightPassengers(scene,weather,halo)};
   const pass=sign("07   23:47",.39,.19,...ticket,0,"#451e0d","#ffe2aa");
   pass.rotation.set(-Math.PI*.39,.06,.28);
@@ -1288,6 +1330,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
   function changeCabin(next){
     phase=next;
     if(next==="repeat"){
+      cabin.fracture.visible=false;
       round++;
       focus=0;beast=null;
       cabin.oddSeat.color.setHex(0x215351);
@@ -1379,7 +1422,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       if(id===5 || id===6)return resolveAnomaly(id);
       if(id===3){
         phase="hunt";cabin.stub.visible=false;use.hidden=true;
-        beast={x:4.94,z:-16.8,alert:false,quiet:0,fade:0};
+        beast={x:4.94,z:-15,hidden:1.08,recoil:0,alert:false,quiet:0,fade:0};
         nextScratch=elapsed;
         say("票根背面写着：“它听得见。停下，别走。”");
         impact.play(178,31,.65,.15,"triangle",0);
@@ -1586,7 +1629,12 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       if(phase==="repeat" && player.z< -6.15 && !transition)darken("seat");
       if(phase==="hunt"){
         const moving=Math.hypot(player.x-prevX,player.z-prevZ)>.001;
-        const outcome=listen(beast,player,moving,dt);
+        const adapted=beast.adapted;
+        const outcome=listen(beast,player,moving,dt,lit && litFace(beast,player,yaw,pitch));
+        if(!adapted && beast.adapted){
+          impact.inhale(0);
+          nextScratch=elapsed+.48;
+        }
         if(elapsed>=nextScratch){
           nextScratch=elapsed+(beast.quiet ? .74 : .31);
           const pan=Math.sin(Math.atan2(beast.x-player.x,player.z-beast.z)+yaw);
@@ -1674,12 +1722,21 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     const inside=stage===3;
     const busy=!!transition || !!caughtUntil || stage===1 || stage===2 || phase==="hunt" ||
       phase==="seat" || phase==="repeat" || elapsed<lineUntil || (knockAt!==null && taps<3);
-    const event=direct(dt,inside?"car":"platform",busy,still);
+    const event=direct(dt,inside?"car":"platform",busy,still,inside && !cabin.fracture.visible && !opens);
     if(event && event.age===0){
       event.origin=player.z;
       event.angle=yaw;
       if(event.kind==="breath")impact.inhale(event.side*.87);
       if(event.kind==="surge")impact.crack(.2,.064,event.side*.49,1840);
+      if(event.kind==="glass"){
+        const z=[...cabin.windows.keys()].reduce((a,b)=>Math.abs(a-player.z)<Math.abs(b-player.z)?a:b);
+        const x=4.94+event.side*1.415;
+        const pan=Math.sin(Math.atan2(x-player.x,player.z-z)+yaw);
+        cabin.fracture.position.set(x,1.77,z);
+        cabin.fracture.visible=true;
+        impact.knock("glass",2,pan);
+        impact.crack(.31,.085,pan,2650);
+      }
     }
     if(event?.kind==="steps" && event.index<5 && event.age>=event.index*.53){
       const pan=Math.sin(yaw-event.angle+event.side*(1.92-event.index*.94));
@@ -1760,7 +1817,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     const guidance=near ? (phase==="seat"?"　"+dir:"") :
       stage===2 && opens<1 ? "" : "　"+dir+" "+Math.ceil(dist)+" m";
     text("walk-task",transition?"灯灭了……":phase==="hunt"?
-      (beast.quiet?"保持静止 · 等它离开":"听客正在靠近 · 停止移动"):hint+guidance);
+      (beast.hidden>0?"座位下有动静 · 停下":beast.recoil>0?"它在避光 · 别动":beast.quiet?"保持静止 · 等它离开":"听客正在靠近 · 停止移动"):hint+guidance);
     if(elapsed>=lineUntil) text("walk-line","");
     const grip=!!threat?.gripping;
     inspect=near || transition || grip || threat?.canPush ? null : inspectTarget(player,yaw,pitch,stage,phase);
