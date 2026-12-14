@@ -58,7 +58,19 @@ export function canTarget(z,yaw){
   const target=clamp(z-6*Math.cos(yaw),-19.27,-2.74);
   return Math.abs(target-z)>=2 ? target : null;
 }
-export function searchCar(beast,player,hidden,lit,dt){
+export function staminaStep(state,dt,using){
+  if(using && !state.tired){
+    state.energy=Math.max(0,state.energy-dt/4);
+    state.rest=.75;
+    if(state.energy<1e-8){state.energy=0;state.tired=true}
+  }else{
+    state.rest=Math.max(0,state.rest-dt);
+    if(!state.rest)state.energy=Math.min(1,state.energy+dt/7);
+    if(state.energy>=.3 && !using)state.tired=false;
+  }
+}
+
+export function searchCar(beast,player,hidden,lit,dt,running=false,holdingBreath=false){
   if(beast.lure!=null){
     const delta=beast.lure-beast.z;
     const step=clamp(delta,-3.5*dt,3.5*dt);
@@ -79,14 +91,15 @@ export function searchCar(beast,player,hidden,lit,dt){
     }
     return "search";
   }
+  if(running && !hidden)beast.wait=Math.min(beast.wait,.48);
   beast.wait=Math.max(0,beast.wait-dt);
   if(beast.wait>0)return "search";
   const gap=player.z-beast.z;
-  const probing=hidden && Math.abs(gap)<1.14;
+  const probing=hidden && !holdingBreath && Math.abs(gap)<1.14;
   beast.quiet=probing ? beast.quiet+dt : 0;
   beast.x=T.MathUtils.damp(beast.x,hidden && Math.abs(gap)<2 ? 5.22 : 4.94,4,dt);
   beast.attention=T.MathUtils.damp(beast.attention,probing ? -.82 : .24*Math.sin(beast.z*1.6),5,dt);
-  beast.z=Math.min(-3.54,beast.z+dt*(probing ? .88 : 2.05));
+  beast.z=Math.min(-3.54,beast.z+dt*(probing ? .88 : running ? 3.15 : 2.05));
   const range=Math.abs(player.z-beast.z);
   beast.exposure=hidden && lit && range<3 ? beast.exposure+dt : 0;
   if((!hidden && range<1.18) || beast.exposure>=.48)return "caught";
@@ -249,7 +262,7 @@ export function balanceAt(age){
   };
 }
 
-export function pursue(hunter,player,yaw,pitch,dt,random=Math.random) {
+export function pursue(hunter,player,yaw,pitch,dt,random=Math.random,running=false) {
   if(hunter.recoil>0){
     const age=pushDuration-hunter.stun;
     const retreat=Math.min(balanceAt(age+dt).travel-balanceAt(age).travel,hunter.recoil);
@@ -272,7 +285,8 @@ export function pursue(hunter,player,yaw,pitch,dt,random=Math.random) {
     hunter.move=null;
   }
   const plan=chase && visible ? approach(hunter,player,range,dt,random) : null;
-  const step=chase ? Math.min(dt*(plan?.speed??2.15),visible?range-1.2:Infinity) : 0;
+  const heard=running && range<9 && !plan?.bracing;
+  const step=chase ? Math.min(dt*(plan?.speed??2.15)*(heard?1.25:1),visible?range-1.2:Infinity) : 0;
   if(step){
     const to=waypoint(hunter,plan?.goal??player);
     const scale=Math.min(1,step/Math.max(.001,distance(hunter,to)));
@@ -1683,6 +1697,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       }
       const bay=shelterAt(player.z);
       if(bay===null)return;
+      releaseFirst=pressing();
       hiding=!hiding;
       Object.assign(player,{x:hiding?3.95:4.94,z:bay});
       if(hiding){
@@ -1754,7 +1769,18 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     }
     use.hidden=true;
   }
+  const exert=$("walk-exert"),meter=$("walk-stamina");
+  const stamina={energy:1,rest:0,tired:false};
+  let exertPointer=null,releaseFirst=false,scoreHold=0;
+  const pressing=()=>keys.has("ShiftLeft") || keys.has("ShiftRight") || exertPointer!==null;
+  on(exert,"pointerdown",e=>{
+    e.preventDefault();
+    exertPointer=e.pointerId;
+    exert.setPointerCapture(e.pointerId);
+  });
+  on(exert,"lostpointercapture",e=>{if(exertPointer===e.pointerId)exertPointer=null});
   const reset=()=>{
+    exertPointer=null;releaseFirst=false;
     keys.clear();
     holding=null;
     stick=drag=null;
@@ -1807,8 +1833,8 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     reset();
     released=!locked();
     document.querySelector(".walk-help").textContent=locked()
-      ? "W A S D　移动　　移动鼠标　环顾　　F　手电　　E　互动　　Esc　释放鼠标"
-      : "W A S D　移动　　点击画面　锁定鼠标　　F　手电　　E　互动　　Esc　返回";
+      ? "WASD 移动　Shift 奔跑　移动鼠标　环顾　　F　手电　　E　互动　　Esc　释放鼠标"
+      : "WASD 移动　Shift 奔跑　点击画面　锁定鼠标　　F　手电　　E　互动　　Esc　返回";
   });
   on(view,"mousemove",e=>{
     if(locked()) turn(e.movementX,e.movementY);
@@ -1860,7 +1886,12 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     yaw+=axis("ArrowLeft","ArrowRight")*dt*1.8;
     pitch=clamp(pitch+axis("ArrowUp","ArrowDown")*dt*1.25,-1.27,1.27);
     const x=axis("KeyD","KeyA")+sx,z=axis("KeyS","KeyW")+sz;
-    const speed=hiding || caughtUntil || threat?.gripping || transition ? 0 : dt*(stage===3?2.42:3.15)/Math.max(1,Math.hypot(x,z));
+    if(!pressing())releaseFirst=false;
+    const held=pressing() && !releaseFirst && !transition && !caughtUntil && !threat?.gripping;
+    const breath=held && hiding && !stamina.tired;
+    const sprint=held && !hiding && !stamina.tired;
+    const speed=hiding || caughtUntil || threat?.gripping || transition ? 0 :
+      dt*(stage===3?2.42:3.15)*(sprint?1.53:1)/Math.max(1,Math.hypot(x,z));
     const prevX=player.x,prevZ=player.z;
     moveOnPlatform(player,(x*Math.cos(yaw)+z*Math.sin(yaw))*speed,
       (z*Math.cos(yaw)-x*Math.sin(yaw))*speed,opens===1,stage===3);
@@ -1879,11 +1910,21 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     }
     const prevStep=Math.floor(stride/.84);
     const travel=Math.hypot(player.x-prevX,player.z-prevZ);
+    const running=sprint && travel>dt*1.1;
+    const exhausted=stamina.tired;
+    staminaStep(stamina,dt,held && (hiding || travel>dt*1.1));
+    if(!exhausted && stamina.tired)impact.inhale(0);
+    text("walk-exert",hiding?"按住屏息":"按住奔跑");
+    exert.hidden=!!transition || !!caughtUntil || !!threat?.gripping;
+    exert.classList.toggle("active",breath || running);
+    meter.hidden=!hiding && stamina.energy>=1 && !stamina.tired;
+    meter.value=stamina.energy;
+    meter.classList.toggle("spent",stamina.tired);
     stride+=travel;
     gait=T.MathUtils.damp(gait,travel>.001?1:0,13,dt);
     if(Math.floor(stride/.84)!==prevStep) {
-      impact.play(96,38,.115,.071,"sine",prevStep%2?.22:-.22);
-      impact.crack(.085,.033,0,560);
+      impact.play(96,38,.115,running ? .13 : .071,"sine",prevStep%2?.22:-.22);
+      impact.crack(.085,running ? .068 : .033,0,560);
     }
     if(caughtUntil && elapsed>=caughtUntil){
       Object.assign(player,{x:-1.1,z:-2.4});
@@ -1895,7 +1936,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     if(figure.visible && !caughtUntil && stage<3) {
       const wasHeld=threat?.gripping;
       const fromX=hunter.x,fromZ=hunter.z;
-      threat=pursue(hunter,player,yaw,pitch,dt);
+      threat=pursue(hunter,player,yaw,pitch,dt,Math.random,running);
       const {range,pan,caught}=threat;
       const step=threat.step?Math.hypot(hunter.x-fromX,hunter.z-fromZ):0;
       figure.position.set(hunter.x,0,hunter.z);
@@ -1963,7 +2004,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       const age=elapsed-boardedAt;
       if(phase==="repeat" && player.z< -6.15 && !transition)darken("seat");
       if(phase==="search" && !transition){
-        const outcome=searchCar(beast,player,hiding,lit,dt);
+        const outcome=searchCar(beast,player,hiding,lit,dt,running,breath);
         if(elapsed>=nextScratch){
           const pan=Math.sin(Math.atan2(beast.x-player.x,player.z-beast.z)+yaw);
           nextScratch=elapsed+(beast.wait ? .95 : beast.quiet ? .67 : .38);
@@ -1978,7 +2019,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
           darken("search");
         }else if(outcome==="escape"){
           phase="escape";
-          if(hiding)player.x=4.94;
+          if(hiding){player.x=4.94;releaseFirst=pressing()}
           hiding=false;
           impact.knock("iron",1,0);
           say("锁舌弹开了。只有一扇门亮着绿灯。");
@@ -2136,6 +2177,11 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       event.index++;
     }
     const wave=event?.kind==="surge" ? Math.sin(Math.PI*event.age/event.duration)**2 : 0;
+    const pursuit=!!threat && !caughtUntil && (threat.gripping || (threat.step>0 && threat.range<7));
+    const searching=phase==="search" && !hiding && !transition && !beast.wait && beast.lure==null;
+    if(pursuit || rushing || searching || phase==="hunt")scoreHold=2.4;
+    else scoreHold=Math.max(0,scoreHold-dt);
+    if(hiding || phase==="escape" || caughtUntil || transition)scoreHold=0;
     ambience?.update(elapsed,yaw,inside,trainSpeed,busy,event);
     cabinMix=T.MathUtils.damp(cabinMix,inside?1:0,3.6,dt);
     scene.fog.color.copy(fogCold).lerp(fogCar,cabinMix).lerp(fogAlarm,.61*wave);
@@ -2222,7 +2268,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     const guidance=search && beast.lure!=null ? "" : near ? (phase==="seat"?"　"+dir:"") :
       stage===2 && opens<1 ? "" : "　"+dir+" "+Math.ceil(dist)+" m";
     const grip=!!threat?.gripping;
-    text("walk-task",caughtUntil?"车票还在手里……":grip?(effort>.65?"快挣脱了，别松手":"挣脱检票员"):transition?"灯灭了……":hiding?(lit?"快关手电！":"保持躲藏，等绿灯亮"):phase==="hunt"?
+    text("walk-task",caughtUntil?"车票还在手里……":grip?(effort>.65?"快挣脱了，别松手":"挣脱检票员"):transition?"灯灭了……":hiding?(lit?"快关手电！":breath?"屏息中 · 松开换气":stamina.tired?"松开按键，恢复体力":mouse?"按住 Shift 屏息":"保持躲藏，等绿灯亮"):phase==="hunt"?
       (beast.hidden>0?"座位下有动静 · 停下":beast.recoil>0?"它在避光 · 别动":beast.quiet?"保持静止 · 等它离开":"听客正在靠近 · 停止移动"):hint+guidance);
     if(elapsed>=lineUntil) text("walk-line","");
     inspect=near || transition || grip || threat?.canPush ? null : inspectTarget(player,yaw,pitch,stage,phase);
@@ -2241,8 +2287,8 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     danger.setProperty("--hit-x",(50-lead*hit*19)+"%");
     const thrust=elapsed-shoveAt;
     const force=T.MathUtils.smoothstep(thrust,0,.105)*(1-T.MathUtils.smoothstep(thrust,.14,.51));
-    const running=threat?.step>0 ? 1-T.MathUtils.smoothstep(threat.range,1.5,7) : 0;
-    chase=T.MathUtils.damp(chase,running,5,dt);
+    const chaseIntensity=threat?.step>0 ? 1-T.MathUtils.smoothstep(threat.range,1.5,7) : 0;
+    chase=T.MathUtils.damp(chase,chaseIntensity,5,dt);
     const step=still ? 0 : gait*Math.sin(stride*7.48);
     const tilt=still ? 0 : .009*chase*gait*Math.sin(stride*3.74);
     const kick=still ? 0 : .041*hit-.033*force;
@@ -2284,5 +2330,5 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
   }
   try {update(0)} catch(error){dispose();throw error}
   if(mouse && matchMedia("(any-pointer: fine)").matches) captureMouse();
-  return {update,dispose};
+  return {update,dispose,get pursuit(){return scoreHold>0}};
 }

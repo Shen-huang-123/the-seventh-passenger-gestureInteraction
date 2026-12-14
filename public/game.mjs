@@ -648,7 +648,8 @@ function syncMusic() {
   const chapter = dialogue?.chapter;
   const story = chapter === ending ? "dawn" : chapter === evacuation ? "reach"
     : soundModule.stories[chapters.indexOf(chapter)] ?? "glass";
-  const track = soundModule.scoreFor(screen, state.level, state.result, story);
+  const track = screen === "platform" && exploration?.pursuit ? "rails"
+    : soundModule.scoreFor(screen, state.level, state.result, story);
   if (paused || scare || !voiceEnabled || !["fight", "story"].includes(screen)) soundtrack.silence();
   soundtrack.play(musicEnabled && !scare ? track : null, Number(musicVolume.value) / 100, paused);
 }
@@ -2570,7 +2571,11 @@ function frame(now) {
   const dt = Math.min(.05, (now - lastFrame) / 1000);
   lastFrame = now;
   if (game.dataset.screen === "platform") {
-    if (!document.hidden) exploration?.update(dt);
+    if (!document.hidden && exploration) {
+      const previous = exploration.pursuit;
+      exploration.update(dt);
+      if (exploration && previous !== exploration.pursuit) syncMusic();
+    }
     requestAnimationFrame(frame);
     return;
   }

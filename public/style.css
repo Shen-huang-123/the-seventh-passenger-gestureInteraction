@@ -1148,9 +1148,15 @@ body:has(dialog[open]) .menu-sound { visibility: hidden; }
 #walk-use.resist { position: relative; touch-action: none; min-height: 50px; min-width: 132px; }
 #walk-use.resist::after { content: ""; position: absolute; inset: auto 0 0; height: 4px; background: #ffe0a9; transform: scaleX(var(--effort)); transform-origin: left; }
 .walk-help { position: absolute; bottom: 4%; width: 100%; text-align: center; font-size: .83rem; color: #c1ceca; pointer-events: none; }
-#walk-pad { display: none; }
+#walk-stamina { width: min(34vw,160px); height: 4px; vertical-align: top; appearance: none; border: none; }
+#walk-stamina::-webkit-progress-bar { background: #a9b9b23b; }
+#walk-stamina::-webkit-progress-value { background: #b6d3c7; }
+#walk-stamina.spent::-webkit-progress-value { background: #e48269; }
+#walk-exert, #walk-pad { display: none; }
 @media (pointer: coarse), (max-width: 680px) {
   .walk-help { display: none; }
+  #walk-exert:not([hidden]) { display: block; position: absolute; right: 3%; top: max(145px,46%); padding: 12px; min-height: 48px; touch-action: none; color: #ddd7c8; background: #070b0d80; border-bottom: 1px solid #eeedd86b; font-size: .82rem; }
+  #walk-exert.active { color: #ffdda2; border-color: currentColor; }
   #walk-pad { position: absolute; display: grid; place-items: center; left: 6%; bottom: 6%; width: 110px; height: 110px; border: 1px solid #ded5bd85; border-radius: 50%; background: #050b0d3d; }
   #walk-pad i { width: 36px; height: 36px; border-radius: 50%; background: #eedec17a; pointer-events: none; }
   .walk-actions { width: calc(94% - 116px); right: 0; bottom: 8%; }

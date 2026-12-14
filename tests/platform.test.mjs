@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {canTarget,chargeAfter,shelterAt,searchCar,doorRush,doorBounce,gripMotion,windowGaze,litFace,inspectTarget,moveOnPlatform,pursue,resist,cabinGoal,listen,carriageRoute,watchPane,footPath,legAngles,balanceAt} from "../public/platform.mjs";
+import {staminaStep,canTarget,chargeAfter,shelterAt,searchCar,doorRush,doorBounce,gripMotion,windowGaze,litFace,inspectTarget,moveOnPlatform,pursue,resist,cabinGoal,listen,carriageRoute,watchPane,footPath,legAngles,balanceAt} from "../public/platform.mjs";
 
 test("推开分两步退后，不穿过立柱，退距不随帧率变化",()=>{
   assert.equal(balanceAt(0).travel,0);
@@ -372,4 +372,37 @@ test("听客追声时仍能抓住挡路的人，躲好或拉开距离可以提�
     assert.equal(status,result);
     if(result==="escape")assert.equal(b.z,lure);
   }
+});
+
+test("奔跑或屏息共用四秒体力，耗尽后松手恢复再使用",()=>{
+  for(const fps of [30,60,120]){
+    const state={energy:1,rest:0,tired:false};
+    for(let i=0;i<4*fps;i++)staminaStep(state,1/fps,true);
+    assert.equal(state.energy,0);
+    assert.ok(state.tired);
+    for(let i=0;i<3*fps;i++)staminaStep(state,1/fps,true);
+    assert.ok(state.tired);
+    staminaStep(state,1/fps,false);
+    assert.equal(state.tired,false);
+    for(let i=0;i<8*fps;i++)staminaStep(state,1/fps,false);
+    assert.equal(state.energy,1);
+  }
+});
+test("脚步声加速追逐但不能打破注视约束",()=>{
+  const follow=(yaw,run)=>pursue({x:0,z:-3,stun:0,grab:0},{x:0,z:0},yaw,0,.05,()=>0,run);
+  assert.ok(follow(Math.PI,true).step>follow(Math.PI,false).step);
+  assert.equal(follow(0,true).step,0);
+});
+test("听客提前听到奔跑，屏息减少搜寻停留但无法遮挡手电",()=>{
+  const base={wait:4.8,x:4.94,z:-11.8,attention:0,quiet:0,exposure:0};
+  const runner={...base},player={z:-11};
+  searchCar(runner,player,false,false,.05,true);
+  assert.ok(runner.wait<.5);
+  const quiet={...base,wait:0},normal={...quiet};
+  searchCar(quiet,player,true,false,.05,false,true);
+  searchCar(normal,player,true,false,.05);
+  assert.ok(quiet.z>normal.z);
+  let result;
+  for(let i=0;i<10;i++)result=searchCar(quiet,player,true,true,.05,false,true);
+  assert.equal(result,"caught");
 });
