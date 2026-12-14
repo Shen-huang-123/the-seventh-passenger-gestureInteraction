@@ -30,6 +30,7 @@ const files = new Map([
   ["/style.css", ["style.css", "text/css; charset=utf-8"]],
   ["/game.mjs", ["game.mjs", "text/javascript; charset=utf-8"]],
   ["/platform.mjs", ["platform.mjs", "text/javascript; charset=utf-8"]],
+  ["/ambience.mjs", ["ambience.mjs", "text/javascript; charset=utf-8"]],
   ["/three.mjs", ["three.mjs", "text/javascript; charset=utf-8"]],
   ["/combat.mjs", ["combat.mjs", "text/javascript; charset=utf-8"]],
   ["/gestures.mjs", ["gestures.mjs", "text/javascript; charset=utf-8"]],

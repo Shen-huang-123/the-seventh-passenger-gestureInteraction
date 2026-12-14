@@ -1,4 +1,5 @@
 import * as T from "./three.mjs";
+import {eventDirector,stationSound} from "./ambience.mjs";
 
 const $ = id => document.getElementById(id);
 const clamp = T.MathUtils.clamp;
@@ -914,6 +915,16 @@ function build(scene, inspector) {
     return plane;
   }
   sheen(2.07,-10,2.1,8,0xff4524,.78);
+  const shaftMap=paint(192,256,(c,w,h)=>{
+    for(let j=0;j<h;j++){
+      const y=j/h,span=w*(.45-.26*y);
+      const g=c.createLinearGradient(w/2-span,0,w/2+span,0);
+      g.addColorStop(0,"#0000");g.addColorStop(.5,"#fff");g.addColorStop(1,"#0000");
+      c.globalAlpha=y**1.25*(1-T.MathUtils.smoothstep(y,.93,1));
+      c.fillStyle=g;c.fillRect(0,j,w,1);
+    }
+  });
+  const particles=[];
   for (const [i,z] of pillars.entries()) {
     const streak=sheen(.25,z+.85,2.4,7.5,0xbddfed,.44);
     box(-1.9,1.95,z,.78,3.9,.78,plaster);
@@ -924,10 +935,19 @@ function build(scene, inspector) {
     const tube=flat(0xcbf3f0);
     box(.25,3.46,z,1.8,.035,.22,tube);
     const haze=glow(.25,3.35,z,4,1.65,0xb2e3ee,.35);
-    lights.push([lamp(.25,3.23,z,0xc6edff,17,8.2),haze,tube,streak]);
+    const shaft=new T.Mesh(new T.PlaneGeometry(6.2,3.5),new T.MeshBasicMaterial({
+      map:shaftMap,color:0xb3dce2,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));
+    shaft.position.set(.25,1.75,z);scene.add(shaft);
+    lights.push([lamp(.25,3.23,z,0xc6edff,17,8.2),haze,tube,streak,shaft]);
+    for(let j=0;j<92;j++)particles.push(.25+(Math.random()-.5)*2.1,.25+Math.random()*2.91,z+Math.random()-.5);
     for (const x of [-.51,1.01]) box(x,3.75,z,.027,.5,.027,metal);
     sign("七 号 线    ·    末 班 车",3.25,.55,-4.59,2.35,z-2.2,Math.PI/2);
   }
+  const motes=new T.BufferGeometry();
+  motes.setAttribute("position",new T.Float32BufferAttribute(particles,3));
+  const dust=new T.Points(motes,new T.PointsMaterial({map:halo,size:.044,transparent:true,
+    opacity:.5,blending:T.AdditiveBlending,depthWrite:false,color:0xb8d4de}));
+  scene.add(dust);
   for (const z of benches) {
     shadow(-2.6,z,3.6,6.4);
     for (const k of [-1,1]) box(-2.55,.24,z+k,.54,.48,.08,metal);
@@ -990,7 +1010,7 @@ function build(scene, inspector) {
   weather(lining,"./assets/concrete-floor.jpg",.38);
   weather(steel,"./assets/rusted-metal.jpg",.44);
   weather(vinyl,"./assets/concrete-floor.jpg",.36);
-  const oddSeat=vinyl.clone(),cabinLights=[];
+  const oddSeat=vinyl.clone(),cabinLights=[],windows=new Map();
   const pane=mat(0x122124,42);
   weather(pane,"./assets/concrete-floor.jpg",.44);
   const tunnel=paint(512,128,(c,w,h)=>{
@@ -1000,8 +1020,18 @@ function build(scene, inspector) {
     c.fillStyle=g;c.fillRect(0,0,w,h);
     for(let y=0;y<h;y+=3){c.fillStyle="rgba(0,0,0,"+Math.random()*.5+")";c.fillRect(0,y,w,2)}
   });
-  tunnel.wrapS=T.RepeatWrapping;tunnel.repeat.x=.29;
+  tunnel.wrapS=T.RepeatWrapping;tunnel.repeat.x=.105;
   pane.emissiveMap=tunnel;pane.emissive.setHex(0x8faaa5);pane.emissiveIntensity=0;
+  const sweep=lamp(5.98,1.76,-20,0x9cbccf,0,3.65);
+  const spillMap=paint(256,128,(c,w,h)=>{
+    const g=c.createLinearGradient(0,0,w,0);
+    g.addColorStop(0,"#fff0");g.addColorStop(.82,"#fff");g.addColorStop(1,"#fff0");
+    c.fillStyle=g;
+    for(let y=0;y<h;y++){
+      c.globalAlpha=Math.min(1,Math.sin(Math.PI*y/h)*8)*Math.min(1,Math.abs(y-h*.5)*.19);
+      c.fillRect(0,y,w,1);
+    }
+  });
   floor.map=tiles(false);
   floor.map.wrapS=floor.map.wrapT=T.RepeatWrapping;
   floor.map.repeat.set(1,6);
@@ -1026,7 +1056,16 @@ function build(scene, inspector) {
         const mid=z+offset;
         box(x,.54,mid,.11,1.08,1.99,lining);
         box(x,1.77,mid,.1,1.32,1.99,trim);
-        box(x-side*.057,1.77,mid,.02,1.16,1.84,pane);
+        if(!windows.has(mid)){
+          const glassPanel=windows.size?pane.clone():pane;
+          if(windows.size)glassPanel.emissiveMap=tunnel.clone();
+          const spill=new T.Mesh(new T.PlaneGeometry(2.32,1.47),new T.MeshBasicMaterial({
+            map:spillMap,color:0x8fbace,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending}));
+          spill.rotation.set(-Math.PI/2,0,.21);
+          spill.position.set(4.94,.05,mid);scene.add(spill);
+          windows.set(mid,{glassPanel,spill});
+        }
+        box(x-side*.057,1.77,mid,.02,1.16,1.84,windows.get(mid).glassPanel);
         box(x-side*.079,1.18,mid,.075,.04,1.91,steel);
         box(x-side*.21,.23,mid,.38,.37,1.97,trim);
         for(let j=-1;j<=1;j++){
@@ -1090,7 +1129,7 @@ function build(scene, inspector) {
   const tie=new T.Mesh(cube,red);
   tie.position.y=-.22;tie.scale.set(.03,.45,.026);
   cord.position.set(4.15,2.31,-15);cord.add(tie,handle);scene.add(cord);
-  const cabin={markers,signal,straps,pane,tunnel,stub,oddSeat,strip,cabinLights,cord,
+  const cabin={markers,signal,straps,windows,sweep,stub,oddSeat,strip,cabinLights,cord,
     animate:nightPassengers(scene,weather,halo)};
   const pass=sign("07   23:47",.39,.19,...ticket,0,"#451e0d","#ffe2aa");
   pass.rotation.set(-Math.PI*.39,.06,.28);
@@ -1137,7 +1176,7 @@ function build(scene, inspector) {
     poses.forEach((matrix,i)=>mesh.setMatrixAt(i,matrix));
     scene.add(mesh);
   }
-  return {lights,sliders,pass,glint,amber,figure,prints,key,cabin};
+  return {lights,sliders,pass,glint,amber,figure,prints,key,cabin,dust};
 }
 
 export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
@@ -1146,7 +1185,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(68,1,.04,60);
   scene.background=new T.Color(0x0e171a);
   scene.fog=new T.FogExp2(0x142124,.065);
-  const {lights,sliders,pass,glint,amber,figure,prints,key,cabin}=build(scene,inspector);
+  const {lights,sliders,pass,glint,amber,figure,prints,key,cabin,dust}=build(scene,inspector);
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFShadowMap;
   const arms=firstPerson(inspector);
@@ -1159,9 +1198,12 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
   const danger=$("platform").style;
   const keys=new Set(), controls=new AbortController();
   const on=(el,type,fn)=>el.addEventListener(type,fn,{signal:controls.signal});
+  const ambience=stationSound(impact),direct=eventDirector();
+  on(document,"visibilitychange",()=>{if(document.hidden)ambience?.mute()});
+  const fogCold=new T.Color(0x142124),fogCar=new T.Color(0x0c1516),fogAlarm=new T.Color(0x2c1413);
   let yaw=0,pitch=-.05,drag=null,stick=null,sx=0,sz=0;
   let elapsed=0,stride=0,stage=0,opens=0,width=0,height=0,lineUntil=0;
-  let found=0,boardedAt=0,nextRail=0;
+  let found=0,boardedAt=0,nextRail=0,cabinMix=0;
   let phase="first",transition=null,beast=null,nextScratch=0;
   const route=carriageRoute();
   let round=-1,focus=0;
@@ -1449,6 +1491,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
         say("“这张票，已经检过一次了。”");
       }
     }
+    let cabinLevel=1,trainSpeed=0;
     if(stage===3){
       const age=elapsed-boardedAt;
       if(phase==="repeat" && player.z< -6.15 && !transition)darken("seat");
@@ -1475,8 +1518,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
         const t=(elapsed-transition.start)/(reducedMotion.matches?1.7:1.25);
         const light=1-T.MathUtils.smoothstep(t,0,.38)+T.MathUtils.smoothstep(t,.56,1);
         view.style.opacity=String(light);
-        cabin.strip.color.setHex(0xc6ded5).multiplyScalar(light);
-        for(const lamp of cabin.cabinLights)lamp.intensity=9.5*light;
+        cabinLevel=light;
         if(!transition.switched && t>=.46){
           changeCabin(transition.next);transition.switched=true;
         }
@@ -1499,13 +1541,25 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       }
       if(elapsed>=nextRail && !transition && phase!=="hunt" && !(event===6 && phase==="seat")){
         nextRail=elapsed+1.37;
-        impact.play(59,32,.64,.083,"sine",0);
-        impact.crack(.17,.037,.28,480);
+        impact.crack(.17,.029,.28,480);
       }
-      const rolling=reducedMotion.matches || (event===6 && phase==="seat") ? 0 : T.MathUtils.smoothstep(age,1.4,4.6);
+      trainSpeed=event===6 && phase==="seat" ? 0 : T.MathUtils.smoothstep(age,1.4,4.6);
+      const rolling=reducedMotion.matches ? 0 : trainSpeed;
       cabin.straps.forEach((rail,i)=>rail.rotation.z=.148*rolling*Math.sin(age*2.3+i*.26));
-      cabin.tunnel.offset.x=age*.53;
-      cabin.pane.emissiveIntensity=.68*rolling;
+      // A single tunnel fixture travels from the front of the train to the rear.
+      const sweepZ=-23+((age*7.6)%26);
+      cabin.sweep.position.z=sweepZ;
+      let peak=0;
+      for(const [z,{glassPanel,spill}] of cabin.windows){
+        const delta=sweepZ-z;
+        const light=rolling*Math.exp(-delta*delta*.75)*cabinLevel;
+        glassPanel.emissiveMap.offset.x=.04+delta*.057;
+        glassPanel.emissiveIntensity=light*.83;
+        spill.material.opacity=light*.25;
+        spill.visible=light>.004;
+        peak=Math.max(peak,light);
+      }
+      cabin.sweep.intensity=peak*2.7;
     }
     cabin.print.visible=phase==="seat" && route[round]===4;
     cabin.print.material.opacity=1-.78*focus;
@@ -1522,21 +1576,60 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       for(const [panel,side] of sliders)panel.position.z=-11+side*(.5+opens*opens*(3-2*opens));
     }
     const still=reducedMotion.matches;
+    const inside=stage===3;
+    const busy=!!transition || !!caughtUntil || stage===1 || stage===2 || phase==="hunt" ||
+      phase==="seat" || phase==="repeat" || elapsed<lineUntil || (knockAt!==null && taps<3);
+    const event=direct(dt,inside?"car":"platform",busy,still);
+    if(event && event.age===0){
+      event.origin=player.z;
+      event.angle=yaw;
+      if(event.kind==="breath")impact.inhale(event.side*.87);
+      if(event.kind==="surge")impact.crack(.2,.064,event.side*.49,1840);
+    }
+    if(event?.kind==="steps" && event.index<5 && event.age>=event.index*.53){
+      const pan=Math.sin(yaw-event.angle+event.side*(1.92-event.index*.94));
+      impact.play(104,36,.2,.095, "sine",pan);
+      impact.crack(.14,.063,pan,670);
+      event.index++;
+    }
+    const wave=event?.kind==="surge" ? Math.sin(Math.PI*event.age/event.duration)**2 : 0;
+    ambience?.update(elapsed,yaw,inside,trainSpeed,busy,event);
+    cabinMix=T.MathUtils.damp(cabinMix,inside?1:0,3.6,dt);
+    scene.fog.color.copy(fogCold).lerp(fogCar,cabinMix).lerp(fogAlarm,.61*wave);
+    scene.fog.density=.065-.015*cabinMix+.015*wave;
+    dust.visible=!inside;
+    let dustLight=0;
+    if(!still){
+      dust.position.x=.081*Math.sin(elapsed*.43);
+      dust.position.y=.087*Math.cos(elapsed*.58);
+    }
+    cabin.strip.color.setHex(0xc6ded5).multiplyScalar(cabinLevel*(1-.8*wave));
+    for(const lamp of cabin.cabinLights){
+      const pass=still?0:trainSpeed*Math.pow(.5+.5*Math.cos((elapsed-boardedAt)*2.6+lamp.position.z*.28),14);
+      lamp.color.setHex(0xb0d9db).lerp(fogAlarm,.48*wave);
+      lamp.intensity=cabinLevel*(9.5+pass*4.2)*(1-.78*wave);
+    }
     glint.material.opacity=still ? .83 : .83+.17*Math.sin(elapsed*2.8);
     let brightness=0,power=0,sourceZ=0;
-    lights.forEach(([light,sprite,tube,streak],i)=>{
+    lights.forEach(([light,sprite,tube,streak,shaft],i)=>{
+        const z=light.position.z;
         const age=elapsed-pickedAt-(lights.length-1-i)*.29;
         const outage=T.MathUtils.smoothstep(age,0,.19)*(1-T.MathUtils.smoothstep(age,.97,1.82));
-        const dim=still ? 1 : caughtUntil ? .12 : (1-outage*.955)*(i===2?1-.45*Math.pow(.5+.5*Math.sin(elapsed*1.6),12):1);
+        const surge=wave && !inside ? wave*Math.exp(-.006*(z-event.origin-event.side*(event.age-1.6)*9)**2) : 0;
+        const dim=still ? 1 : caughtUntil ? .12 : (1-outage*.955)*(1-.88*surge)*(i===2?1-.45*Math.pow(.5+.5*Math.sin(elapsed*1.6),12):1);
         light.intensity=17*dim;
         sprite.material.opacity=.35*dim;
         tube.color.setHex(0xcbf3f0).multiplyScalar(dim);
         streak.material.opacity=.44*dim;
-        const z=light.position.z;
+        shaft.visible=!inside;
+        shaft.rotation.y=Math.atan2(player.x-.25,player.z-z);
+        shaft.material.opacity=.128*dim*T.MathUtils.smoothstep(Math.hypot(player.x-.25,player.z-z),.9,4.6);
         brightness+=dim*Math.exp(-.105*(z-player.z)**2);
+        dustLight=Math.max(dustLight,dim*Math.exp(-.039*(z-player.z)**2));
         const weight=dim*Math.exp(-.12*(z-hunter.z)**2);
         power+=weight;sourceZ+=weight*z;
     });
+    dust.material.opacity=.54*dustLight;
     key.visible=figure.visible;
     key.position.set(.25,3.4,sourceZ/Math.max(.00001,power));
     key.target.position.set(hunter.x,.7,hunter.z);
@@ -1594,6 +1687,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     renderer.render(arms.scene,arms.camera);
   }
   function dispose(){
+    ambience?.dispose();
     view.style.removeProperty("opacity");
     caption.textContent=platformTitle;
     controls.abort();reset();
