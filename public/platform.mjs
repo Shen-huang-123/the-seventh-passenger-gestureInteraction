@@ -379,6 +379,15 @@ function conductor(image,halo) {
   return root;
 }
 
+// Contact is measured from the latch, independent of the render frame rate.
+export function gripMotion(age,side,lead,effort,still){
+  const t=age-(side===lead ? 0 : .088);
+  const close=T.MathUtils.smoothstep(t,0,.145);
+  const impact=still ? 0 : close*(1-T.MathUtils.smoothstep(t,.145,.42));
+  const pull=still ? 0 : close*Math.sin(t*9.5)*(.22+.78*effort);
+  return {close,impact,pull};
+}
+
 // A separate depth pass keeps the player's sleeves clear of nearby walls.
 function firstPerson(inspector){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(68,1,.015,3);
@@ -473,46 +482,55 @@ function firstPerson(inspector){
       const len=[.044,.048,.043,.034][i];
       tip.position.y=len;
       shape(base,ball,leather,0,len*.45,0,.013,len*.72,.014);
-      shape(tip,ball,rubber,0,len*.36,0,.012,len*.66,.013);
-      fingers.push({base,tip});
+      const end=new T.Group();
+      end.position.y=len*.59;tip.add(end);
+      shape(tip,ball,leather,0,len*.27,0,.012,len*.45,.013);
+      shape(end,ball,rubber,0,len*.18,0,.0105,len*.34,.0115);
+      fingers.push({base,tip,end});
     }
-    return {side,wrist,palm,fingers,thumb,hooks,grasp};
+    return {side,wrist,palm,fingers,thumb,hooks,grasp,clasp:0};
   });
-  let guard=0,clasp=0;
+  let guard=0;
   const cool=new T.Color(0xc6e9fb),warm=new T.Color(0xff5731);
-  function animate(dt,aspect,time,stride,danger,grip,effort,thrust,still,red,brightness){
+  function animate(dt,aspect,time,stride,danger,grip,effort,thrust,still,red,brightness,age,lead,gait){
     rim.color.copy(cool).lerp(warm,red);
     rim.intensity=1.05+brightness*1.45+red*1.7;
     camera.aspect=aspect;camera.updateProjectionMatrix();
     guard=T.MathUtils.damp(guard,grip ? 1 : thrust>.01 ? .88 : danger ? .65 : 0,12,dt);
-    clasp=T.MathUtils.damp(clasp,grip?1:0,grip?17:22,dt);
-    const tremor=still?0:Math.sin(time*19)*guard*.009;
-    for(const {side,wrist,palm,fingers,thumb,hooks,grasp} of hands){
-      const tug=grip && !still ? side*Math.sin(time*10)*(.38+.62*effort) : 0;
+    for(const hand of hands){
+      const {side,wrist,palm,fingers,thumb,hooks,grasp}=hand;
+      const motion=gripMotion(age,side,lead,effort,still);
+      const clasp=hand.clasp=grip ? motion.close : Math.max(0,hand.clasp-dt*7);
+      const tug=motion.pull;
+      const tremor=still ? 0 : .003*guard*Math.sin(time*16+side)*(.35+effort);
       grasp.visible=clasp>.025;
       if(grasp.visible){
         grasp.position.x=side*(1-clasp)*.31;
         grasp.position.z=-(1-clasp)*.21;
+        grasp.position.y=-.019*effort+.009*motion.impact;
         grasp.rotation.z=side*(.05+tug*.08);
         hooks.forEach(({base,tip},i)=>{
-          base.rotation.y=-side*(.26*clasp-.032*i);
-          tip.rotation.y=-side*(1.39*clasp-.21*effort-.043*i);
+          const curl=T.MathUtils.smoothstep(clasp,.07*i,1);
+          base.rotation.y=-side*(.26*curl-.032*i);
+          tip.rotation.y=-side*(1.39*curl-.43*effort*effort-.043*i);
           tip.rotation.x=.066*(i-1.5);
         });
       }
-      const sway=still?0:Math.sin(stride*3.74+side*1.57)*.019+.004*Math.sin(time*3);
-      const extension=thrust*(1+side*.064)+effort*.35+tug*.125;
+      const sway=still?0:Math.sin(stride*3.74+side*1.57)*.022*gait+.004*Math.sin(time*3);
+      const extension=thrust*(1+side*.064)+effort*.35+tug*.125+.23*motion.impact;
       wrist.position.set(side*Math.min(.21+guard*.035-thrust*.048,.186*aspect),
         -.342+guard*.222+extension*.082+sway+side*tremor,-.41-extension*.23-guard*.035);
-      wrist.rotation.z=side*(.17+.14*guard+.13*tug);
+      wrist.rotation.z=side*(.17+.14*guard+.13*tug-.2*motion.impact);
+      wrist.rotation.y=side*(.18*effort-.08*thrust);
       thumb.rotation.z=side*(.64+.28*thrust-.22*effort);
       palm.rotation.x=-.51+.32*guard+side*tremor*5+.21*thrust;
       palm.rotation.y=-side*.42;
-      fingers.forEach(({base,tip},i)=>{
+      fingers.forEach(({base,tip,end},i)=>{
         const curl=clamp(.68-.45*guard+.34*effort-.55*thrust+.11*tug+.028*i,0,1);
         base.rotation.z=-side*(i-1.5)*(.06+.105*guard);
         base.rotation.x=-curl;
         tip.rotation.x=-.15-1.27*curl;
+        end.rotation.x=-.11-.74*curl;
       });
     }
   }
@@ -1381,6 +1399,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
   const player={x:0,z:5.6};
   const hunter={x:.12,z:-10,stun:1.6,grab:0};
   let threat=null,foot=0,caughtUntil=0;
+  let lead=1,gait=0,chase=0,lastBeat=-10;
   let effort=0,holding=null,shoveAt=-10,beat=0,pickedAt=-10,knockAt=null,taps=0;
   const danger=$("platform").style;
   const keys=new Set(), controls=new AbortController();
@@ -1647,7 +1666,9 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       player.x=prevX;player.z=prevZ;
     }
     const prevStep=Math.floor(stride/.84);
-    stride+=Math.hypot(player.x-prevX,player.z-prevZ);
+    const travel=Math.hypot(player.x-prevX,player.z-prevZ);
+    stride+=travel;
+    gait=T.MathUtils.damp(gait,travel>.001?1:0,13,dt);
     if(Math.floor(stride/.84)!==prevStep) {
       impact.play(96,38,.115,.071,"sine",prevStep%2?.22:-.22);
       impact.crack(.085,.033,0,560);
@@ -1694,7 +1715,11 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
         impact.crack(.16,.09*volume,pan,790);
       }
       if(threat.gripping){
-        if(!wasHeld){impact.knock("hand",0,pan);beat=0}
+        if(!wasHeld){
+          lead=pan<0?-1:1;
+          impact.knock("hand",0,pan);
+          beat=0;
+        }
         if(!reducedMotion.matches){
           const angle=Math.atan2(player.x-hunter.x,player.z-hunter.z)-yaw;
           yaw+=Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-dt*9));
@@ -1703,6 +1728,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
         beat-=dt;
         if(beat<=0){
           impact.play(85,33,.18,.16,"sine",0);
+          lastBeat=elapsed;
           beat=.58-.24*(hunter.grab-windup)/gripLimit;
         }
         effort=resist(effort,keys.has("KeyE") || holding!==null,dt);
@@ -1912,10 +1938,10 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       cabinHint][stage];
     const guidance=near ? (phase==="seat"?"　"+dir:"") :
       stage===2 && opens<1 ? "" : "　"+dir+" "+Math.ceil(dist)+" m";
-    text("walk-task",transition?"灯灭了……":phase==="hunt"?
+    const grip=!!threat?.gripping;
+    text("walk-task",caughtUntil?"车票还在手里……":grip?(effort>.65?"快挣脱了，别松手":"挣脱检票员"):transition?"灯灭了……":phase==="hunt"?
       (beast.hidden>0?"座位下有动静 · 停下":beast.recoil>0?"它在避光 · 别动":beast.quiet?"保持静止 · 等它离开":"听客正在靠近 · 停止移动"):hint+guidance);
     if(elapsed>=lineUntil) text("walk-line","");
-    const grip=!!threat?.gripping;
     inspect=near || transition || grip || threat?.canPush ? null : inspectTarget(player,yaw,pitch,stage,phase);
     if(inspect==="intercom" && (talking || opens>0))inspect=null;
     const inspectLabel=inspect==="intercom"?"接通对讲机":!opened?"打开失物柜":!lit?"打开手电":readSlip?"重读签收单":"查看签收单";
@@ -1924,12 +1950,21 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       locked() ? "左键 / E　推开检票员" : "推开检票员");
     use.classList.toggle("resist",grip);
     use.style.setProperty("--effort",effort.toFixed(3));
-    danger.setProperty("--pressure",String(caughtUntil ? .9 : grip ? .24+.5*(hunter.grab-windup)/gripLimit : 0));
+    const age=grip ? hunter.grab-windup : 0;
+    const hit=gripMotion(age,lead,lead,effort,still).impact;
+    const pulse=still || !grip ? 0 : Math.exp(-11*(elapsed-lastBeat));
+    const pressure=grip ? .21+.46*clamp(age/gripLimit,0,1)+.14*pulse+.18*hit : 0;
+    danger.setProperty("--pressure",String(caughtUntil ? .9 : pressure));
+    danger.setProperty("--hit-x",(50-lead*hit*19)+"%");
     const thrust=elapsed-shoveAt;
     const force=T.MathUtils.smoothstep(thrust,0,.105)*(1-T.MathUtils.smoothstep(thrust,.14,.51));
-    const shake=still || !grip ? 0 : .011*Math.sin(elapsed*21);
-    camera.position.set(player.x,1.61+(still?0:.019*Math.sin(stride*7.48)),player.z);
-    camera.rotation.set(pitch+shake-(still?0:force*.043),yaw,shake,"YXZ");
+    const running=threat?.step>0 ? 1-T.MathUtils.smoothstep(threat.range,1.5,7) : 0;
+    chase=T.MathUtils.damp(chase,running,5,dt);
+    const step=still ? 0 : gait*Math.sin(stride*7.48);
+    const tilt=still ? 0 : .009*chase*gait*Math.sin(stride*3.74);
+    const kick=still ? 0 : .041*hit-.033*force;
+    camera.position.set(player.x,1.61+step*(.016+.007*chase)-.032*hit-.005*pulse,player.z);
+    camera.rotation.set(pitch+kick,yaw,tilt+.023*lead*hit,"YXZ");
     if(lit){
       direction.set(0,0,-1).applyQuaternion(camera.quaternion);
       lampOffset.set(.145,-.16,-.042).applyQuaternion(camera.quaternion);
@@ -1938,7 +1973,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       beam.intensity=grip?2.1:11.8;
     }
     const red=1-T.MathUtils.smoothstep(Math.hypot(player.x-2.52,player.z+11),.6,5);
-    arms.animate(dt,camera.aspect,elapsed,stride,threat?.range<3,grip,effort,force,still,red,brightness);
+    arms.animate(dt,camera.aspect,elapsed,stride,threat?.range<3,grip,effort,force,still,red,brightness,age,lead,gait);
     renderer.clear();
     renderer.render(scene,camera);
     renderer.clearDepth();
@@ -1952,6 +1987,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     if(locked()) document.exitPointerLock();
     const resources=new Set();
     danger.removeProperty("--pressure");
+    danger.removeProperty("--hit-x");
     for(const layer of [scene,arms.scene])layer.traverse(node=>{
       if(node.isInstancedMesh)node.dispose();
       for(const obj of [node.geometry,node.material,node.material?.map,node.material?.emissiveMap])if(obj)resources.add(obj);

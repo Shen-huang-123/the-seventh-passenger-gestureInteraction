@@ -1132,7 +1132,7 @@ body:has(dialog[open]) .menu-sound { visibility: hidden; }
 #walk-view { width: 100%; height: 100%; display: block; outline: none; cursor: crosshair; touch-action: none; }
 #platform::before {
   content: ""; pointer-events: none; position: absolute; inset: 0;
-  background: radial-gradient(ellipse,transparent 35%,rgba(98,12,4,var(--pressure,0))),radial-gradient(ellipse,transparent 54%,#03050773),linear-gradient(#010506bc,transparent 20% 78%,#020405bd);
+  background: radial-gradient(ellipse at var(--hit-x,50%) 50%,transparent 35%,rgba(98,12,4,var(--pressure,0))),radial-gradient(ellipse,transparent 54%,#03050773),linear-gradient(#010506bc,transparent 20% 78%,#020405bd);
 }
 .walk-caption { position: absolute; left: var(--edge); top: 5%; pointer-events: none; }
 .walk-caption b { font: 600 clamp(17px,2vw,27px) var(--title-face); letter-spacing: .13em; }

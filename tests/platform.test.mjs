@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {windowGaze,litFace,inspectTarget,moveOnPlatform,pursue,resist,cabinGoal,listen,carriageRoute,watchPane,footPath,legAngles,balanceAt} from "../public/platform.mjs";
+import {gripMotion,windowGaze,litFace,inspectTarget,moveOnPlatform,pursue,resist,cabinGoal,listen,carriageRoute,watchPane,footPath,legAngles,balanceAt} from "../public/platform.mjs";
 
 test("推开分两步退后，不穿过立柱，退距不随帧率变化",()=>{
   assert.equal(balanceAt(0).travel,0);
@@ -295,5 +295,19 @@ test("空车窗倒影需要持续注视，转身或走远时消退进度回落�
     for(let i=0;i<fps*1.7;i++)time=windowGaze(time,player,front,0,1/fps);
     assert.equal(time,1.6);
     assert.equal(windowGaze(time,player,0,0,.05),1.6);
+  }
+});
+
+test("扣腕由受力侧先合拢，回弹结束后镜头回稳",()=>{
+  for(const lead of [-1,1]){
+    assert.equal(gripMotion(.075,-lead,lead,0,false).close,0);
+    assert.ok(gripMotion(.075,lead,lead,0,false).close>0);
+    assert.equal(gripMotion(.145,lead,lead,0,false).impact,1);
+    for(const side of [-1,1]){
+      const held=gripMotion(.55,side,lead,.8,false);
+      assert.equal(held.close,1);
+      assert.equal(held.impact,0);
+      assert.deepEqual(gripMotion(.3,side,lead,.8,true),{close:1,impact:0,pull:0});
+    }
   }
 });
