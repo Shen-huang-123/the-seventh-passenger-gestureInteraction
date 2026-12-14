@@ -260,7 +260,7 @@ function build(scene, inspector) {
   return {lights,sliders,pass,glint,amber,figure};
 }
 
-export function enterPlatform({impact,reducedMotion,leave,inspector}) {
+export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
   const view=$("walk-view"), pad=$("walk-pad"), use=$("walk-use");
   const renderer=new T.WebGLRenderer({canvas:view,antialias:true,alpha:false});
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(68,1,.04,60);
@@ -302,7 +302,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector}) {
   on(window,"blur",reset);
   on(document,"visibilitychange",reset);
   on(window,"keydown",e=>{
-    if(e.code==="Escape") return leave();
+    if(e.code==="Escape") return document.pointerLockElement===view ? document.exitPointerLock() : leave();
     if(e.code==="KeyE" && !e.repeat) interact();
     if(e.code.startsWith("Arrow")) e.preventDefault();
     keys.add(e.code);
@@ -319,11 +319,33 @@ export function enterPlatform({impact,reducedMotion,leave,inspector}) {
   }
   action($("walk-exit"),()=>leave());
   action(use,interact);
+  const locked=()=>document.pointerLockElement===view;
+  let released=false;
+  const captureMouse=()=>{
+    if(!locked()) view.requestPointerLock?.()?.catch(()=>{ /* Hover still works. */ });
+  };
+  const turn=(dx,dy)=>{
+    yaw-=dx*.0028;
+    pitch=clamp(pitch-dy*.0028,-1.27,1.27);
+  };
+  on(document,"pointerlockchange",()=>{
+    reset();
+    released=!locked();
+    document.querySelector(".walk-help").textContent=locked()
+      ? "W A S D　移动　　移动鼠标　环顾　　E　互动　　Esc　释放鼠标"
+      : "W A S D　移动　　点击画面　锁定鼠标　　E　互动　　Esc　返回";
+  });
+  on(view,"mousemove",e=>{
+    if(locked()) turn(e.movementX,e.movementY);
+  });
   on(view,"pointerdown",e=>{
+    if(e.pointerType==="mouse") return captureMouse();
     view.setPointerCapture(e.pointerId);
     drag={x:e.clientX,y:e.clientY,id:e.pointerId};
   });
   on(view,"pointermove",e=>{
+    if(e.pointerType==="mouse" && !locked() && !released && document.hasFocus())
+      return turn(e.movementX,e.movementY);
     if(e.pointerId!==drag?.id)return;
     yaw-=(e.clientX-drag.x)*.005;
     pitch=clamp(pitch-(e.clientY-drag.y)*.004,-1.27,1.27);
@@ -400,6 +422,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector}) {
   }
   function dispose(){
     controls.abort();reset();
+    if(locked()) document.exitPointerLock();
     const resources=new Set();
     scene.traverse(node=>{
       if(node.isInstancedMesh)node.dispose();
@@ -409,5 +432,6 @@ export function enterPlatform({impact,reducedMotion,leave,inspector}) {
     renderer.dispose();
   }
   try {update(0)} catch(error){dispose();throw error}
+  if(mouse && matchMedia("(any-pointer: fine)").matches) captureMouse();
   return {update,dispose};
 }

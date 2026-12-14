@@ -1453,7 +1453,7 @@ $("start").onclick = () => chooseDifficulty(() => {
 });
 $("fight").onclick = () => begin("camera", 0, false, false, state.route.evidence);
 let exploration = null;
-$("explore").onclick = async () => {
+$("explore").onclick = async event => {
   const button = $("explore");
   if (exploration || button.disabled) return;
   const previous = game.dataset.screen;
@@ -1482,7 +1482,7 @@ $("explore").onclick = async () => {
   };
   try {
     const { enterPlatform } = await import("./platform.mjs");
-    exploration = enterPlatform({ impact, reducedMotion, leave, inspector });
+    exploration = enterPlatform({ impact, reducedMotion, leave, inspector, mouse: event.pointerType !== "touch" });
     $("walk-exit").disabled = false;
     $("walk-view").focus();
     syncMusic();
