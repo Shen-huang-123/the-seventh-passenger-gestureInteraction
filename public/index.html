@@ -156,13 +156,14 @@
       <button id="exit" class="secondary">退出本局</button>
     </nav>
     <section id="platform" aria-label="三维站台探索" hidden>
-      <canvas id="walk-view" tabindex="0" aria-label="移动鼠标转身，WASD 移动，F 手电，E 互动"></canvas>
+      <canvas id="walk-view" tabindex="0" aria-label="移动鼠标转身，WASD 移动，F 手电，E 互动，Q 投掷空罐"></canvas>
       <div class="walk-caption">
         <b>23:47　末班站台</b>
         <p id="walk-task" aria-live="polite"></p>
       </div>
       <button id="walk-exit">返回主菜单</button>
       <button id="walk-light" type="button" aria-pressed="false">手电 · 关</button>
+      <button id="walk-throw" type="button" hidden>Q · 投掷空罐</button>
       <div id="walk-reticle"></div>
       <div class="walk-actions">
         <p id="walk-line" aria-live="polite"></p>

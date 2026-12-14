@@ -1140,6 +1140,7 @@ body:has(dialog[open]) .menu-sound { visibility: hidden; }
 #walk-exit { position: absolute; right: 4%; top: 4%; font-size: .86rem; text-shadow: inherit; }
 #walk-light { position: absolute; right: 4%; top: calc(4% + 44px); min-height: 42px; color: #bdcac8; font-size: .84rem; text-shadow: inherit; }
 #walk-light[aria-pressed="true"] { color: #ffda99; text-shadow: 0 0 12px #ffd69494,0 1px 4px #000; }
+#walk-throw { position: absolute; right: 4%; top: calc(4% + 90px); min-height: 44px; color: #ffd198; font-size: .84rem; text-shadow: inherit; }
 #walk-reticle { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: #f4eedad6; pointer-events: none; }
 .walk-actions { position: absolute; bottom: 13%; width: 100%; text-align: center; pointer-events: none; }
 #walk-line { font: 500 clamp(16px,1.5vw,22px)/1.65 var(--title-face); margin: 0 auto 10px; max-width: 80%; text-shadow: 0 2px 4px #000,0 0 10px #000; }
@@ -1154,6 +1155,7 @@ body:has(dialog[open]) .menu-sound { visibility: hidden; }
   #walk-pad i { width: 36px; height: 36px; border-radius: 50%; background: #eedec17a; pointer-events: none; }
   .walk-actions { width: calc(94% - 116px); right: 0; bottom: 8%; }
   #walk-exit { right: 1%; top: 1%; }
+  #walk-throw { right: 1%; top: calc(1% + 90px); }
   #walk-light { right: 1%; top: calc(1% + 44px); min-width: 86px; }
   .walk-caption { top: 3%; }
   #walk-task { font-size: .78rem; }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {shelterAt,searchCar,doorRush,doorBounce,gripMotion,windowGaze,litFace,inspectTarget,moveOnPlatform,pursue,resist,cabinGoal,listen,carriageRoute,watchPane,footPath,legAngles,balanceAt} from "../public/platform.mjs";
+import {canTarget,chargeAfter,shelterAt,searchCar,doorRush,doorBounce,gripMotion,windowGaze,litFace,inspectTarget,moveOnPlatform,pursue,resist,cabinGoal,listen,carriageRoute,watchPane,footPath,legAngles,balanceAt} from "../public/platform.mjs";
 
 test("推开分两步退后，不穿过立柱，退距不随帧率变化",()=>{
   assert.equal(balanceAt(0).travel,0);
@@ -349,4 +349,27 @@ test("短暂误开手电后关灯不会累计暴露，跑到车尾也不能跳�
   assert.equal(beast.exposure,0);
   beast.z=-3.6;
   assert.equal(searchCar(beast,{z:-2.44},false,false,.05),"caught");
+});
+
+test("手电用尽可回电，电量不越界",()=>{
+  assert.equal(chargeAfter(1,true,60),0);
+  assert.equal(chargeAfter(0,true,.1),0);
+  assert.equal(chargeAfter(0,false,9),.05);
+  assert.equal(chargeAfter(.99,false,20),1);
+});
+test("空罐落点限定在过道内，朝侧墙或太近的门不会消耗",()=>{
+  assert.equal(canTarget(-11,0),-17);
+  assert.equal(canTarget(-11,Math.PI),-5);
+  assert.equal(canTarget(-11,Math.PI/2),null);
+  assert.equal(canTarget(-19,0),null);
+  assert.equal(canTarget(-15.75,0),-19.27);
+});
+test("听客追声时仍能抓住挡路的人，躲好或拉开距离可以提前脱险",()=>{
+  for(const [z,hidden,lure,result] of [[-15,false,-9,"caught"],[-11,true,-9,"escape"],[-7,false,-12,"escape"],[-5,false,-18,"escape"]]){
+    const b={x:4.94,z:-16,lure,quiet:0,exposure:0,wait:0};
+    let status="search";
+    for(let i=0;i<100 && status==="search";i++)status=searchCar(b,{z},hidden,false,.05);
+    assert.equal(status,result);
+    if(result==="escape")assert.equal(b.z,lure);
+  }
 });
