@@ -1124,3 +1124,37 @@ body:has(dialog[open]) .menu-sound { visibility: hidden; }
   #badges li { padding-block: .55em; }
 }
 .still *, .still *::before, .still *::after { animation: none !important; transition: none !important; }
+
+#platform {
+  position: absolute; inset: 0; background: #060c0d; color: #f4e7d2;
+  text-shadow: 0 2px 6px #000; user-select: none; touch-action: none;
+}
+#walk-view { width: 100%; height: 100%; display: block; outline: none; cursor: grab; touch-action: none; }
+#walk-view:active { cursor: grabbing; }
+#platform::before {
+  content: ""; pointer-events: none; position: absolute; inset: 0;
+  background: radial-gradient(ellipse,transparent 54%,#03050773),linear-gradient(#010506bc,transparent 20% 78%,#020405bd);
+}
+.walk-caption { position: absolute; left: var(--edge); top: 5%; pointer-events: none; }
+.walk-caption b { font: 600 clamp(17px,2vw,27px) var(--title-face); letter-spacing: .13em; }
+#walk-task { margin: 8px 0; color: #edd3b7; font-size: .94rem; }
+#walk-exit { position: absolute; right: 4%; top: 4%; font-size: .86rem; text-shadow: inherit; }
+#walk-reticle { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: #f4eedad6; pointer-events: none; }
+.walk-actions { position: absolute; bottom: 13%; width: 100%; text-align: center; pointer-events: none; }
+#walk-line { font: 500 clamp(16px,1.5vw,22px)/1.65 var(--title-face); margin: 0 auto 10px; max-width: 80%; text-shadow: 0 2px 4px #000,0 0 10px #000; }
+#walk-use { pointer-events: auto; padding: 10px 22px; background: #100d0cd9; border-bottom: 1px solid #e2b081; color: #ffddb1; }
+.walk-help { position: absolute; bottom: 4%; width: 100%; text-align: center; font-size: .83rem; color: #c1ceca; pointer-events: none; }
+#walk-pad { display: none; }
+@media (pointer: coarse), (max-width: 680px) {
+  .walk-help { display: none; }
+  #walk-pad { position: absolute; display: grid; place-items: center; left: 6%; bottom: 6%; width: 110px; height: 110px; border: 1px solid #ded5bd85; border-radius: 50%; background: #050b0d3d; }
+  #walk-pad i { width: 36px; height: 36px; border-radius: 50%; background: #eedec17a; pointer-events: none; }
+  .walk-actions { width: calc(94% - 116px); right: 0; bottom: 8%; }
+  #walk-exit { right: 1%; top: 1%; }
+  .walk-caption { top: 3%; }
+  #walk-task { font-size: .78rem; }
+}
+@media (max-height: 650px) {
+  .menu:not(.loss) { overflow-y: auto; align-items: safe center; }
+  .menu .controls button { min-height: 39px; }
+}

@@ -1452,6 +1452,45 @@ $("start").onclick = () => chooseDifficulty(() => {
   }, opening);
 });
 $("fight").onclick = () => begin("camera", 0, false, false, state.route.evidence);
+let exploration = null;
+$("explore").onclick = async () => {
+  const button = $("explore");
+  if (exploration || button.disabled) return;
+  const previous = game.dataset.screen;
+  button.disabled = true;
+  $("menu").hidden = true;
+  game.dataset.screen = "platform";
+  $("platform").hidden = false;
+  setText("walk-task", "正在进入站台…");
+  setText("walk-line", "");
+  $("walk-exit").disabled = true;
+  const leave = (board = false, message = "") => {
+    exploration?.dispose();
+    exploration = null;
+    $("platform").hidden = true;
+    $("menu").hidden = false;
+    button.disabled = false;
+    game.dataset.screen = previous;
+    setText("status", message);
+    button.focus();
+    syncMusic();
+    if (board) {
+      selectedChapter = null;
+      selectedEndless = false;
+      $("keyboard").click();
+    }
+  };
+  try {
+    const { enterPlatform } = await import("./platform.mjs");
+    exploration = enterPlatform({ impact, reducedMotion, leave, inspector });
+    $("walk-exit").disabled = false;
+    $("walk-view").focus();
+    syncMusic();
+  } catch (error) {
+    console.error(error);
+    leave(false, "无法加载 3D 站台，请检查硬件加速或重启新版游戏服务。仍可从原模式开始。");
+  }
+};
 $("keyboard").onclick = () => chooseDifficulty(() => {
   state.route = {};
   if (selectedChapter !== null) {
@@ -1588,6 +1627,7 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("pagehide", () => { input?.stop(); input = null; });
 window.addEventListener("keydown", event => {
+  if (game.dataset.screen === "platform") return;
   if (scare || $("investigation").open || event.defaultPrevented) return;
   const dialog = options.open ? options : document.querySelector("dialog[open]");
   const menu = dialog || (!$("menu").hidden && $("menu"));
@@ -2528,6 +2568,11 @@ function drawScare(now) {
 function frame(now) {
   const dt = Math.min(.05, (now - lastFrame) / 1000);
   lastFrame = now;
+  if (game.dataset.screen === "platform") {
+    if (!document.hidden) exploration?.update(dt);
+    requestAnimationFrame(frame);
+    return;
+  }
   if (scare) {
     drawScare(now);
     requestAnimationFrame(frame);

@@ -1,5 +1,7 @@
 # 部署说明
 
+3D 序章需要 WebGL 2。站台和渲染库从同源加载。更新旧网页服务后须重启 `server.cjs`，确保 `/platform.mjs` 和 `/three.mjs` 都返回 JavaScript 模块。桌面版重新运行打包命令即可。
+
 ## Windows x64 桌面试玩
 
 在 Windows x64 安装 Node.js，项目根目录运行 `npm ci`，随后运行 `npm run desktop` 试玩，或 `npm run package:win` 打包。首次运行需要下载锁定的 Electron 运行时。构建会重建 `dist/Passenger-win-x64`，请勿在其中放入个人文件。保留整个目录及运行时许可文件，双击其中的「第七位乘客.exe」。玩家无需安装 Node.js。打包目录不提交 Git。

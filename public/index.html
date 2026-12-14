@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>第七位乘客 · 末班地铁</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23101416' d='M0 0h24v24H0z'/%3E%3Cpath stroke='%23e17957' stroke-width='3' fill='none' d='M5 5h13L9 21'/%3E%3C/svg%3E">
   <link rel="preload" href="./assets/last-train-cover.png" as="image" fetchpriority="high">
   <link rel="stylesheet" href="./style.css">
 </head>
@@ -94,6 +95,7 @@
           </button>
           <button id="chapter-select" type="button" aria-haspopup="dialog">章节选择</button>
           <button id="endless-select" type="button" aria-haspopup="dialog">无限模式</button>
+          <button id="explore" type="button"><span><strong>站台探索</strong><small>3D 序章</small></span></button>
         </div>
         <p id="status" role="status"></p>
       </div>
@@ -153,6 +155,21 @@
       <button id="music" class="secondary" aria-pressed="true" title="切换背景音乐">音乐开</button>
       <button id="exit" class="secondary">退出本局</button>
     </nav>
+    <section id="platform" aria-label="三维站台探索" hidden>
+      <canvas id="walk-view" tabindex="0" aria-label="拖动转身，WASD 移动，E 互动"></canvas>
+      <div class="walk-caption">
+        <b>23:47　末班站台</b>
+        <p id="walk-task" aria-live="polite"></p>
+      </div>
+      <button id="walk-exit">返回主菜单</button>
+      <div id="walk-reticle"></div>
+      <div class="walk-actions">
+        <p id="walk-line" aria-live="polite"></p>
+        <button id="walk-use" hidden></button>
+      </div>
+      <div id="walk-pad" aria-label="拖动移动"><i></i></div>
+      <div class="walk-help">W A S D　移动　　拖动或方向键　环顾　　E　互动　　Esc　返回</div>
+    </section>
     <dialog id="journey" aria-labelledby="save-name">
       <h2 id="save-name"></h2>
       <p id="save-detail"></p>
