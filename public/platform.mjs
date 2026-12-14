@@ -9,13 +9,38 @@ const obstacles = [
   ...benches.map(z => [-2.55, z, .79, 1.82]),
 ];
 const ticket = [-2.3, .59, -2.4], door = [3.2, 1.45, -11];
+const cabinStops=[
+  {x:5.96,z:-6.55,label:"座位上的手机",action:"接听电话",line:"听筒里传来我的声音：“别往前走。我刚从那扇门回来。”"},
+  {x:3.87,z:-15.45,label:"遗落的点名册",action:"翻开点名册",line:"前六个名字都被划掉了。第七行，墨水还没干。是我的名字。"},
+  {x:4.94,z:-19.82,label:"车厢尽头的门",action:"拉开隔门 · 进入剧情"}
+];
 
-export function moveOnPlatform(player, dx, dz, open) {
+export function cabinGoal(player,found,yaw=0){
+  if(found===3)return 2;
+  if(found)return found===1?1:0;
+  if(Math.abs(player.z+11)<.86)return Math.cos(yaw)<0?0:1;
+  return distance(player,cabinStops[0])<distance(player,cabinStops[1])?0:1;
+}
+
+// Seat backs and divider poles line the aisle except in the three vestibules.
+function cabinBounds(z){
+  const vestibule=[-17,-11,-5].some(center=>Math.abs(z-center)<.72);
+  return vestibule ? [3.74,6.16] : [4.42,5.46];
+}
+
+export function moveOnPlatform(player, dx, dz, open,boarded=false) {
+  if(boarded){
+    player.x=clamp(player.x+dx,...cabinBounds(player.z));
+    const z=clamp(player.z+dz,-19.56,-2.44);
+    const [min,max]=cabinBounds(z);
+    if(player.x>=min && player.x<=max)player.z=z;
+    return;
+  }
   const blocked = (x,z) => obstacles.some(([cx,cz,w,d]) => Math.abs(x-cx)<w && Math.abs(z-cz)<d);
-  const x = clamp(player.x + dx, -4.25, open && Math.abs(player.z + 11) < .74 ? 4.85 : 2.88);
+  const x = clamp(player.x + dx, -4.25, open && Math.abs(player.z + 11) < .71 ? 4.85 : 2.88);
   if (!blocked(x, player.z)) player.x = x;
   const z = clamp(player.z + dz, -34.4, 9.25);
-  if (!blocked(player.x, z) && (player.x <= 2.88 || Math.abs(z + 11) < .74)) player.z = z;
+  if (!blocked(player.x, z) && (player.x <= 2.88 || Math.abs(z + 11) < .71)) player.z = z;
 }
 
 // Visibility graph through the same clearances used for player collision.
@@ -522,7 +547,7 @@ function build(scene, inspector) {
       for (const y of [1.13,2.38]) box(3.22,y,mid,.12,.09,1.88,metal);
       box(3.21,1.77,mid,.035,1.17,.045,metal);
       box(3.24,.23,mid,.07,.23,1.98,dark);
-      box(6,.38,mid,.75,.7,1.92,0x25403f);
+      if(z< -17 || z> -5)box(6,.38,mid,.75,.7,1.92,0x25403f);
       const panel=new T.Group();
       panel.position.set(3.31,0,z+side*.5);
       for(const [y,h,material] of [[.56,1.1,body],[1.66,1.1,glass],[2.34,.26,body]]) {
@@ -541,10 +566,106 @@ function build(scene, inspector) {
       sign("07  /  终点不明",1.55,.26,3.23,2.98,z,-Math.PI/2,"#ff9a70");
       glow(3.02,2.75,z,2.7,2,0xff3115,.88);
       lamp(2.52,2.43,z,0xff2910,16,6);
-      lamp(4.9,2.65,z,0xff7140,10,5);
+      lamp(4.9,2.65,z,0xff7140,7,4.5);
       sign("还 差 一 个",1.98,.4,6.45,1.53,z,-Math.PI/2,"#ffcab1","#381611");
     }
   }
+  // Car 07 shares the station coordinates, train shell and sliding door.
+  const steel=mat(0x85908e,68),trim=mat(0x242929,15),vinyl=mat(0x215351,21);
+  const lining=mat(0xa59d85),floor=mat(0x41494a,36),strip=flat(0xc6ded5);
+  weather(lining,"./assets/concrete-floor.jpg",.38);
+  weather(steel,"./assets/rusted-metal.jpg",.44);
+  weather(vinyl,"./assets/concrete-floor.jpg",.36);
+  const pane=mat(0x122124,42);
+  weather(pane,"./assets/concrete-floor.jpg",.44);
+  const tunnel=paint(512,128,(c,w,h)=>{
+    const g=c.createLinearGradient(0,0,w,0);
+    for(const [stop,color] of [[0,"#000"],[.08,"#293334"],[.092,"#e1dccb"],[.102,"#758482"],[.27,"#000"],[1,"#000"]])
+      g.addColorStop(stop,color);
+    c.fillStyle=g;c.fillRect(0,0,w,h);
+    for(let y=0;y<h;y+=3){c.fillStyle="rgba(0,0,0,"+Math.random()*.5+")";c.fillRect(0,y,w,2)}
+  });
+  tunnel.wrapS=T.RepeatWrapping;tunnel.repeat.x=.29;
+  pane.emissiveMap=tunnel;pane.emissive.setHex(0x8faaa5);pane.emissiveIntensity=0;
+  floor.map=tiles(false);
+  floor.map.wrapS=floor.map.wrapT=T.RepeatWrapping;
+  floor.map.repeat.set(1,6);
+  box(4.94,.026,-11,3.1,.03,17.99,floor);
+  box(4.94,2.91,-11,3.1,.22,17.99,lining);
+  for(const side of [-1,1]){
+    const x=4.94+side*1.49;
+    box(4.94+side*.55,.043,-11,.025,.003,17.94,brass);
+    box(x,2.61,-11,.15,.37,17.99,lining);
+    box(x,2.45,-11,.16,.045,17.99,0x7a362a);
+    box(4.94+side*.81,2.31,-11,.034,.034,17.89,steel);
+    for(const z of [-17,-11,-5]){
+      box(4.94+side*.66,2.782,z,.23,.032,5.6,trim);
+      box(4.94+side*.66,2.758,z,.169,.024,5.45,strip);
+      if(side>0 && z!==-11){
+        for(const s of [-1,1]){
+          box(x,.59,z+s*.49,.09,1.12,.96,steel);
+          box(x,1.77,z+s*.49,.09,1.21,.96,glass);
+        }
+      }
+      for(const offset of [-2,2]){
+        const mid=z+offset;
+        box(x,.54,mid,.11,1.08,1.99,lining);
+        box(x,1.77,mid,.1,1.32,1.99,trim);
+        box(x-side*.057,1.77,mid,.02,1.16,1.84,pane);
+        box(x-side*.079,1.18,mid,.075,.04,1.91,steel);
+        box(x-side*.21,.23,mid,.38,.37,1.97,trim);
+        for(let j=-1;j<=1;j++){
+          box(x-side*.308,.475,mid+j*.658,.61,.113,.641,vinyl);
+          box(x-side*.116,.846,mid+j*.658,.12,.607,.64,vinyl,side*.095);
+        }
+        for(const edge of [-.948,.948]){
+          box(x-side*.66,1.18,mid+edge,.042,2.26,.042,steel);
+          box(x-side*.35,.81,mid+edge,.612,.047,.042,steel);
+        }
+      }
+    }
+  }
+  const ring=new T.TorusGeometry(.078,.012,6,18);
+  const straps=[-1,1].map(side=>{
+    const rail=new T.Group();
+    const loops=new T.InstancedMesh(ring,lining,18),belts=new T.InstancedMesh(cube,trim,18);
+    for(let i=0;i<18;i++){
+      const z=-19.36+i*.98;
+      loops.setMatrixAt(i,new T.Matrix4().makeRotationY(side*.42).setPosition(0,-.238,z));
+      belts.setMatrixAt(i,new T.Matrix4().makeScale(.044,.166,.018).setPosition(0,-.083,z));
+    }
+    rail.position.set(4.94+side*.81,2.31,0);
+    rail.add(loops,belts);scene.add(rail);
+    return rail;
+  });
+  for(const side of [-1,1]){
+    const end=-11+side*8.95;
+    box(4.94,1.43,end,3.16,2.86,.13,lining);
+    box(4.94,1.2,end-side*.083,1.38,2.4,.07,trim);
+    box(4.94,1.16,end-side*.125,1.25,2.3,.055,steel);
+    box(4.94,1.62,end-side*.166,.86,.99,.06,glass);
+    box(5.4,1.12,end-side*.22,.05,.39,.065,brass);
+    sign(side<0?"08   /   前方车厢":"06   /   禁止通行",1.6,.26,4.94,2.59,end-side*.12,
+      side<0?0:Math.PI,side<0?"#f0ddac":"#ff7654");
+  }
+  for(const z of [-16,-6]){
+    lamp(4.94,2.58,z,0xb0d9db,9.5,5.45);
+    glow(4.94,2.68,z,2.42,.49,0xb9efee,.28);
+    sheen(4.94,z,.96,5.2,0xbddfed,.22).position.y=.048;
+  }
+  sign("← 点名处　　07　　失物座 →",2.08,.26,6.45,2.16,-11,-Math.PI/2);
+  const [phone,book]=cabinStops;
+  box(phone.x,.554,phone.z,.154,.036,.245,trim);
+  const screen=sign("来电　自己",.134,.207,phone.x,.575,phone.z,0,"#e5fff4","#35757a");
+  screen.rotation.set(-Math.PI/2,0,Math.PI/2);
+  box(book.x,.557,book.z,.354,.046,.47,0x49251b);
+  const page=sign("乘务点名册",.317,.414,book.x,.583,book.z,0,"#401f16","#dfc596");
+  page.rotation.set(-Math.PI/2,0,-Math.PI/2);
+  const markers=cabinStops.map(({x,z},i)=>glow(x,i===2?2.31:.66,z+.04,.83,.68,
+    [0x8af6fc,0xffc368,0xff6731][i],.85));
+  const signal=flat(0x74241c);
+  box(4.94,2.32,-19.81,.42,.044,.053,signal);
+  const cabin={markers,signal,straps,pane,tunnel};
   const pass=sign("07   23:47",.39,.19,...ticket,0,"#451e0d","#ffe2aa");
   pass.rotation.set(-Math.PI*.39,.06,.28);
   const glint=glow(-2.27,.64,-2.4,.84,.77,0xffcd85,.8);
@@ -586,7 +707,7 @@ function build(scene, inspector) {
     poses.forEach((matrix,i)=>mesh.setMatrixAt(i,matrix));
     scene.add(mesh);
   }
-  return {lights,sliders,pass,glint,amber,figure,prints,key};
+  return {lights,sliders,pass,glint,amber,figure,prints,key,cabin};
 }
 
 export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
@@ -595,7 +716,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(68,1,.04,60);
   scene.background=new T.Color(0x0e171a);
   scene.fog=new T.FogExp2(0x142124,.065);
-  const {lights,sliders,pass,glint,amber,figure,prints,key}=build(scene,inspector);
+  const {lights,sliders,pass,glint,amber,figure,prints,key,cabin}=build(scene,inspector);
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFShadowMap;
   const arms=firstPerson();
@@ -610,6 +731,9 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
   const on=(el,type,fn)=>el.addEventListener(type,fn,{signal:controls.signal});
   let yaw=0,pitch=-.05,drag=null,stick=null,sx=0,sz=0;
   let elapsed=0,stride=0,stage=0,opens=0,width=0,height=0,lineUntil=0;
+  let found=0,boardedAt=0,nextRail=0;
+  const caption=document.querySelector(".walk-caption b");
+  const platformTitle=caption.textContent;
   const text=(id,value)=>{if($(id).textContent!==value) $(id).textContent=value};
   function say(line) {
     text("walk-line",line);
@@ -642,7 +766,15 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       stage=2;
       impact.knock("iron",1,.72);
       say("广播里，是我自己的声音。『别让第七个人上车。』");
-    } else if(opens===1) leave(true);
+    } else if(stage===3){
+      const id=cabinGoal(player,found,yaw);
+      if(distance(player,cabinStops[id])>1.84)return;
+      if(id===2)return leave(true);
+      found|=1<<id;
+      say(cabinStops[id].line);
+      impact.knock(id===0?"glass":"hand",1,0);
+      if(found===3)impact.play(180,54,.82,.13,"triangle",0);
+    }
     use.hidden=true;
   }
   const reset=()=>{
@@ -742,10 +874,17 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     yaw+=axis("ArrowLeft","ArrowRight")*dt*1.8;
     pitch=clamp(pitch+axis("ArrowUp","ArrowDown")*dt*1.25,-1.27,1.27);
     const x=axis("KeyD","KeyA")+sx,z=axis("KeyS","KeyW")+sz;
-    const speed=caughtUntil || threat?.gripping ? 0 : dt*3.15/Math.max(1,Math.hypot(x,z));
+    const speed=caughtUntil || threat?.gripping ? 0 : dt*(stage===3?2.42:3.15)/Math.max(1,Math.hypot(x,z));
     const prevX=player.x,prevZ=player.z;
     moveOnPlatform(player,(x*Math.cos(yaw)+z*Math.sin(yaw))*speed,
-      (z*Math.cos(yaw)-x*Math.sin(yaw))*speed,opens===1);
+      (z*Math.cos(yaw)-x*Math.sin(yaw))*speed,opens===1,stage===3);
+    if(stage===2 && opens===1 && player.x>=4.12){
+      stage=3;boardedAt=elapsed;nextRail=elapsed+1.45;
+      caption.textContent="23:48　07 号车厢";
+      threat=null;
+      say("门外的脚步停了。车厢两头，各有一点光。");
+      impact.play(77,24,1.25,.12,"sine",0);
+    }
     // Keep the camera outside the lunging face even when walking into the attack.
     if(figure.visible && player.x<=2.88 && distance(player,hunter)<1.17 &&
         distance(player,hunter)<Math.hypot(prevX-hunter.x,prevZ-hunter.z)){
@@ -764,7 +903,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       for(const [panel,side] of sliders)panel.position.z=-11+side*.5;
       say("车票还在手里。盯住它，靠近时推开它。");
     }
-    if(figure.visible && !caughtUntil) {
+    if(figure.visible && !caughtUntil && stage<3) {
       const wasHeld=threat?.gripping;
       threat=pursue(hunter,player,yaw,pitch,dt);
       const {range,pan,step,caught}=threat;
@@ -810,8 +949,32 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
         say("“这张票，已经检过一次了。”");
       }
     }
-    if(stage===2) {
-      opens=Math.min(1,opens+dt*.84);
+    if(stage===3){
+      const age=elapsed-boardedAt;
+      if(opens>0 && age>.31){
+        opens=Math.max(0,opens-dt*1.14);
+        if(opens===0){
+          figure.visible=false;
+          impact.knock("iron",2,-Math.cos(yaw));
+        }
+      }
+      if(elapsed>=nextRail){
+        nextRail=elapsed+1.37;
+        impact.play(59,32,.64,.083,"sine",0);
+        impact.crack(.17,.037,.28,480);
+      }
+      const rolling=reducedMotion.matches ? 0 : T.MathUtils.smoothstep(age,1.4,4.6);
+      cabin.straps.forEach((rail,i)=>rail.rotation.z=.148*rolling*Math.sin(age*2.3+i*.26));
+      cabin.tunnel.offset.x=age*.53;
+      cabin.pane.emissiveIntensity=.68*rolling;
+    }
+    cabin.markers.forEach((m,i)=>{
+      m.visible=stage===3 && (i===2 ? found===3 : !(found & (1<<i)));
+      m.material.opacity=reducedMotion.matches ? .8 : .76+.2*Math.sin(elapsed*3+i);
+    });
+    cabin.signal.color.setHex(found===3?0xff8f49:0x74241c);
+    if(stage>=2) {
+      if(stage===2)opens=Math.min(1,opens+dt*.84);
       for(const [panel,side] of sliders)panel.position.z=-11+side*(.5+opens*opens*(3-2*opens));
     }
     const still=reducedMotion.matches;
@@ -847,19 +1010,22 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
         if(!still)m.position.y=1.89-.26*T.MathUtils.smoothstep(t,1,3);
       });
     }
-    const goal=stage ? door : ticket;
+    const id=cabinGoal(player,found,yaw);
+    const stop=cabinStops[id];
+    const goal=stage===3 ? [stop.x,0,stop.z] : stage===2 && Math.abs(player.z+11)<.71 ? [4.94,0,-11] : stage ? door : ticket;
     const dx=goal[0]-player.x,dz=goal[2]-player.z;
     const dist=Math.hypot(dx,dz);
     const relative=Math.atan2(dx,-dz)+yaw;
     const dir=Math.cos(relative)>.94 ? "↑" : Math.cos(relative)<-.91 ? "↶" : Math.sin(relative)>0 ? "→" : "←";
     const near=stage===0 ? dist<1.95 && player.x>-2.9 :
-      stage===1 ? dist<2.15 : opens===1 && player.x>3.5;
-    const hint=["找到长椅上的车票","去红灯下刷票",opens<1?"车门正在开启":"走进 07 号车厢"][stage];
+      stage===1 ? dist<2.15 : stage===3 && dist<=1.84;
+    const hint=["找到长椅上的车票","去红灯下刷票",opens<1?"车门正在开启":"走进 07 号车厢",
+      (id===2?"前往":found?"调查 1/2 · ":"调查 0/2 · ")+stop.label][stage];
     text("walk-task",hint+(near || (stage===2 && opens<1) ? "" : "　"+dir+" "+Math.ceil(dist)+" m"));
     if(elapsed>=lineUntil) text("walk-line","");
     const grip=!!threat?.gripping;
     use.hidden=!!caughtUntil || (!grip && !near && !threat?.canPush);
-    if(!use.hidden)text("walk-use",grip ? (locked()?"按住左键或 E 挣脱":"按住挣脱") : near ? ["拾取车票","刷票","登车 · 进入剧情"][stage] :
+    if(!use.hidden)text("walk-use",grip ? (locked()?"按住左键或 E 挣脱":"按住挣脱") : near ? ["拾取车票","刷票","",stop.action][stage] :
       locked() ? "左键 / E　推开检票员" : "推开检票员");
     use.classList.toggle("resist",grip);
     use.style.setProperty("--effort",effort.toFixed(3));
@@ -877,13 +1043,14 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     renderer.render(arms.scene,arms.camera);
   }
   function dispose(){
+    caption.textContent=platformTitle;
     controls.abort();reset();
     if(locked()) document.exitPointerLock();
     const resources=new Set();
     danger.removeProperty("--pressure");
     for(const layer of [scene,arms.scene])layer.traverse(node=>{
       if(node.isInstancedMesh)node.dispose();
-      for(const obj of [node.geometry,node.material,node.material?.map])if(obj)resources.add(obj);
+      for(const obj of [node.geometry,node.material,node.material?.map,node.material?.emissiveMap])if(obj)resources.add(obj);
     });
     for(const obj of resources)obj.dispose();
     key.shadow.dispose();

@@ -6,6 +6,8 @@
 
 ## 接手时先看
 
+站台与 07 号车厢共享场景和镜头。platform.mjs 的 stage 依次为 0 找票、1 刷票、2 开门、3 车内。门完全打开且 x 达到 4.12 后进入 stage 3，停止追逐、自动关门，moveOnPlatform 的 boarded 参数切换至 cabinBounds。车内沿 z 轴延伸，三处门厅比座位区宽。cabinStops 定义手机、点名册和隔门，found 的低两位记录本次调查进度，两项齐全后隔门调用 leave(true) 接入难度选择。车厢不写入剧情存档。吊环与车窗掠光遵循减少动态效果设置。
+
 站台中距离追逐由 platform.mjs 的 approach 选择侧绕或假停冲刺，pursue 最后一个参数可注入随机源做分支测试。注视、遮挡、击退和登车会打断特殊动作。面具几何与制服 UV 依赖 inspector.png 的原始布局。站台用一张 512 像素阴影贴图处理检票员投影，灯光变化同时影响地面反光和手套色调。
 
 从主菜单「站台探索」进入三维序章。game.mjs 按需加载 platform.mjs 并将帧循环交给 exploration.update，退出时释放资源和输入监听。使用独立 WebGL 画布及本地 three.mjs，保留原战斗画布。移动碰撞由 moveOnPlatform 处理，长椅、立柱和车门位置应与可见模型同步。登车接键鼠／触屏序章，探索本身不读写战斗进度。

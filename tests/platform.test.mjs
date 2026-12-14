@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {moveOnPlatform,pursue,resist} from "../public/platform.mjs";
+import {moveOnPlatform,pursue,resist,cabinGoal} from "../public/platform.mjs";
 
 test("假停只预警一次，视线能打断随后冲刺，冷却期间恢复正常追赶",()=>{
   const h={x:0,z:-6,grab:0,stun:0},p={x:0,z:0};
@@ -103,16 +103,42 @@ test("站台实体阻挡玩家，仍可沿长椅和立柱侧面移动",()=>{
   assert.ok(p.z>-6);
 });
 
-test("只允许通过开启的 07 车门，并能沿原路退出",()=>{
+test("只允许通过开启的 07 车门，跨过关门线之前可以退回站台",()=>{
   const p={x:0,z:-11};
   walk(p,6,0);
   assert.equal(p.x,2.88);
-  walk(p,3,0,true);
-  assert.equal(p.x,4.85);
+  walk(p,1,0,true);
+  assert.ok(p.x>3.5 && p.x<4.12);
   walk(p,0,3,true);
   assert.ok(p.z<-10.25);
   walk(p,-5,0,true);
   walk(p,0,4,true);
   walk(p,6,0,true);
   assert.equal(p.x,2.88);
+});
+
+test("进车后门关闭，过道两端和座位阻挡玩家，三处门厅可以横移",()=>{
+  const p={x:4.94,z:-11};
+  const move=(dx,dz)=>moveOnPlatform(p,dx,dz,false,true);
+  for(const z of [-17,-11,-5]){
+    p.z=z;move(-4,0);assert.equal(p.x,3.74);
+    for(let i=0;i<25;i++)move(0,.1);
+    assert.ok(p.z<z+.73);
+    move(5,0);assert.equal(p.x,6.16);
+    p.x=4.94;
+  }
+  for(let i=0;i<200;i++)move(0,-.1);
+  assert.equal(p.z,-19.56);
+  move(3,0);assert.equal(p.x,5.46);
+  for(let i=0;i<200;i++)move(0,.1);
+  assert.equal(p.z,-2.44);
+});
+
+test("可按视角任选第一条线索，查齐两处才提示隔门",()=>{
+  const p={x:4.94,z:-11};
+  assert.equal(cabinGoal(p,0,0),1);
+  assert.equal(cabinGoal(p,0,Math.PI),0);
+  assert.equal(cabinGoal(p,1,Math.PI),1);
+  assert.equal(cabinGoal(p,2,0),0);
+  assert.equal(cabinGoal(p,3),2);
 });
