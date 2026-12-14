@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {moveOnPlatform,pursue,resist,cabinGoal,listen,carriageRoute,watchPane,footPath,legAngles,balanceAt} from "../public/platform.mjs";
+import {inspectTarget,moveOnPlatform,pursue,resist,cabinGoal,listen,carriageRoute,watchPane,footPath,legAngles,balanceAt} from "../public/platform.mjs";
 
 test("推开分两步退后，不穿过立柱，退距不随帧率变化",()=>{
   assert.equal(balanceAt(0).travel,0);
@@ -251,4 +251,16 @@ test("可按视角任选第一条线索，查齐两处才提示隔门",()=>{
   assert.equal(cabinGoal(p,1,Math.PI),1);
   assert.equal(cabinGoal(p,2,0),0);
   assert.equal(cabinGoal(p,3),2);
+});
+
+test("调查需在正面近距离看向物件，离开对应阶段后失效",()=>{
+  const pillar={x:-1.9,z:2.72},radio={x:4.95,z:-11};
+  assert.equal(inspectTarget(pillar,0,0,0),"locker");
+  assert.equal(inspectTarget(pillar,Math.PI,0,0),null);
+  assert.equal(inspectTarget({x:-1.9,z:5},0,0,0),null);
+  assert.equal(inspectTarget({x:-1.9,z:.4},Math.PI,0,0),null);
+  assert.equal(inspectTarget(pillar,0,0,1),null);
+  assert.equal(inspectTarget(radio,-Math.PI/2,-.27,3,"first"),"intercom");
+  assert.equal(inspectTarget(radio,-Math.PI/2,-.27,3,"clear"),null);
+  assert.equal(inspectTarget(radio,-Math.PI/2,1,3,"first"),null);
 });

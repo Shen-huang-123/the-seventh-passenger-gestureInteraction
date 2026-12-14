@@ -10,6 +10,20 @@ const obstacles = [
   ...benches.map(z => [-2.55, z, .79, 1.82]),
 ];
 const ticket = [-2.3, .59, -2.4], door = [3.2, 1.45, -11];
+const locker={x:-1.9,y:1.52,z:1.56},intercom={x:6.36,y:1.1,z:-11};
+
+// Both objects are mounted flush to a wall. Only its front is accessible.
+export function inspectTarget(player,yaw,pitch,stage,phase){
+  const station=stage===0;
+  if(!station && !(stage===3 && phase==="first"))return null;
+  const target=station?locker:intercom;
+  const dx=target.x-player.x,dz=target.z-player.z,dy=target.y-1.61;
+  if(station ? dz>=0 : dx<=0)return null;
+  const range=Math.hypot(dx,dz,dy);
+  const aim=dy*Math.sin(pitch)-(dx*Math.sin(yaw)+dz*Math.cos(yaw))*Math.cos(pitch);
+  if(range>2.35 || aim/range<.874)return null;
+  return station?"locker":"intercom";
+}
 const cabinStops=[
   {x:5.96,z:-6.55,label:"座位上的手机",action:"接听电话",line:"听筒里传来我的声音：“别往前走。我刚从那扇门回来。”"},
   {x:3.87,z:-15.45,label:"遗落的点名册",action:"翻开点名册",line:"前六个名字都被划掉了。第七行，墨水还没干。是我的名字。"},
@@ -643,6 +657,7 @@ function nightPassengers(scene,weather,halo){
     uv.setUsage(T.DynamicDrawUsage);
     if(i===0)head.add(blindfold);
     head.scale.set(1-i*.032,1+.048*i,1);
+    body.traverse(m=>{if(m.isMesh)m.castShadow=m.receiveShadow=true});
     return {body,head,side,chest,shoulders,hands,baseUV,eyes,uv,proximity:0,
       original:body.position.z,changed:[-13.658,-9.658,-9][i]};
   });
@@ -706,6 +721,7 @@ function nightPassengers(scene,weather,halo){
     }
   }
   const vertical=new T.Vector3(0,1,0),axis=new T.Vector3();
+  root.traverse(m=>{if(m.isMesh && m!==shadow)m.castShadow=m.receiveShadow=true});
   let stride=0,awake=0,lastZ=null,pace=0;
   function animate(player,phase,beast,time,dt,event){
     const changed=phase!=="repeat";
@@ -1162,7 +1178,31 @@ function build(scene, inspector) {
   });
   const figure=conductor(inspector,halo);
   scene.add(figure);
-  // Only one shadow map for the entire platform. Follow the nearest overhead pool.
+  // Closed cabinet and its sliding cover on the platform's second column.
+  const {x:lx,y:ly,z:lz}=locker;
+  box(lx,ly,lz-.087,.65,.72,.15,trim);
+  for(const side of [-1,1])box(lx+side*.315,ly,lz,.038,.76,.071,steel);
+  const cover=new T.Group();
+  cover.position.set(lx,ly,lz+.046);scene.add(cover);
+  const shutter=new T.Mesh(cube,body);
+  shutter.scale.set(.6,.656,.043);shutter.castShadow=shutter.receiveShadow=true;cover.add(shutter);
+  const badge=sign("失物暂存",.474,.122,0,.126,.024,0,"#dec8a5","#292522");
+  cover.add(badge);
+  const handleBar=new T.Mesh(cube,brass);
+  handleBar.scale.set(.28,.04,.062);handleBar.position.set(0,-.21,.045);cover.add(handleBar);
+  const note=sign("07    /    已领取",.443,.184,lx,ly+.043,lz+.005,0,"#382017","#d4b990");
+  note.rotation.z=.063;
+  const {x:ix,y:iy,z:iz}=intercom;
+  box(ix+.044,iy,iz,.12,.384,.492,metal);
+  box(ix-.026,iy,iz,.03,.343,.448,trim);
+  for(let j=0;j<6;j++)box(ix-.05,iy-.094+j*.027,iz-.092,.021,.012,.174,steel);
+  sign("对 讲",.167,.064,ix-.055,iy+.108,iz-.092,-Math.PI/2,"#e4d6bb","#252825");
+  const led=flat(0xe17431);
+  const switchCap=new T.Mesh(new T.CylinderGeometry(.067,.065,.036,24),led);
+  switchCap.rotation.z=Math.PI/2;switchCap.position.set(ix-.066,iy,iz+.102);scene.add(switchCap);
+  const radioGlow=glow(ix-.11,iy,iz+.102,.34,.34,0xff8e3b,.48);
+  const props={cover,led,radioGlow,note};
+  // Follow the nearest overhead pool. Keep the flashlight's shadows independent.
   const key=new T.SpotLight(0xd6ecff,0,8,1.07,.77,1.65);
   key.castShadow=true;
   key.shadow.mapSize.set(512,512);
@@ -1170,13 +1210,22 @@ function build(scene, inspector) {
   key.shadow.normalBias=.018;
   key.shadow.camera.near=.2;
   scene.add(key,key.target);
+  const beam=new T.SpotLight(0xffedcc,0,13,.39,.76,1.37);
+  beam.castShadow=true;
+  beam.shadow.mapSize.set(512,512);
+  beam.shadow.camera.near=.09;
+  beam.shadow.normalBias=.012;
+  beam.shadow.bias=-.00032;
+  beam.shadow.autoUpdate=false;
+  scene.add(beam,beam.target);
   for (const [material,poses] of batches) {
     const mesh=new T.InstancedMesh(cube,material,poses.length);
-    mesh.receiveShadow=material===stone || material===plaster || material===wall || material===body;
+    mesh.castShadow=[plaster,metal,steel,vinyl,oddSeat,trim,body,lining,palette.get(0x784934),palette.get(0x673b2b)].includes(material);
+    mesh.receiveShadow=mesh.castShadow || material===stone || material===wall || material===floor;
     poses.forEach((matrix,i)=>mesh.setMatrixAt(i,matrix));
     scene.add(mesh);
   }
-  return {lights,sliders,pass,glint,amber,figure,prints,key,cabin,dust};
+  return {lights,sliders,pass,glint,amber,figure,prints,key,cabin,dust,beam,props};
 }
 
 export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
@@ -1185,7 +1234,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
   const scene=new T.Scene(), camera=new T.PerspectiveCamera(68,1,.04,60);
   scene.background=new T.Color(0x0e171a);
   scene.fog=new T.FogExp2(0x142124,.065);
-  const {lights,sliders,pass,glint,amber,figure,prints,key,cabin,dust}=build(scene,inspector);
+  const {lights,sliders,pass,glint,amber,figure,prints,key,cabin,dust,beam,props}=build(scene,inspector);
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFShadowMap;
   const arms=firstPerson(inspector);
@@ -1211,6 +1260,22 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
   const caption=document.querySelector(".walk-caption b");
   const platformTitle=caption.textContent;
   const text=(id,value)=>{if($(id).textContent!==value) $(id).textContent=value};
+  const lightButton=$("walk-light");
+  let lit=false,opened=false,readSlip=false,inspect=null,radioUntil=0;
+  const direction=new T.Vector3(),lampOffset=new T.Vector3();
+  function setLight(value){
+    lit=value;
+    lightButton.setAttribute("aria-pressed",String(lit));
+    text("walk-light",lit?"手电 · 开":"手电 · 关");
+    beam.shadow.autoUpdate=lit;
+    beam.intensity=lit?12:0;
+  }
+  function toggleLight(){
+    if(transition || caughtUntil)return;
+    setLight(!lit);
+    impact.button(lit?"confirm":"back");
+  }
+  setLight(false);
   function say(line) {
     text("walk-line",line);
     lineUntil=elapsed+4.2;
@@ -1268,6 +1333,28 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     if(threat?.canPush && !(stage===1 && distance(player,{x:door[0],z:door[2]})<2.15)){
       return push();
     }
+    if(inspect && inspect===inspectTarget(player,yaw,pitch,stage,phase)){
+      if(inspect==="locker"){
+        if(!opened){
+          opened=true;
+          impact.knock("iron",0,0);
+          say(lit?"里面夹着一张签收单。":"里面有张纸。打开手电照一照。");
+        }else if(!lit){
+          toggleLight();
+        }else{
+          readSlip=true;
+          impact.knock("hand",0,0);
+          say("失物：手机。签收时间是明晚 23:47。落款是我的字。");
+        }
+      }else{
+        radioUntil=elapsed+3.7;
+        impact.crack(.21,.065,0,1450);
+        impact.knock("glass",1,.23);
+        say(readSlip?"“您明晚已经领走了手机。那现在，谁在接电话？”":"“失物招领。您的手机已经被领走了。来领的人……和您长得一样。”");
+      }
+      use.hidden=true;
+      return;
+    }
     if(stage===0){
       stage=1;
       pickedAt=elapsed;
@@ -1316,6 +1403,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
   on(document,"visibilitychange",reset);
   on(window,"keydown",e=>{
     if(e.code==="Escape") return document.pointerLockElement===view ? document.exitPointerLock() : leave();
+    if(e.code==="KeyF" && !e.repeat)toggleLight();
     if(e.code==="KeyE" && !e.repeat) interact();
     if(e.code.startsWith("Arrow")) e.preventDefault();
     keys.add(e.code);
@@ -1340,6 +1428,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     },{passive:false,signal:controls.signal});
   }
   action($("walk-exit"),()=>leave());
+  action(lightButton,toggleLight);
   action(use,interact);
   const locked=()=>document.pointerLockElement===view;
   let released=false;
@@ -1354,8 +1443,8 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     reset();
     released=!locked();
     document.querySelector(".walk-help").textContent=locked()
-      ? "W A S D　移动　　移动鼠标　环顾　　E　互动　　Esc　释放鼠标"
-      : "W A S D　移动　　点击画面　锁定鼠标　　E　互动　　Esc　返回";
+      ? "W A S D　移动　　移动鼠标　环顾　　F　手电　　E　互动　　Esc　释放鼠标"
+      : "W A S D　移动　　点击画面　锁定鼠标　　F　手电　　E　互动　　Esc　返回";
   });
   on(view,"mousemove",e=>{
     if(locked()) turn(e.movementX,e.movementY);
@@ -1576,6 +1665,12 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       for(const [panel,side] of sliders)panel.position.z=-11+side*(.5+opens*opens*(3-2*opens));
     }
     const still=reducedMotion.matches;
+    props.cover.position.y=T.MathUtils.damp(props.cover.position.y,locker.y-(opened ? .645 : 0),11,dt);
+    props.note.material.color.setScalar(lit ? .91 : .04);
+    const talking=radioUntil>elapsed;
+    props.led.color.setHex(talking?0x79e2bc:0xe17431);
+    props.radioGlow.material.color.copy(props.led.color);
+    props.radioGlow.material.opacity=talking && !still ? .69+.14*Math.sin(14*elapsed) : .48;
     const inside=stage===3;
     const busy=!!transition || !!caughtUntil || stage===1 || stage===2 || phase==="hunt" ||
       phase==="seat" || phase==="repeat" || elapsed<lineUntil || (knockAt!==null && taps<3);
@@ -1668,8 +1763,11 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
       (beast.quiet?"保持静止 · 等它离开":"听客正在靠近 · 停止移动"):hint+guidance);
     if(elapsed>=lineUntil) text("walk-line","");
     const grip=!!threat?.gripping;
-    use.hidden=!!caughtUntil || id===4 || (!grip && !near && !threat?.canPush);
-    if(!use.hidden)text("walk-use",grip ? (locked()?"按住左键或 E 挣脱":"按住挣脱") : near ? ["拾取车票","刷票","",phase==="clear" && lastRound()?"拉开隔门 · 进入剧情":stop.action][stage] :
+    inspect=near || transition || grip || threat?.canPush ? null : inspectTarget(player,yaw,pitch,stage,phase);
+    if(inspect==="intercom" && (talking || opens>0))inspect=null;
+    const inspectLabel=inspect==="intercom"?"接通对讲机":!opened?"打开失物柜":!lit?"打开手电":readSlip?"重读签收单":"查看签收单";
+    use.hidden=!!caughtUntil || id===4 || (!inspect && !grip && !near && !threat?.canPush);
+    if(!use.hidden)text("walk-use",inspect ? inspectLabel : grip ? (locked()?"按住左键或 E 挣脱":"按住挣脱") : near ? ["拾取车票","刷票","",phase==="clear" && lastRound()?"拉开隔门 · 进入剧情":stop.action][stage] :
       locked() ? "左键 / E　推开检票员" : "推开检票员");
     use.classList.toggle("resist",grip);
     use.style.setProperty("--effort",effort.toFixed(3));
@@ -1679,6 +1777,13 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     const shake=still || !grip ? 0 : .011*Math.sin(elapsed*21);
     camera.position.set(player.x,1.61+(still?0:.019*Math.sin(stride*7.48)),player.z);
     camera.rotation.set(pitch+shake-(still?0:force*.043),yaw,shake,"YXZ");
+    if(lit){
+      direction.set(0,0,-1).applyQuaternion(camera.quaternion);
+      lampOffset.set(.145,-.16,-.042).applyQuaternion(camera.quaternion);
+      beam.position.copy(camera.position).add(lampOffset);
+      beam.target.position.copy(camera.position).addScaledVector(direction,3.6);
+      beam.intensity=grip?2.1:11.8;
+    }
     const red=1-T.MathUtils.smoothstep(Math.hypot(player.x-2.52,player.z+11),.6,5);
     arms.animate(dt,camera.aspect,elapsed,stride,threat?.range<3,grip,effort,force,still,red,brightness);
     renderer.clear();
@@ -1700,6 +1805,7 @@ export function enterPlatform({impact,reducedMotion,leave,inspector,mouse}) {
     });
     for(const obj of resources)obj.dispose();
     key.shadow.dispose();
+    beam.shadow.dispose();
     renderer.dispose();
   }
   try {update(0)} catch(error){dispose();throw error}
