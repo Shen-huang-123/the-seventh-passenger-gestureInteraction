@@ -954,7 +954,7 @@ $("camera-reconnect").onclick = async () => {
     syncMusic();
   } catch (error) {
     cameraDiagnostic += `\n重新连接失败：${error.name}: ${error.message}`;
-    setText("camera-recovery-note", error.name === "NotAllowedError"
+    setText("camera-recovery-note", error.name === "DesktopCameraError" ? error.message : error.name === "NotAllowedError"
       ? "浏览器未允许摄像头。可以重新授权，或切换键盘／触屏继续。"
       : "摄像头未能重新连接。可以再试，或切换键盘／触屏继续。");
   } finally {
@@ -1426,7 +1426,7 @@ async function openCamera(retryEntry = null) {
     }
   } catch (error) {
     console.error(error);
-    $("status").textContent = error.name === "NotAllowedError"
+    $("status").textContent = error.name === "DesktopCameraError" ? error.message : error.name === "NotAllowedError"
       ? "摄像头权限未开启。请在浏览器地址栏允许摄像头。"
       : error.name === "NotFoundError" ? "没有找到摄像头。请检查设备的摄像头后重试。"
         : "摄像头或手势模型加载失败。请检查摄像头和网络后重试。";

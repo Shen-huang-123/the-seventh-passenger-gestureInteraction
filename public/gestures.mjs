@@ -223,13 +223,26 @@ export class PunchTracker {
   }
 }
 
+// Electron may put a paired phone before the laptop webcam. Never ask for
+// the default stream to discover labels: that would activate the phone.
+export async function cameraConstraints(media,desktop){
+  const video={width:{ideal:640},height:{ideal:480},frameRate:{ideal:60}};
+  if(!desktop)return {audio:false,video:{...video,facingMode:"user"}};
+  const cameras=(await media.enumerateDevices()).filter(({kind,label,deviceId})=>
+    kind==="videoinput" && deviceId && deviceId!=="default" &&
+    !/虚拟|手机|virtual|phone|android|droidcam|iriun|epoccam|camo studio|obs camera|\bir camera\b|红外/i.test(label));
+  const camera=cameras.find(({label})=>/integrated|built[ -]?in|internal camera|内置|集成/i.test(label))
+    ?? cameras.find(({label})=>/\([a-f0-9]{4}:[a-f0-9]{4}\)|\busb\b|webcam/i.test(label));
+  if(!camera)throw new DOMException("未找到电脑内置或 USB 摄像头。请检查设备，或使用键盘模式。","DesktopCameraError");
+  return {audio:false,video:{...video,deviceId:{exact:camera.deviceId}}};
+}
+
 export class GestureInput {
   static async open(video, guide, onStatus) {
     if (!navigator.mediaDevices?.getUserMedia) throw Error("请从本机启动地址打开游戏。");
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60 }, facingMode: "user" },
-      audio: false,
-    });
+    const media=navigator.mediaDevices;
+    const constraints=await cameraConstraints(media,location.protocol==="passenger:");
+    const stream=await media.getUserMedia(constraints);
     let hand;
     let face;
     try {
